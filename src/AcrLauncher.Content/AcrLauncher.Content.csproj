@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AcrLauncher.Content</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Same versions as the repo's acr-ref, which reads this game build. -->
+    <PackageReference Include="CUE4Parse" Version="1.2.2.202610" />
+    <PackageReference Include="BCnEncoder.Net" Version="2.2.1" />
+    <!-- CUE4Parse pulls 9.0.0, which has a known vulnerability (GHSA-73j8-2gch-69rq); acr-ref pins the same fix. -->
+    <PackageReference Include="Microsoft.Bcl.Memory" Version="10.0.12" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AcrLauncher.Core.Tests" />
+    <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />
+  </ItemGroup>
+</Project>

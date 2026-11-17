@@ -1,0 +1,126 @@
+using System.Text;
+
+namespace AcrLauncher.Core;
+
+/// <summary>
+/// Reads the file list (directory index) of an IoStore container's .utoc, without touching the .ucas.
+/// Layout follows UE5's FIoStoreTocHeader / FIoStoreTocResource / FIoDirectoryIndexResource.
+/// </summary>
+public static class IoStoreToc
+{
+    static readonly byte[] Magic = Encoding.ASCII.GetBytes("-==--==--==--==-");
+    const uint None = 0xFFFFFFFF;
+    const byte FlagEncrypted = 0x1, FlagSigned = 0x2, FlagIndexed = 0x8;
+
+    public sealed record Result(string MountPoint, IReadOnlyList<string> Files, string? Error)
+    {
+        public static Result Fail(string e) => new("", [], e);
+    }
+
+    public static Result Read(string utocPath)
+    {
+        try
+        {
+            using var s = File.OpenRead(utocPath);
+            using var r = new BinaryReader(s);
+            if (!r.ReadBytes(16).SequenceEqual(Magic)) return Result.Fail("not a .utoc");
+            var version = r.ReadByte();
+            r.ReadByte(); r.ReadUInt16();
+            var headerSize = r.ReadUInt32();
+            var entryCount = r.ReadUInt32();
+            var blockCount = r.ReadUInt32();
+            var blockEntrySize = r.ReadUInt32();
+            var methodCount = r.ReadUInt32();
+            var methodLength = r.ReadUInt32();
+            r.ReadUInt32(); // compression block size
+            var dirIndexSize = r.ReadUInt32();
+            r.ReadUInt32(); // partition count
+            r.ReadUInt64(); // container id
+            r.ReadBytes(16); // encryption key guid
+            var flags = r.ReadByte();
+            r.ReadByte(); r.ReadUInt16();
+            var seedsCount = r.ReadUInt32();
+            r.ReadUInt64(); // partition size
+            var noHashCount = r.ReadUInt32();
+
+            if ((flags & FlagIndexed) == 0 || dirIndexSize == 0) return Result.Fail("container has no file list");
+            if ((flags & FlagEncrypted) != 0) return Result.Fail("file list is encrypted");
+
+            long pos = headerSize;
+            pos += entryCount * 12L;            // chunk ids
+            pos += entryCount * 10L;            // offset + length (5 + 5 bytes)
+            if (version >= 4) pos += seedsCount * 4L;   // perfect hash seeds
+            if (version >= 5) pos += noHashCount * 4L;  // chunks without perfect hash
+            pos += blockCount * (long)blockEntrySize;   // compression blocks
+            pos += methodCount * (long)methodLength;    // compression method names
+            if ((flags & FlagSigned) != 0)
+            {
+                s.Position = pos;
+                var hashSize = r.ReadInt32();
+                pos += 4 + hashSize * 2L + blockCount * 20L;
+            }
+            if (pos + dirIndexSize > s.Length) return Result.Fail("file list out of range");
+            s.Position = pos;
+            return ReadIndex(new BinaryReader(new MemoryStream(r.ReadBytes((int)dirIndexSize))));
+        }
+        catch (Exception ex) when (ex is IOException or EndOfStreamException or UnauthorizedAccessException or ArgumentException)
+        {
+            return Result.Fail(ex.Message);
+        }
+    }
+
+    static Result ReadIndex(BinaryReader r)
+    {
+        var mount = ReadFString(r);
+        var dirs = ReadArray(r, () => (name: r.ReadUInt32(), child: r.ReadUInt32(), sibling: r.ReadUInt32(), file: r.ReadUInt32()));
+        var files = ReadArray(r, () => (name: r.ReadUInt32(), next: r.ReadUInt32(), data: r.ReadUInt32()));
+        var strings = ReadArray(r, () => ReadFString(r));
+        if (dirs.Count == 0) return new Result(mount, [], null);
+
+        var outFiles = new List<string>();
+        var guard = 0;
+        void Walk(uint d, string path)
+        {
+            if (++guard > 1_000_000) throw new IOException("file list loops");
+            var e = dirs[(int)d];
+            var here = e.name == None ? path : path + strings[(int)e.name] + "/";
+            for (var f = e.file; f != None; f = files[(int)f].next) outFiles.Add(here + strings[(int)files[(int)f].name]);
+            for (var c = e.child; c != None; c = dirs[(int)c].sibling) Walk(c, here);
+        }
+        Walk(0, "");
+        return new Result(mount, outFiles, null);
+    }
+
+    static List<T> ReadArray<T>(BinaryReader r, Func<T> item)
+    {
+        var n = r.ReadInt32();
+        if (n < 0 || n > 10_000_000) throw new IOException("bad array length");
+        var list = new List<T>(n);
+        for (var i = 0; i < n; i++) list.Add(item());
+        return list;
+    }
+
+    static string ReadFString(BinaryReader r)
+    {
+        var len = r.ReadInt32();
+        if (len == 0) return "";
+        if (len > 0)
+        {
+            if (len > 65536) throw new IOException("bad string");
+            var b = r.ReadBytes(len);
+            return Encoding.UTF8.GetString(b, 0, len - 1);
+        }
+        if (-len > 65536) throw new IOException("bad string");
+        var w = r.ReadBytes(-len * 2);
+        return Encoding.Unicode.GetString(w, 0, (-len - 1) * 2);
+    }
+
+    /// <summary>Package paths of a set, mount point included ("../../../acr/Content/Cars/...").</summary>
+    public static IEnumerable<string> PathsOf(PakSet set)
+    {
+        var utoc = set.Files.FirstOrDefault(f => f.EndsWith(".utoc", StringComparison.OrdinalIgnoreCase));
+        if (utoc == null) return [];
+        var res = Read(utoc);
+        return res.Files.Select(f => res.MountPoint + f);
+    }
+}

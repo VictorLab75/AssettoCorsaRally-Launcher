@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>acrl</AssemblyName>
+    <RootNamespace>AcrLauncher.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />
+    <ProjectReference Include="..\AcrLauncher.Content\AcrLauncher.Content.csproj" />
+  </ItemGroup>
+</Project>

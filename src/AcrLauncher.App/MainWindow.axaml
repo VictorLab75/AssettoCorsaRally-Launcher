@@ -1,0 +1,542 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:AcrLauncher.App"
+        x:Class="AcrLauncher.App.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="ACR Launcher" Width="1280" Height="800" MinWidth="900" MinHeight="600"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="36">
+  <Window.Resources>
+    <!-- stroke icons, 24-unit box -->
+    <StreamGeometry x:Key="IcoHome">M3 10.5 L12 3 L21 10.5 M5 9.5 V21 H19 V9.5 M10 21 V15 H14 V21</StreamGeometry>
+    <StreamGeometry x:Key="IcoCar">M5 16 H3.5 V12.8 L6 8.5 H15.5 L19 12.5 L21 13.1 V16 H19.5 M9.5 16.5 H14.5 M5.5 16.5 A2 2 0 1 0 9.5 16.5 A2 2 0 1 0 5.5 16.5 M14.5 16.5 A2 2 0 1 0 18.5 16.5 A2 2 0 1 0 14.5 16.5</StreamGeometry>
+    <StreamGeometry x:Key="IcoFlag">M5 21 V4 M5 4 H17 L14.5 8 L17 12 H5</StreamGeometry>
+    <StreamGeometry x:Key="IcoBox">M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z M4 7.5 L12 12 L20 7.5 M12 12 V21</StreamGeometry>
+    <StreamGeometry x:Key="IcoCode">M8 9 L4 12 L8 15 M16 9 L20 12 L16 15 M13.5 6 L10.5 18</StreamGeometry>
+    <StreamGeometry x:Key="IcoGear">M9 12 A3 3 0 1 0 15 12 A3 3 0 1 0 9 12 M12 2 V5 M12 19 V22 M4.2 4.2 L6.3 6.3 M17.7 17.7 L19.8 19.8 M2 12 H5 M19 12 H22 M4.2 19.8 L6.3 17.7 M17.7 6.3 L19.8 4.2</StreamGeometry>
+    <StreamGeometry x:Key="IcoFolder">M3 7 A2 2 0 0 1 5 5 H9 L11 7 H19 A2 2 0 0 1 21 9 V17 A2 2 0 0 1 19 19 H5 A2 2 0 0 1 3 17 Z</StreamGeometry>
+    <StreamGeometry x:Key="IcoRefresh">M20 11 A8 8 0 1 0 17.7 16.7 M20 5 V11 H14</StreamGeometry>
+    <StreamGeometry x:Key="IcoSearch">M4.5 11 A6.5 6.5 0 1 0 17.5 11 A6.5 6.5 0 1 0 4.5 11 M20 20 L16 16</StreamGeometry>
+    <StreamGeometry x:Key="IcoUp">M6 15 L12 9 L18 15</StreamGeometry>
+    <StreamGeometry x:Key="IcoPlay">M7 4.5 V19.5 L19.5 12 Z</StreamGeometry>
+
+    <!-- library card -->
+    <DataTemplate x:Key="CardTemplate" x:DataType="vm:ContentCard">
+      <Button Classes="card" Classes.picked="{Binding IsPicked}" Command="{Binding Pick}" Width="262" Margin="0,0,14,14"
+              Opacity="{Binding CardOpacity}" ToolTip.Tip="{Binding SourceTip}">
+        <StackPanel>
+          <Panel Height="140">
+            <Panel.Background>
+              <RadialGradientBrush Center="50%,85%" GradientOrigin="50%,85%" RadiusX="65%" RadiusY="65%">
+                <GradientStop Color="#1AFFFFFF" Offset="0" />
+                <GradientStop Color="#00FFFFFF" Offset="1" />
+              </RadialGradientBrush>
+            </Panel.Background>
+            <Image Source="{Binding Bitmap}" Stretch="{Binding ImageStretch}" Margin="0" />
+            <TextBlock Text="…" IsVisible="{Binding NoImage}" Opacity="0.4" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" Padding="8,2" CornerRadius="999"
+                    Background="{Binding BadgeBrush}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding SourceText}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding BadgeText}"
+                           MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="off" IsVisible="{Binding IsDisabled}" FontSize="11" Foreground="{Binding BadgeText}" Opacity="0.7" />
+              </StackPanel>
+            </Border>
+          </Panel>
+          <StackPanel Margin="14,10,14,13" Spacing="2">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Subtitle}" Classes="dim" FontSize="12" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+
+    <!-- row in a Home picker -->
+    <DataTemplate x:Key="PickRow" x:DataType="vm:ContentCard">
+      <Button Classes="soft" Background="Transparent" Command="{Binding Pick}" HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Stretch" Padding="6,5" Margin="0,1">
+        <Grid ColumnDefinitions="72,*,Auto" ColumnSpacing="10">
+          <Border Width="72" Height="38" CornerRadius="7" Background="{StaticResource Fill1}" ClipToBounds="True">
+            <Image Source="{Binding Bitmap}" Stretch="{Binding ImageStretch}" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Classes="dim" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <TextBlock Grid.Column="2" Text="{Binding SourceText}" FontSize="11" Classes="dim" VerticalAlignment="Center"
+                     MaxWidth="90" TextTrimming="CharacterEllipsis" />
+        </Grid>
+      </Button>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Window.Styles>
+    <Style Selector="FlyoutPresenter.glass">
+      <Setter Property="Background" Value="#F0141518" />
+      <Setter Property="BorderBrush" Value="#17FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="12" />
+      <Setter Property="MaxWidth" Value="420" />
+      <Setter Property="MaxHeight" Value="560" />
+    </Style>
+    <Style Selector="ToggleSwitch.small">
+      <Setter Property="OnContent" Value="{x:Null}" />
+      <Setter Property="OffContent" Value="{x:Null}" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Margin" Value="0" />
+    </Style>
+  </Window.Styles>
+
+  <Grid ColumnDefinitions="64,*">
+    <!-- backdrop: the Home stage, sharp on Home and blurred under the other pages -->
+    <Image Grid.ColumnSpan="2" Source="{Binding Content.HomeBackdrop}" Stretch="UniformToFill" IsHitTestVisible="False"
+           IsVisible="{Binding IsHome}" />
+    <Rectangle Grid.ColumnSpan="2" IsHitTestVisible="False" IsVisible="{Binding IsHome}">
+      <Rectangle.Fill>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Color="#990A0B0D" Offset="0" />
+          <GradientStop Color="#0D0A0B0D" Offset="0.3" />
+          <GradientStop Color="#260A0B0D" Offset="0.55" />
+          <GradientStop Color="#E60A0B0D" Offset="1" />
+        </LinearGradientBrush>
+      </Rectangle.Fill>
+    </Rectangle>
+    <Image Grid.ColumnSpan="2" Source="{Binding Content.HomeBackdrop}" Stretch="UniformToFill" IsHitTestVisible="False"
+           IsVisible="{Binding NotHome}" Opacity="0.5">
+      <Image.Effect><BlurEffect Radius="60" /></Image.Effect>
+    </Image>
+    <Rectangle Grid.ColumnSpan="2" IsHitTestVisible="False" IsVisible="{Binding NotHome}" Fill="#A60B0C0E" />
+
+    <!-- left rail -->
+    <Border Background="{StaticResource Rail}" BorderBrush="#0FFFFFFF" BorderThickness="0,0,1,0">
+      <DockPanel Margin="0,12,0,14">
+        <Border DockPanel.Dock="Top" Width="34" Height="34" CornerRadius="9" Background="{StaticResource Accent}" Margin="0,0,0,16">
+          <TextBlock Text="AC" FontWeight="Bold" FontSize="13" Foreground="{StaticResource OnAccent}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <Button DockPanel.Dock="Bottom" Classes="icon" Classes.active="{Binding IsSettings}" Tag="settings" Click="OnNav"
+                HorizontalAlignment="Center" ToolTip.Tip="Settings">
+          <Path Classes="ico" Data="{StaticResource IcoGear}" />
+        </Button>
+        <StackPanel Spacing="4" HorizontalAlignment="Center">
+          <TextBlock Classes="lbl" Text="DRIVE" FontSize="9" HorizontalAlignment="Center" />
+          <Button Classes="icon" Classes.active="{Binding IsHome}" Tag="home" Click="OnNav" ToolTip.Tip="Home">
+            <Path Classes="ico" Data="{StaticResource IcoHome}" />
+          </Button>
+          <TextBlock Classes="lbl" Text="LIBRARY" FontSize="9" HorizontalAlignment="Center" Margin="0,12,0,0" />
+          <Button Classes="icon" Classes.active="{Binding IsLibCars}" Tag="cars" Click="OnNav" ToolTip.Tip="Cars">
+            <Path Classes="ico" Data="{StaticResource IcoCar}" />
+          </Button>
+          <Button Classes="icon" Classes.active="{Binding IsLibStages}" Tag="stages" Click="OnNav" ToolTip.Tip="Stages">
+            <Path Classes="ico" Data="{StaticResource IcoFlag}" />
+          </Button>
+          <TextBlock Classes="lbl" Text="MODS" FontSize="9" HorizontalAlignment="Center" Margin="0,12,0,0" />
+          <Button Classes="icon" Classes.active="{Binding IsMods}" Tag="mods" Click="OnNav" ToolTip.Tip="Pak mods">
+            <Path Classes="ico" Data="{StaticResource IcoBox}" />
+          </Button>
+          <Button Classes="icon" Classes.active="{Binding IsUe4ss}" Tag="ue4ss" Click="OnNav" ToolTip.Tip="UE4SS mods">
+            <Path Classes="ico" Data="{StaticResource IcoCode}" />
+          </Button>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Column="1" RowDefinitions="36,Auto,*">
+      <!-- title bar (drag area: nothing here takes the mouse) -->
+      <StackPanel Orientation="Horizontal" Spacing="10" Margin="24,0,150,0" VerticalAlignment="Center" IsHitTestVisible="False">
+        <TextBlock Text="Assetto Corsa Rally" FontWeight="SemiBold" FontSize="13" />
+        <TextBlock Text="Launcher" FontSize="12" Classes="dim" />
+        <TextBlock Text="{Binding Status}" FontSize="12" Classes="dim" Opacity="0.8" Margin="14,0,0,0"
+                   TextTrimming="CharacterEllipsis" MaxWidth="640" />
+      </StackPanel>
+
+      <!-- status chips -->
+      <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="24,4,24,0">
+        <Border Classes="chip"><TextBlock Text="{Binding BuildText}" FontSize="12" Classes="dim" /></Border>
+        <Button Classes="soft" Tag="mods" Click="OnNav" CornerRadius="999" MinHeight="0" Padding="11,5"
+                Background="{StaticResource GlassSoft}" BorderBrush="{StaticResource GlassBorder}" BorderThickness="1">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Ellipse Width="7" Height="7" Fill="{StaticResource Accent}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding ModsOnText}" FontSize="12" />
+          </StackPanel>
+        </Button>
+        <Border Classes="chip">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Ellipse Width="7" Height="7" Stroke="#8D9096" StrokeThickness="1.5" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding RunningText}" FontSize="12" Classes="dim" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- ================= HOME ================= -->
+      <Grid Grid.Row="2" IsVisible="{Binding IsHome}" RowDefinitions="*,Auto" Margin="24,0,24,22">
+        <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Bottom">
+          <StackPanel VerticalAlignment="Bottom" MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,0,10">
+            <TextBlock Classes="lbl" Text="STAGE" Foreground="#C4C7CC" />
+            <TextBlock Text="{Binding Content.HomeStage.Title, FallbackValue='Assetto Corsa Rally'}" FontSize="44" FontWeight="Bold"
+                       LetterSpacing="-0.6" TextWrapping="Wrap" Margin="0,6,0,8" LineHeight="48" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="{Binding Content.HomeStage.Subtitle, FallbackValue=''}" FontSize="13" Foreground="#D4D6DA" VerticalAlignment="Center" />
+              <Border CornerRadius="999" Padding="8,1" Background="#1FFFFFFF" IsVisible="{Binding Content.HasHomeStage}">
+                <TextBlock Text="{Binding Content.HomeStage.SourceText, FallbackValue=''}" FontSize="11" />
+              </Border>
+            </StackPanel>
+            <TextBlock Text="{Binding Content.Status}" IsVisible="{Binding Content.NoHomeStage}" Classes="dim"
+                       FontSize="12" TextWrapping="Wrap" />
+          </StackPanel>
+          <Image Grid.Column="1" Source="{Binding Content.HomeCarImage}" Width="520" Stretch="Uniform"
+                 VerticalAlignment="Bottom" Margin="0,0,0,-22">
+            <Image.Effect><DropShadowEffect OffsetX="0" OffsetY="22" BlurRadius="30" Color="#99000000" /></Image.Effect>
+          </Image>
+        </Grid>
+
+        <!-- dock -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,18,0,0">
+          <Border Classes="glass" Padding="5">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="icon" Tag="cars" Click="OnNav" ToolTip.Tip="Cars"><Path Classes="ico" Data="{StaticResource IcoCar}" /></Button>
+              <Button Classes="icon" Tag="stages" Click="OnNav" ToolTip.Tip="Stages"><Path Classes="ico" Data="{StaticResource IcoFlag}" /></Button>
+            </StackPanel>
+          </Border>
+          <Border Classes="glass" Padding="5">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="icon" Tag="mods" Click="OnNav" ToolTip.Tip="Pak mods"><Path Classes="ico" Data="{StaticResource IcoBox}" /></Button>
+              <Button Classes="icon" Click="OnOpenMods" ToolTip.Tip="Open the ~mods folder"><Path Classes="ico" Data="{StaticResource IcoFolder}" /></Button>
+              <Button Classes="icon" Click="OnRefresh" ToolTip.Tip="Rescan mods"><Path Classes="ico" Data="{StaticResource IcoRefresh}" /></Button>
+            </StackPanel>
+          </Border>
+          <Border Classes="glass" Padding="5">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <!-- stage picker -->
+              <Button Classes="soft" ToolTip.Tip="Pick the stage shown here">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Border Width="26" Height="26" CornerRadius="999" ClipToBounds="True" Background="{StaticResource Fill1}">
+                    <Image Source="{Binding Content.HomeStage.Bitmap, FallbackValue={x:Null}}" Stretch="UniformToFill" />
+                  </Border>
+                  <TextBlock Text="{Binding Content.HomeStage.Title, FallbackValue='Stage'}" MaxWidth="170" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" />
+                  <Path Classes="ico" Data="{StaticResource IcoUp}" Width="24" Height="24" RenderTransform="scale(0.6)" />
+                </StackPanel>
+                <Button.Flyout>
+                  <Flyout Placement="TopEdgeAlignedLeft" FlyoutPresenterClasses="glass">
+                    <StackPanel Width="380" Spacing="6">
+                      <TextBlock Classes="lbl" Text="RECENT STAGES" Margin="2,0,0,2" />
+                      <ItemsControl ItemsSource="{Binding Content.RecentStages}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ContentCard">
+                            <Button Command="{Binding Pick}" Padding="0" Width="38" Height="38" CornerRadius="999" Background="Transparent"
+                                    BorderThickness="2" BorderBrush="Transparent" Classes.picked="{Binding IsPicked}" ToolTip.Tip="{Binding Title}">
+                              <Button.Styles>
+                                <Style Selector="Button.picked"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Style>
+                                <Style Selector="Button.picked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="{StaticResource Accent}" /></Style>
+                              </Button.Styles>
+                              <Border CornerRadius="999" ClipToBounds="True" Margin="1">
+                                <Image Source="{Binding Bitmap}" Stretch="UniformToFill" />
+                              </Border>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Classes="lbl" Text="ALL STAGES" Margin="2,10,0,2" />
+                      <ScrollViewer MaxHeight="360">
+                        <ItemsControl ItemsSource="{Binding Content.AllStages}" ItemTemplate="{StaticResource PickRow}" />
+                      </ScrollViewer>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <!-- car picker -->
+              <Button Classes="soft" ToolTip.Tip="Pick the car shown here">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Image Source="{Binding Content.HomeCar.Bitmap, FallbackValue={x:Null}}" Width="40" Stretch="Uniform" />
+                  <TextBlock Text="{Binding Content.HomeCar.Title, FallbackValue='Car'}" MaxWidth="170" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" />
+                  <Path Classes="ico" Data="{StaticResource IcoUp}" RenderTransform="scale(0.6)" />
+                </StackPanel>
+                <Button.Flyout>
+                  <Flyout Placement="TopEdgeAlignedLeft" FlyoutPresenterClasses="glass">
+                    <StackPanel Width="380" Spacing="6">
+                      <TextBlock Classes="lbl" Text="CAR" Margin="2,0,0,2" />
+                      <ScrollViewer MaxHeight="440">
+                        <ItemsControl ItemsSource="{Binding Content.AllCars}" ItemTemplate="{StaticResource PickRow}" />
+                      </ScrollViewer>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <Button Classes="accent" Click="OnLaunch" ToolTip.Tip="Start the game through Steam">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Data="{StaticResource IcoPlay}" Fill="{StaticResource OnAccent}" Width="24" Height="24" RenderTransform="scale(0.62)" VerticalAlignment="Center" />
+                  <TextBlock Text="Launch" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+
+      <!-- ================= LIBRARY ================= -->
+      <Panel Grid.Row="2" IsVisible="{Binding IsLibrary}">
+      <Grid RowDefinitions="Auto,Auto,*" Margin="24,0,24,0"
+            DataContext="{Binding Content}" x:DataType="vm:ContentViewModel">
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+          <StackPanel VerticalAlignment="Bottom">
+            <TextBlock Classes="lbl" Text="LIBRARY" />
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+              <TextBlock Text="{Binding KindTitle}" FontSize="26" FontWeight="Bold" />
+              <TextBlock Text="{Binding CountText}" FontSize="15" Classes="dim" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+            </StackPanel>
+          </StackPanel>
+          <Border Grid.Column="1" Classes="glass" Padding="5" VerticalAlignment="Bottom">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Border Background="{StaticResource Fill1}" CornerRadius="10" Padding="2">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <ToggleButton Classes="seg" Content="Cars" IsChecked="{Binding CarsOn}" />
+                  <ToggleButton Classes="seg" Content="Stages" IsChecked="{Binding StagesOn}" />
+                </StackPanel>
+              </Border>
+              <Border Background="{StaticResource Fill1}" CornerRadius="10" Padding="12,0" Height="36">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Classes="ico" Data="{StaticResource IcoSearch}" RenderTransform="scale(0.7)" Margin="-4,0" />
+                  <TextBox Classes="bare" Text="{Binding Search}" Watermark="{Binding SearchHint}" Width="170" />
+                </StackPanel>
+              </Border>
+              <Border Background="{StaticResource Fill1}" CornerRadius="10" Padding="2">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <ToggleButton Classes="seg" Content="All" IsChecked="{Binding SrcAll}" />
+                  <ToggleButton Classes="seg" Content="Stock" IsChecked="{Binding SrcStock}" />
+                  <ToggleButton Classes="seg" Content="Mods" IsChecked="{Binding SrcMods}" />
+                </StackPanel>
+              </Border>
+              <Button Classes="icon" Click="OnReloadContent" IsEnabled="{Binding NotLoading}" ToolTip.Tip="Read cars and stages again">
+                <Path Classes="ico" Data="{StaticResource IcoRefresh}" />
+              </Button>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Border Grid.Row="1" Classes="glass" IsVisible="{Binding NeedsSetup}" Padding="14" Margin="0,0,0,14" BorderBrush="#66F2A53A">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Cars and stages can't be read yet" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Status}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="accent" Content="Open settings" Tag="settings" Click="OnNav" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="2">
+          <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource CardTemplate}" Margin="0,0,0,24">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+      </Panel>
+
+      <!-- ================= PAK MODS ================= -->
+      <Grid Grid.Row="2" IsVisible="{Binding IsMods}" ColumnDefinitions="*,340" ColumnSpacing="16" Margin="24,0,24,22">
+        <Border Classes="glass">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="18,16,18,12" Spacing="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel>
+                  <TextBlock Classes="lbl" Text="PAK MODS" />
+                  <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                    <TextBlock Text="{Binding ModsTitle}" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding ModsSubtitle}" FontSize="14" Classes="dim" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                  </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Border Background="{StaticResource Fill1}" CornerRadius="10" Padding="12,0" Height="36">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Path Classes="ico" Data="{StaticResource IcoSearch}" RenderTransform="scale(0.7)" Margin="-4,0" />
+                      <TextBox Classes="bare" Text="{Binding ModSearch}" Watermark="Search mods" Width="150" />
+                    </StackPanel>
+                  </Border>
+                  <Button Classes="icon" Click="OnOpenMods" Background="{StaticResource Fill1}" Width="36" Height="36" ToolTip.Tip="Open the ~mods folder">
+                    <Path Classes="ico" Data="{StaticResource IcoFolder}" />
+                  </Button>
+                </StackPanel>
+              </Grid>
+              <ItemsControl ItemsSource="{Binding Filters}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FilterPill">
+                    <ToggleButton Classes="seg pill" IsChecked="{Binding IsOn}" Margin="0,0,6,0" Height="30">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding Label}" />
+                        <TextBlock Text="{Binding Count}" Opacity="0.6" />
+                      </StackPanel>
+                    </ToggleButton>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <Rectangle DockPanel.Dock="Top" Height="1" Fill="#12FFFFFF" />
+
+            <ListBox Classes="plain" ItemsSource="{Binding PakMods}" SelectedItem="{Binding SelectedRow}" Margin="8,6,8,10">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ModRowItem">
+                  <Panel>
+                    <!-- category header -->
+                    <StackPanel IsVisible="{Binding IsHeader}" Orientation="Horizontal" Spacing="8" Margin="4,12,0,2">
+                      <Button Content="{Binding FoldGlyph}" Command="{Binding Fold}" Classes="icon" Width="22" Height="22" FontSize="11" Foreground="#9A9DA4" />
+                      <Border Width="8" Height="8" CornerRadius="2" Background="{Binding CategoryBrush}" VerticalAlignment="Center" />
+                      <TextBlock Classes="lbl" Text="{Binding HeaderLabel}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding Detail}" FontSize="11.5" Classes="dim" Opacity="0.75" VerticalAlignment="Center" Margin="6,0,0,0" />
+                    </StackPanel>
+
+                    <!-- group or mod -->
+                    <Grid IsVisible="{Binding IsNode}" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="10" Margin="10,8,10,8"
+                          ToolTip.Tip="{Binding Node.Path}">
+                      <Border Width="14" IsVisible="{Binding IsChild}" Margin="{Binding ThreadMargin}" BorderBrush="#26FFFFFF"
+                              BorderThickness="1,0,0,0" />
+                      <Button Grid.Column="1" Content="{Binding FoldGlyph}" Command="{Binding Fold}" IsVisible="{Binding IsGroup}"
+                              Classes="icon" Width="22" Height="22" FontSize="11" Foreground="#C4C7CC" />
+                      <ToggleSwitch Grid.Column="2" Classes="small" IsChecked="{Binding Enabled}" IsEnabled="{Binding NotBusy}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Medium" Foreground="{Binding NameBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Detail}" FontSize="11.5" Classes="dim" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        <TextBlock Text="{Binding Warnings}" IsVisible="{Binding HasWarnings}" Foreground="#F2A53A" FontSize="11.5" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="4" Text="{Binding Size}" FontSize="12" Classes="dim" VerticalAlignment="Center" MinWidth="70" TextAlignment="Right" />
+                    </Grid>
+                  </Panel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </Border>
+
+        <!-- inspector -->
+        <Border Grid.Column="1" Classes="glass" Padding="14" VerticalAlignment="Top">
+          <Panel>
+            <TextBlock IsVisible="{Binding NoSelection}" Text="Pick a mod to see what it adds to the game." Classes="dim" TextWrapping="Wrap" />
+            <Panel IsVisible="{Binding HasSelection}">
+            <StackPanel DataContext="{Binding SelectedRow}" x:DataType="vm:ModRowItem" Spacing="0">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="lbl" Text="{Binding InspectorTitle}" VerticalAlignment="Center" />
+                <Border Grid.Column="1" CornerRadius="999" Padding="8,2" Background="{Binding CategoryBrush}">
+                  <TextBlock Text="{Binding CategoryName}" FontSize="11" FontWeight="SemiBold" Foreground="#111214" />
+                </Border>
+              </Grid>
+              <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4" />
+              <TextBlock Text="{Binding Detail}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+              <Border IsVisible="{Binding HasAddedImage}" Height="110" CornerRadius="10" ClipToBounds="True" Margin="0,14,0,0" Background="#1A1B1E">
+                <Image Source="{Binding AddedImage}" Stretch="UniformToFill" />
+              </Border>
+              <TextBlock Classes="lbl" Text="ADDS" FontSize="9.5" Margin="0,16,0,8" />
+              <UniformGrid Columns="3">
+                <Border Classes="tile" Margin="0,0,6,0">
+                  <StackPanel><TextBlock Text="{Binding AddsCars}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="cars" FontSize="11" Classes="dim" /></StackPanel>
+                </Border>
+                <Border Classes="tile" Margin="3,0">
+                  <StackPanel><TextBlock Text="{Binding AddsStages}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="stages" FontSize="11" Classes="dim" /></StackPanel>
+                </Border>
+                <Border Classes="tile" Margin="6,0,0,0">
+                  <StackPanel><TextBlock Text="{Binding Size}" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /><TextBlock Text="on disk" FontSize="11" Classes="dim" /></StackPanel>
+                </Border>
+              </UniformGrid>
+              <TextBlock Classes="lbl" Text="CATEGORY" FontSize="9.5" Margin="0,16,0,8" IsVisible="{Binding IsTopLevel}" />
+              <ComboBox IsVisible="{Binding IsTopLevel}" ItemsSource="{x:Static vm:ModRowItem.AllCategories}" SelectedItem="{Binding Category}"
+                        HorizontalAlignment="Stretch" ToolTip.Tip="Detected from the mod's files; pick one to override" />
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,18,0,0">
+                <Button Classes="accent" IsVisible="{Binding ToggleIsAccent}" Content="{Binding ToggleText}" Command="{Binding Toggle}"
+                        IsEnabled="{Binding NotBusy}" Width="232" HorizontalContentAlignment="Center" />
+                <Button Classes="soft" IsVisible="{Binding ToggleIsSoft}" Content="{Binding ToggleText}" Command="{Binding Toggle}"
+                        IsEnabled="{Binding NotBusy}" Width="232" Height="40" HorizontalContentAlignment="Center" />
+                <Button Classes="icon" Command="{Binding OpenFolder}" Background="{StaticResource Fill1}" ToolTip.Tip="Show the files">
+                  <Path Classes="ico" Data="{StaticResource IcoFolder}" />
+                </Button>
+              </StackPanel>
+            </StackPanel>
+            </Panel>
+          </Panel>
+        </Border>
+      </Grid>
+
+      <!-- ================= UE4SS ================= -->
+      <Border Grid.Row="2" IsVisible="{Binding IsUe4ss}" Classes="glass" Margin="24,0,24,22" MaxWidth="720"
+              HorizontalAlignment="Left" VerticalAlignment="Top" MinWidth="520">
+        <StackPanel Margin="18,16,18,14" Spacing="10">
+          <TextBlock Classes="lbl" Text="UE4SS MODS" />
+          <TextBlock Text="Lua mods run by UE4SS; switches edit mods.txt" FontSize="12" Classes="dim" />
+          <ListBox Classes="plain" ItemsSource="{Binding Ue4ss}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:Ue4ssItem">
+                <StackPanel Orientation="Horizontal" Spacing="12" Margin="6,6">
+                  <ToggleSwitch Classes="small" IsChecked="{Binding Enabled}" />
+                  <TextBlock Text="{Binding Name}" FontWeight="Medium" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Note}" FontSize="12" Classes="dim" VerticalAlignment="Center" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </StackPanel>
+      </Border>
+
+      <!-- ================= SETTINGS ================= -->
+      <ScrollViewer Grid.Row="2" IsVisible="{Binding IsSettings}" Margin="24,0,24,22">
+        <StackPanel Spacing="14" MaxWidth="760" HorizontalAlignment="Left">
+          <Border Classes="glass" Padding="18,16">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="lbl" Text="GAME" />
+              <TextBlock Text="{Binding GameText}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding BuildText}" Classes="dim" FontSize="12" />
+            </StackPanel>
+          </Border>
+          <Border Classes="glass" Padding="18,16" DataContext="{Binding Content}" x:DataType="vm:ContentViewModel">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="lbl" Text="READING CARS AND STAGES" />
+              <TextBlock Text="The launcher finds the game's mappings (.usmap) and the Oodle runtime on this PC by itself. Set them here only if it can't, or make new mappings below."
+                         TextWrapping="Wrap" FontSize="12" Classes="dim" />
+              <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+                <TextBlock Text="Mappings (file or folder)" VerticalAlignment="Center" FontSize="13" />
+                <TextBox Grid.Column="1" Classes="field" Text="{Binding UsmapSetting}" Watermark="folder holding &lt;buildid&gt;.usmap" />
+                <TextBlock Grid.Row="1" Text="Oodle DLL" VerticalAlignment="Center" FontSize="13" />
+                <TextBox Grid.Row="1" Grid.Column="1" Classes="field" Text="{Binding OodleSetting}" Watermark="oodle-data-shared.dll" />
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="accent" Content="Save and load" Click="OnSaveContentSetup" />
+                <Button Classes="soft" Content="Find again" Click="OnFindContentTools" Height="40" />
+              </StackPanel>
+              <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="12" Classes="dim" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="glass" Padding="18,16" DataContext="{Binding Content}" x:DataType="vm:ContentViewModel">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="lbl" Text="MAKE MAPPINGS" />
+              <TextBlock Text="After a game update no mappings file fits the new build. acr-mappings makes one: it starts ACR through Steam, reads its data layout from outside the game (read-only, nothing is changed in the game), saves the file and closes ACR again. It takes about a minute."
+                         TextWrapping="Wrap" FontSize="12" Classes="dim" />
+              <Grid ColumnDefinitions="150,*">
+                <TextBlock Text="acr-mappings.exe" VerticalAlignment="Center" FontSize="13" />
+                <TextBox Grid.Column="1" Classes="field" Text="{Binding MappingsToolSetting}" Watermark="found automatically when empty" />
+              </Grid>
+              <TextBlock Text="{Binding ToolFoundText}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+              <CheckBox IsChecked="{Binding AllowBuildMismatch}" FontSize="12.5"
+                        Content="Try with signatures from another build (after a game update; the result is still checked)" />
+
+              <Button Classes="accent" Content="Make mappings" Command="{Binding AskMakeCommand}" IsVisible="{Binding ShowMakeButton}" HorizontalAlignment="Left" />
+              <Border IsVisible="{Binding ConfirmMake}" Background="#1FF2A53A" CornerRadius="10" Padding="12">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="ACR will start now and close again by itself when the file is made. Don't play in the meantime. If ACR is already running, it is read where it is and stays open."
+                             TextWrapping="Wrap" FontSize="12.5" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="accent" Content="Start ACR and make mappings" Command="{Binding MakeCommand}" />
+                    <Button Classes="soft" Content="Cancel" Command="{Binding CancelMakeCommand}" Height="40" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding MakingMappings}">
+                <ProgressBar IsIndeterminate="True" Width="160" VerticalAlignment="Center" />
+                <Button Classes="soft" Content="Stop" Command="{Binding CancelMakeCommand}" />
+              </StackPanel>
+              <TextBlock Text="{Binding MakeLog}" TextWrapping="Wrap" FontSize="12" Classes="dim" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>
