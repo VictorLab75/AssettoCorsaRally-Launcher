@@ -195,7 +195,7 @@ public sealed class MainViewModel : Observable
         set
         {
             field = value;
-            foreach (var p in new[] { nameof(IsHome), nameof(IsLibrary), nameof(IsMods), nameof(IsUe4ss), nameof(IsSettings), nameof(NotHome), nameof(IsLibCars), nameof(IsLibStages) })
+            foreach (var p in new[] { nameof(IsHome), nameof(IsEvents), nameof(IsSetups), nameof(IsLibrary), nameof(IsMods), nameof(IsUe4ss), nameof(IsSettings), nameof(NotHome), nameof(IsLibCars), nameof(IsLibStages) })
                 Raise(p);
         }
     } = "home";
@@ -204,6 +204,8 @@ public sealed class MainViewModel : Observable
     public bool IsLibrary => Page == "library";
     public bool IsLibCars => IsLibrary && Content.ShowCars;
     public bool IsLibStages => IsLibrary && !Content.ShowCars;
+    public bool IsEvents => Page == "events";
+    public bool IsSetups => Page == "setups";
     public bool IsMods => Page == "mods";
     public bool IsUe4ss => Page == "ue4ss";
     public bool IsSettings => Page == "settings";
@@ -214,6 +216,8 @@ public sealed class MainViewModel : Observable
         {
             case "cars": Content.SetKind(true); Page = "library"; break;
             case "stages": Content.SetKind(false); Page = "library"; break;
+            case "events": Events.ReloadSave(); Page = page; break; // a session may have added medals
+            case "setups": Setups.ReloadSave(); Page = page; break;
             default: Page = page; break;
         }
     }
@@ -266,21 +270,64 @@ public sealed class MainViewModel : Observable
     public string GameText => _game == null ? "Assetto Corsa Rally not found (start with --game <folder>)" : _game.Root;
     public string BuildText => _game?.BuildId is { } b ? $"build {b}" : "";
     public string Status { get => _status; set => Set(ref _status, value); }
-    public bool GameRunning { get => _gameRunning; set { if (Set(ref _gameRunning, value)) Raise(nameof(RunningText)); } }
+    public bool GameRunning
+    {
+        get => _gameRunning;
+        set
+        {
+            var wasRunning = _gameRunning;
+            if (!Set(ref _gameRunning, value)) return;
+            Raise(nameof(RunningText));
+            if (wasRunning && !value) OnGameClosed();
+        }
+    }
+
+    /// <summary>ACR just closed: Steam may have updated it, so re-read the build; mappings follow if they no longer fit.</summary>
+    void OnGameClosed()
+    {
+        if (GameLocator.Find(_gameArg) is { } g && g.BuildId != _game?.BuildId)
+        {
+            _game = g;
+            Raise(nameof(GameText)); Raise(nameof(BuildText));
+        }
+        _ = Content.OnGameClosedAsync();
+        Events.ReloadSave(); // new results / medals from the session that just ended
+        Setups.ReloadSave(); // setups saved in that session
+        if (_quickPending)
+        {
+            _quickPending = false;
+            if (AcrLauncher.Core.QuickLaunch.RequestPending)
+            {
+                AcrLauncher.Core.QuickLaunch.CancelRequest(); // never read: don't let a later normal start use it
+                Status = "Quick launch: the game never read the request (is UE4SS loading its mods?). Request dropped.";
+            }
+            else if (AcrLauncher.Core.QuickLaunch.ReadLog() is { Length: > 0 } log)
+                Status = "Quick launch, last step: " + log[^1];
+        }
+    }
+    bool _quickPending;
     public string RunningText => GameRunning ? "Game running — mod changes locked" : "Game not running";
     public string PakSummary => $"{_allMods.Count(m => m.Enabled)} on / {_allMods.Count} pak mods";
 
     public ContentViewModel Content { get; }
+    public EventsViewModel Events { get; }
+    public VideoViewModel Video { get; }
+    public SetupsViewModel Setups { get; }
 
     public MainViewModel(string? gameArg = null)
     {
         _gameArg = gameArg;
+        // Put the bundled acr-mappings.exe next to the launcher on first start (no-op afterwards).
+        _ = Task.Run(AcrLauncher.Content.BundledTools.EnsurePlaced);
         Content = new ContentViewModel(() => _game, _settings);
         Content.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ContentViewModel.CarsOn)) { Raise(nameof(IsLibCars)); Raise(nameof(IsLibStages)); }
         };
         Content.Loaded += () => SelectedRow?.RaiseContent();
+        Events = new EventsViewModel(Content, Go);
+        Video = new VideoViewModel(() => GameRunning);
+        Setups = new SetupsViewModel(Content, () => GameRunning, _settings);
         Filters.Add(new FilterPill(this, null, "All"));
         foreach (var c in Enum.GetValues<ModCategory>()) Filters.Add(new FilterPill(this, c, c.ToString()));
         Refresh();
@@ -430,6 +477,32 @@ public sealed class MainViewModel : Observable
             return true;
         }
         catch (Exception ex) { Status = "Error: " + ex.Message; return false; }
+    }
+
+    /// <summary>Quick launch option: going back to the main menu from the stage closes the game.</summary>
+    public bool QuickQuitOnExit
+    {
+        get => _settings.QuickLaunchQuitOnExit;
+        set { _settings.QuickLaunchQuitOnExit = value; try { _settings.Save(); } catch { } Raise(); }
+    }
+
+    /// <summary>Starts the game straight into a Single Stage with the Home car and stage (UE4SS mod AcrQuickLaunch).</summary>
+    public void QuickStart()
+    {
+        if (GameRunning) { Status = "The game is already running."; return; }
+        if (_game == null) return;
+        if (Content.HomeCar is not { } car || Content.HomeStage is not { } stage) { Status = "Pick a car and a stage first."; return; }
+        if (!car.Source.Enabled || !stage.Source.Enabled) { Status = "The car or stage comes from a mod that is switched off."; return; }
+        try
+        {
+            var done = AcrLauncher.Core.QuickLaunch.InstallMod(_game);
+            AcrLauncher.Core.QuickLaunch.WriteRequest(car.Row, stage.Row, quitOnExit: QuickQuitOnExit);
+            GameProcess.LaunchViaSteam();
+            _quickPending = true;
+            Status = $"Starting the game: from the main menu it goes straight to {stage.Title} with the {car.Title} " +
+                     "(Single Stage; weather and options as in your last one)" + (done != "" ? $". {char.ToUpper(done[0])}{done[1..]}." : ".");
+        }
+        catch (Exception ex) { Status = "Quick launch: " + ex.Message; }
     }
 
     public void Launch()

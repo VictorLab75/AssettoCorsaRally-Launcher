@@ -13,4 +13,26 @@
     <InternalsVisibleTo Include="AcrLauncher.Core.Tests" />
     <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />
   </ItemGroup>
+
+  <!--
+    acr-mappings.exe is bundled into this assembly and written next to the launcher on first start
+    (BundledTools.cs). It comes from the acr repo's release build; override with -p:AcrMappingsRepo=<acr repo>
+    or -p:AcrMappingsExe=<exe>. Without the file the launcher builds anyway and just has nothing to bundle.
+  -->
+  <PropertyGroup>
+    <AcrMappingsRepo Condition="'$(AcrMappingsRepo)' == ''">$(MSBuildThisFileDirectory)..\..\..\repo\acr</AcrMappingsRepo>
+    <AcrMappingsExe Condition="'$(AcrMappingsExe)' == ''">$(AcrMappingsRepo)\tools\acr-mappings\target\release\acr-mappings.exe</AcrMappingsExe>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(AcrMappingsExe)')">
+    <EmbeddedResource Include="$(AcrMappingsExe)" LogicalName="bundled/acr-mappings.exe" Link="Bundled\acr-mappings.exe" />
+    <EmbeddedResource Include="$(AcrMappingsRepo)\LICENSE-MIT" LogicalName="bundled/acr-mappings.LICENSE-MIT.txt"
+                      Link="Bundled\LICENSE-MIT" Condition="Exists('$(AcrMappingsRepo)\LICENSE-MIT')" />
+    <EmbeddedResource Include="$(AcrMappingsRepo)\LICENSE-APACHE" LogicalName="bundled/acr-mappings.LICENSE-APACHE.txt"
+                      Link="Bundled\LICENSE-APACHE" Condition="Exists('$(AcrMappingsRepo)\LICENSE-APACHE')" />
+    <EmbeddedResource Include="$(AcrMappingsRepo)\THIRD_PARTY_NOTICES.md" LogicalName="bundled/acr-mappings.THIRD_PARTY_NOTICES.md"
+                      Link="Bundled\THIRD_PARTY_NOTICES.md" Condition="Exists('$(AcrMappingsRepo)\THIRD_PARTY_NOTICES.md')" />
+  </ItemGroup>
+  <Target Name="WarnNoAcrMappings" BeforeTargets="Build" Condition="!Exists('$(AcrMappingsExe)')">
+    <Warning Text="acr-mappings.exe not found at $(AcrMappingsExe); the launcher is built without it (set -p:AcrMappingsExe=...)." />
+  </Target>
 </Project>

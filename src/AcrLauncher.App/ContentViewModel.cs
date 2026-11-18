@@ -19,6 +19,14 @@ public sealed class ContentCard : Observable
     public required ContentSource Source { get; init; }
     public ContentImage? Image { get; init; }
     public required ICommand Pick { get; init; }
+    /// <summary>Stages: the main stage (track) this variant belongs to.</summary>
+    public string Group { get; init; } = "";
+    /// <summary>Stages: the track row of the main stage.</summary>
+    public string TrackRow { get; init; } = "";
+    /// <summary>Stages: the surface as the game names it ("Gravel").</summary>
+    public string Surface { get; init; } = "";
+    /// <summary>Stages: length and surface only (the main stage is shown above it).</summary>
+    public string Meta { get; init; } = "";
     public string SearchText => $"{Title} {Subtitle} {Details} {Source}";
     /// <summary>Saved in settings to find the same card again: "row@mod id" ("row@stock").</summary>
     public string Key => $"{Row}@{Source.ModId ?? "stock"}";
@@ -40,6 +48,20 @@ public sealed class ContentCard : Observable
     public bool IsPicked { get; set { field = value; Raise(); } }
 }
 
+/// <summary>A main stage (track) and its variants, folded in the Home picker.</summary>
+public sealed class StageGroup : Observable
+{
+    public required string Name { get; init; }
+    public required IReadOnlyList<ContentCard> Variants { get; init; }
+    public ContentCard First => Variants[0];
+    public string CountText => Variants.Count == 1 ? "1 variant" : $"{Variants.Count} variants";
+    public string SourceText => Variants.Select(v => v.SourceText).Distinct().Count() == 1 ? First.SourceText : "Stock + mods";
+    public bool IsOpen { get; set { field = value; Raise(); Raise(nameof(Glyph)); } }
+    public string Glyph => IsOpen ? "▾" : "▸";
+    public ICommand Toggle => new Command(() => IsOpen = !IsOpen);
+    public bool HasPicked => Variants.Any(v => v.IsPicked);
+}
+
 public sealed class ContentViewModel : Observable
 {
     readonly Func<GameInstall?> _game;
@@ -55,8 +77,45 @@ public sealed class ContentViewModel : Observable
     public IReadOnlyList<ContentCard> AllStages => _stages;
     public ObservableCollection<ContentCard> RecentStages { get; } = [];
 
+    // Home only offers what is in the game right now: cars and stages of turned-off mods are left out.
+    public IReadOnlyList<ContentCard> DriveCars => _cars.Where(c => c.Source.Enabled).ToList();
+    public IReadOnlyList<StageGroup> DriveStageGroups { get; private set; } = [];
+    /// <summary>Library, stages view: the filtered stages under their main stage.</summary>
+    public ObservableCollection<StageGroup> LibraryStageGroups { get; } = [];
+
+    static List<StageGroup> GroupStages(IEnumerable<ContentCard> stages) =>
+        stages.GroupBy(s => s.Group).Select(g => new StageGroup { Name = g.Key, Variants = g.ToList() }).ToList();
+
+    void RebuildDriveGroups()
+    {
+        DriveStageGroups = GroupStages(_stages.Where(s => s.Source.Enabled));
+        foreach (var g in DriveStageGroups) g.IsOpen = g.HasPicked; // open on the stage that is picked
+        Raise(nameof(DriveStageGroups)); Raise(nameof(DriveCars));
+    }
+
     /// <summary>Raised on the UI thread when a load finished (cards may now be counted per mod).</summary>
     public event Action? Loaded;
+    /// <summary>Raised on the UI thread with the game's events after cars and stages loaded.</summary>
+    public event Action<ChallengeCatalog>? ChallengesLoaded;
+    /// <summary>Raised on the UI thread with the game's setup labels after the events.</summary>
+    public event Action<SetupLabels>? SetupLabelsLoaded;
+
+    /// <summary>Any menu image (e.g. an event tile), decoded to a width; null when it can't be read now.</summary>
+    public async Task<Bitmap?> LoadImageAsync(ContentImage img, int width)
+    {
+        if (_reader is not { } r) return null;
+        return await Task.Run(() =>
+        {
+            try
+            {
+                var p = r.GetPng(img, out _);
+                if (p == null) return null;
+                using var fs = File.OpenRead(p);
+                return Bitmap.DecodeToWidth(fs, width);
+            }
+            catch { return null; }
+        });
+    }
 
     public string Status { get; set { field = value; Raise(); } } = "Not loaded yet.";
     public bool Loading { get; set { field = value; Raise(); Raise(nameof(NotLoading)); } }
@@ -122,6 +181,11 @@ public sealed class ContentViewModel : Observable
         }
     }
     public bool AllowBuildMismatch { get; set { field = value; Raise(); } }
+    public bool AutoMake
+    {
+        get => _settings.AutoMakeMappings;
+        set { _settings.AutoMakeMappings = value; try { _settings.Save(); } catch { } Raise(); }
+    }
     public bool ConfirmMake { get; set { field = value; Raise(); Raise(nameof(ShowMakeButton)); } }
     public bool MakingMappings { get; set { field = value; Raise(); Raise(nameof(ShowMakeButton)); } }
     public bool ShowMakeButton => !ConfirmMake && !MakingMappings;
@@ -134,7 +198,95 @@ public sealed class ContentViewModel : Observable
     public ICommand CancelMakeCommand => new Command(CancelMake);
     public ICommand MakeCommand => new Command(() => _ = MakeMappingsAsync());
 
-    public async Task MakeMappingsAsync()
+    // --- automatic make after a game update ---
+    /// <summary>The last load found no mappings for the build (Oodle was fine).</summary>
+    public bool MappingsMissing { get; private set { field = value; Raise(); } }
+    string? _loadedBuild;
+    CancellationTokenSource? _autoCts;
+
+    // One banner over every page: an offer, a countdown, progress, or the result.
+    public bool NoticeVisible { get; private set { field = value; Raise(); } }
+    public string NoticeTitle { get; private set { field = value; Raise(); } } = "";
+    public string NoticeText { get; private set { field = value; Raise(); } } = "";
+    public bool NoticeOffer { get; private set { field = value; Raise(); } }   // Make now / Not now
+    public bool NoticeBusy { get; private set { field = value; Raise(); } }    // progress bar
+    public bool NoticeDone { get; private set { field = value; Raise(); } }    // Dismiss
+    void Notice(string title, string text, bool offer = false, bool busy = false, bool done = false)
+    {
+        NoticeTitle = title; NoticeText = text; NoticeOffer = offer; NoticeBusy = busy; NoticeDone = done; NoticeVisible = true;
+    }
+    public ICommand MakeNowCommand => new Command(() =>
+    {
+        if (_autoCts != null) { _autoCts.Cancel(); _makeNow = true; } // ends the countdown and goes ahead
+        else _ = AutoMakeAsync(countdown: false);
+    });
+    public ICommand NotNowCommand => new Command(() =>
+    {
+        _autoCts?.Cancel(); _makeNow = false;
+        MarkTried(); // not again for this build; Settings → Make mappings still works
+        NoticeVisible = false;
+    });
+    public ICommand DismissCommand => new Command(() => NoticeVisible = false);
+    bool _makeNow;
+
+    void MarkTried()
+    {
+        if (_game()?.BuildId is { } b) { _settings.AutoMappingsTriedBuild = b; try { _settings.Save(); } catch { } }
+    }
+
+    bool ToolFound => MappingsMaker.FindTool(_settings) != null;
+
+    /// <summary>
+    /// Called when ACR has just closed. After an update the build changes, so the content is read again; if no
+    /// mappings fit the new build, they are made after a short countdown the user can stop.
+    /// </summary>
+    public async Task OnGameClosedAsync()
+    {
+        var game = _game();
+        if (game == null || MakingMappings || _autoCts != null) return;
+        if (game.BuildId != _loadedBuild || NeedsSetup) await LoadAsync();
+        if (MappingsMaker.ShouldAutoMake(_settings, game.BuildId, mappingsFit: !MappingsMissing, ToolFound))
+            await AutoMakeAsync(countdown: true);
+    }
+
+    /// <summary>At start: if mappings are missing for this build, offer to make them (no countdown: ACR isn't
+    /// something to start unasked when the launcher opens).</summary>
+    void OfferAfterLoad()
+    {
+        var game = _game();
+        if (!MappingsMissing || game == null || MakingMappings || _autoCts != null || GameProcess.IsRunning()) return;
+        if (!_settings.AutoMakeMappings || _settings.AutoMappingsTriedBuild == game.BuildId) return; // asked once per build
+        if (!ToolFound) return; // Settings explains what is needed
+        Notice("No mappings for this game build", $"ACR build {game.BuildId} has no mappings yet, so cars and stages can't be read. " +
+               "Make them now? ACR starts briefly (about a minute) and closes again.", offer: true);
+    }
+
+    async Task AutoMakeAsync(bool countdown)
+    {
+        var build = _game()?.BuildId;
+        if (countdown)
+        {
+            _autoCts = new CancellationTokenSource();
+            _makeNow = true;
+            try
+            {
+                for (var s = 20; s > 0; s--)
+                {
+                    Notice("ACR was updated", $"No mappings fit build {build} yet. Making them in {s} s: ACR starts briefly " +
+                           "(about a minute) and closes again. Don't start a game meanwhile.", offer: true);
+                    await Task.Delay(1000, _autoCts.Token);
+                }
+            }
+            catch (OperationCanceledException) { }
+            finally { _autoCts = null; }
+            if (!_makeNow) return; // "Not now"
+        }
+        MarkTried(); // once per build, whatever the outcome
+        // After an update the tool's signatures are usually for the previous build: try anyway, the result is checked.
+        await MakeMappingsAsync(allowMismatch: true);
+    }
+
+    public async Task MakeMappingsAsync(bool? allowMismatch = null)
     {
         ConfirmMake = false;
         var game = _game();
@@ -142,21 +294,25 @@ public sealed class ContentViewModel : Observable
         _settings.MappingsTool = MappingsToolSetting.Trim().Trim('"') is { Length: > 0 } t ? t : null;
         var tool = MappingsMaker.FindTool(_settings);
         if (tool == null) { MakeLog = "acr-mappings.exe not found: set its path above."; return; }
+        MarkTried(); // saves the settings too; no automatic retry for this build after this
         try { _settings.Save(); } catch { /* the path is still used for this run */ }
 
         MakingMappings = true;
         _makeCts = new CancellationTokenSource();
+        MappingsMaker.Result? r = null;
+        Notice("Making mappings", "Starting…", busy: true);
         try
         {
             await ReleaseFilesAsync(); // reopened by the reload below
-            var r = await MappingsMaker.MakeAsync(game, _settings, tool,
-                m => Dispatcher.UIThread.Post(() => MakeLog = m), force: true,
-                allowBuildMismatch: AllowBuildMismatch, ct: _makeCts.Token);
+            r = await MappingsMaker.MakeAsync(game, _settings, tool,
+                m => Dispatcher.UIThread.Post(() => { MakeLog = m; if (NoticeBusy) NoticeText = m; }), force: true,
+                allowBuildMismatch: allowMismatch ?? AllowBuildMismatch, ct: _makeCts.Token);
             MakeLog = r.Message;
             UsmapSetting = _settings.Usmap ?? ""; OodleSetting = _settings.OodleDll ?? "";
         }
         finally { MakingMappings = false; }
-        _ = LoadAsync();
+        Notice(r?.Ok == true ? "Mappings ready" : "Mappings not made", r?.Message ?? "Stopped.", done: true);
+        await LoadAsync();
     }
 
     /// <summary>"Find again": forget the saved paths and search this PC again.</summary>
@@ -204,25 +360,33 @@ public sealed class ContentViewModel : Observable
                 if (!found.Ok)
                 {
                     NeedsSetup = true;
+                    MappingsMissing = found.Oodle != null; // Oodle is there: only the build's mappings are missing
+                    _loadedBuild = game.BuildId;
                     Status = found.Log.LastOrDefault() ?? "Mappings / Oodle not found.";
+                    Dispatcher.UIThread.Post(OfferAfterLoad);
                     return;
                 }
                 reader = new ContentReader(game, found.Usmap!, found.Oodle!, ContentPaths.ImageCache);
             }
             NeedsSetup = false;
+            MappingsMissing = false;
+            _loadedBuild = game.BuildId;
             _reader = reader;
             var mods = ModScanner.ScanAll(game);
             var cat = await Task.Run(() => reader.Read(mods, Report));
 
             _cars = cat.Cars.Select(c => Card(true, c.Row, c.Name,
-                $"{c.Manufacturer} · {c.Class}{(c.Year is { } y ? $" · {y}" : "")}", c.Row, c.Source,
+                $"{c.Manufacturer} · {c.Class}{(c.Year is { } y ? $" · {y}" : "")}", "", c.Row, c.Source,
                 c.Images.FirstOrDefault(i => i.Kind == "Car") ?? c.Images.FirstOrDefault())).ToList();
             _stages = cat.Stages.Select(s => Card(false, s.Row, s.StageName,
                 $"{s.TrackName}{(s.LengthKm is { } k ? $" · {k:0.0} km" : "")}{(s.Surface != "" ? " · " + s.Surface : "")}",
+                $"{(s.LengthKm is { } k2 ? $"{k2:0.0} km" : "")}{(s.Surface != "" ? " · " + s.Surface : "")}".TrimStart(' ', '·'),
                 s.Row, s.Source,
-                s.Images.FirstOrDefault(i => i.Kind == "Variant") ?? s.Images.FirstOrDefault(i => i.Kind == "Lobby"))).ToList();
+                s.Images.FirstOrDefault(i => i.Kind == "Variant") ?? s.Images.FirstOrDefault(i => i.Kind == "Lobby"),
+                s.TrackName, s.TrackRow, s.Surface)).ToList();
             Raise(nameof(AllCars)); Raise(nameof(AllStages));
             RestoreHome();
+            RebuildDriveGroups();
             ApplyFilter();
 
             var notes = cat.RowConflicts.Select(kv => $"{kv.Key} added by {string.Join(" and ", kv.Value)}")
@@ -230,6 +394,13 @@ public sealed class ContentViewModel : Observable
             Status = $"{_cars.Count} cars ({_cars.Count(c => c.IsMod)} from mods), {_stages.Count} stages ({_stages.Count(c => c.IsMod)} from mods)." +
                      (notes.Count > 0 ? "  ! " + string.Join("; ", notes) : "");
             Loaded?.Invoke();
+
+            // The game's events (challenges + medal targets) come from the same stock containers.
+            try { ChallengesLoaded?.Invoke(await Task.Run(reader.ReadChallenges)); }
+            catch (Exception ex) { Status += "  ! events: " + ex.Message; }
+            // Setup names, units and help text (DA_CarSetupDefinition).
+            try { SetupLabelsLoaded?.Invoke(await Task.Run(reader.ReadSetupLabels)); }
+            catch (Exception ex) { Status += "  ! setup labels: " + ex.Message; }
 
             // Home picks first, so the backdrop shows before the rest of the cards.
             var order = new[] { HomeStage, HomeCar }.OfType<ContentCard>()
@@ -241,12 +412,14 @@ public sealed class ContentViewModel : Observable
         finally { Loading = false; }
     }
 
-    ContentCard Card(bool isCar, string row, string title, string sub, string details, ContentSource src, ContentImage? img)
+    ContentCard Card(bool isCar, string row, string title, string sub, string meta, string details, ContentSource src,
+        ContentImage? img, string group = "", string trackRow = "", string surface = "")
     {
         ContentCard? card = null;
         card = new ContentCard
         {
-            IsCar = isCar, Row = row, Title = title, Subtitle = sub, Details = details, Source = src, Image = img,
+            IsCar = isCar, Row = row, Title = title, Subtitle = sub, Meta = meta, Details = details, Source = src, Image = img,
+            Group = group, TrackRow = trackRow, Surface = surface,
             Pick = new Command(() => Pick(card!)),
         };
         return card;
@@ -315,10 +488,11 @@ public sealed class ContentViewModel : Observable
 
     void RestoreHome()
     {
-        HomeCar = _cars.FirstOrDefault(c => c.Key == _settings.HomeCar)
-                  ?? _cars.FirstOrDefault(c => c.Source.IsStock && c.Image != null) ?? _cars.FirstOrDefault();
-        HomeStage = _stages.FirstOrDefault(c => c.Key == _settings.HomeStage)
-                    ?? _stages.FirstOrDefault(c => c.Source.IsStock && c.Image?.Kind == "Variant") ?? _stages.FirstOrDefault();
+        // A pick from a mod that is turned off now falls back to stock: Home only shows what the game has.
+        HomeCar = _cars.FirstOrDefault(c => c.Key == _settings.HomeCar && c.Source.Enabled)
+                  ?? _cars.FirstOrDefault(c => c.Source.IsStock && c.Image != null) ?? _cars.FirstOrDefault(c => c.Source.Enabled);
+        HomeStage = _stages.FirstOrDefault(c => c.Key == _settings.HomeStage && c.Source.Enabled)
+                    ?? _stages.FirstOrDefault(c => c.Source.IsStock && c.Image?.Kind == "Variant") ?? _stages.FirstOrDefault(c => c.Source.Enabled);
         HomeBackdrop = null; HomeCarImage = null;
         if (HomeCar != null) HomeCar.IsPicked = true;
         if (HomeStage != null) HomeStage.IsPicked = true;
@@ -331,7 +505,7 @@ public sealed class ContentViewModel : Observable
         var keys = _settings.RecentStages.ToList();
         if (HomeStage != null && !keys.Contains(HomeStage.Key)) keys.Insert(0, HomeStage.Key);
         foreach (var k in keys)
-            if (_stages.FirstOrDefault(s => s.Key == k) is { } s) RecentStages.Add(s);
+            if (_stages.FirstOrDefault(s => s.Key == k && s.Source.Enabled) is { } s) RecentStages.Add(s);
         // Fill up with stock stages so the row is never empty on a first start.
         foreach (var s in _stages.Where(s => s.Source.IsStock && s.Image?.Kind == "Variant"))
         {
@@ -368,6 +542,8 @@ public sealed class ContentViewModel : Observable
             (Search.Length == 0 || c.SearchText.Contains(Search, StringComparison.OrdinalIgnoreCase));
         Items.Clear();
         foreach (var c in (ShowCars ? _cars : _stages).Where(Keep)) Items.Add(c);
+        LibraryStageGroups.Clear();
+        if (!ShowCars) foreach (var g in GroupStages(Items)) LibraryStageGroups.Add(g);
         Raise(nameof(CountText));
     }
 }

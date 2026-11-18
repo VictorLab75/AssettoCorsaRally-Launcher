@@ -50,6 +50,17 @@ Plan: a UE4SS mod that reads a request file written by the launcher, fills the p
 (track, car, weather) and fires the `QuickGoToTrack` path. First spike: fire `QuickGoToTrack` alone from UE4SS
 and see which configuration it starts.
 
+Built 2026-11-18 (untested in game): `ue4ss/AcrQuickLaunch` + Home "Quick launch" / `acrl quick`. More findings:
+- `SelectSingleStage` calls `ServerSetRaceEventConfigurationId(SingleStageRaceEventConfigurationId)`;
+  `InitNewRaceEvent` = RaceEventFromPlayerConfiguration + SettingsRandomization + InitPlayerRaceConfiguration;
+  `StartEvent` runs the garage autoflow `SetCompatibleCarGoingToRaceFlow`, saves the configuration, then
+  `FSM.Flow.StartRaceEvent`.
+- Track picker: `PlayerRaceConfigurationComponent.ServerSetTrack(GarageComponent.GetSelectedTrackVariantId)`; car:
+  `PlayerProfile.SetRaceEventDefaultCar(GarageComponent.GetSelectedCarId)`. `UFsm.Trigger` / `IsValidTransition` take
+  `FFsmTransition { Type (1 = State), Value }`. Every state has a hookable BP `OnEnter_<State>`.
+- Function names came from a UE4SS header dump of 2026-11-07 (C:/acr_gc/work/spike/dump, read-only).
+- Next: weather/time (in `FWeatherOptions` of the race configuration; no setter found yet besides lobby ones).
+
 ## Later
 
 Settings editor (`%LOCALAPPDATA%\acr\Saved\Config\Windows`), ReShade / DLSS toggles, livery install, Linux build.

@@ -13,6 +13,10 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the quick launch UE4SS mod, installed into the game by the launcher -->
+    <None Include="../../ue4ss/AcrQuickLaunch/**/*" LinkBase="ue4ss/AcrQuickLaunch" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />
     <ProjectReference Include="..\AcrLauncher.Content\AcrLauncher.Content.csproj" />
   </ItemGroup>

@@ -73,12 +73,22 @@ public sealed class LauncherSettings
 
     /// <summary>acr-mappings.exe, which makes the usmap from the running game (found automatically when unset).</summary>
     public string? MappingsTool { get; set; }
+    /// <summary>After a game update, make the new build's mappings by itself once ACR is closed (with a countdown).</summary>
+    public bool AutoMakeMappings { get; set; } = true;
+    /// <summary>Last build the automatic make was tried for: it runs once per build, never in a loop.</summary>
+    public string? AutoMappingsTriedBuild { get; set; }
 
     /// <summary>Car and stage shown on the Home page, as "row@source" keys (source = mod id or "stock").</summary>
     public string? HomeCar { get; set; }
     public string? HomeStage { get; set; }
     /// <summary>Stages picked lately, newest first (same keys).</summary>
     public List<string> RecentStages { get; set; } = [];
+
+    /// <summary>Setups page: show only the settings that can be changed.</summary>
+    public bool SetupsHideFixed { get; set; }
+
+    /// <summary>Quick launch: leaving the stage for the main menu closes the game (only for quick launched sessions).</summary>
+    public bool QuickLaunchQuitOnExit { get; set; } = true;
 
     [JsonIgnore] public string? FilePath { get; private set; }
 

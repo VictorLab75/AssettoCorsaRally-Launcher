@@ -1,0 +1,271 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using CUE4Parse.UE4.Assets.Exports;
+using CUE4Parse.UE4.Assets.Objects;
+using CUE4Parse.UE4.Objects.Core.i18N;
+using CUE4Parse.UE4.Objects.UObject;
+
+namespace AcrLauncher.Content;
+
+/// <summary>How a setting is edited: a number, a whole number, on/off, or a pick from a game list (parts, gears).</summary>
+public enum SetupValueKind { Unknown, Float, Integer, Bool, List }
+
+/// <summary>A setup setting's name, unit, help text and kind, from the game's DA_CarSetupDefinition.</summary>
+public sealed record SetupValueLabel(string Name, string Unit, string Description, SetupValueKind Kind);
+
+/// <summary>A car's allowed range for one setting, from its DA_&lt;car&gt;Presets. A bound the game data doesn't give
+/// is null (not guessed).</summary>
+public sealed record SetupRange(SetupValueKind Kind, double? Min, double? Max, double? Step)
+{
+    /// <summary>A surface override replaces the fields it gives.</summary>
+    public SetupRange Over(SetupRange? o) => o == null ? this : new(Kind, o.Min ?? Min, o.Max ?? Max, o.Step ?? Step);
+}
+
+public sealed class CarSetupRanges
+{
+    public Dictionary<string, SetupRange> Base { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Surface ("Gravel") → settings whose range differs on it.</summary>
+    public Dictionary<string, Dictionary<string, SetupRange>> Surfaces { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public SetupRange? For(string key, string? surface)
+    {
+        var b = Base.GetValueOrDefault(key);
+        var o = surface != null && Surfaces.TryGetValue(surface, out var s) ? s.GetValueOrDefault(key) : null;
+        return b == null ? o : b.Over(o);
+    }
+}
+
+/// <summary>Names the game shows for setup sections ("Brakes", "Front Left") and settings ("Camber", "°"), keyed by
+/// the parts of a setting key ("Wheels.FrontLeft.Camber"); units are the game's for the stored value. Plus each stock
+/// car's ranges and the left/right pairs the game keeps equal.</summary>
+public sealed class SetupLabels
+{
+    public Dictionary<string, string> Groups { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, SetupValueLabel> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Car row → surfaces the game ships a preset for.</summary>
+    public Dictionary<string, List<string>> PresetSurfaces { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Car row → allowed ranges.</summary>
+    public Dictionary<string, CarSetupRanges> Ranges { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Settings the game treats as one left/right pair (SymmetricalSettings).</summary>
+    public List<(string A, string B)> Symmetric { get; } = [];
+    /// <summary>Car row → surface ("Tarmac") → the game's default setup on it, in the car's setting order. A value the
+    /// game data doesn't give (worked out at run time, or an engine default) is null.</summary>
+    public Dictionary<string, Dictionary<string, List<KeyValuePair<string, string?>>>> Defaults { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public string? Partner(string key) =>
+        Symmetric.FirstOrDefault(p => p.A == key).B ?? Symmetric.FirstOrDefault(p => p.B == key).A;
+}
+
+public sealed partial class ContentReader
+{
+    const string SetupDir = "acr/Content/Data/CarSetups/";
+
+    /// <summary>The setup labels, units and per-car ranges from the stock containers.</summary>
+    public SetupLabels ReadSetupLabels()
+    {
+        var labels = new SetupLabels();
+        lock (_lock)
+        {
+            var p = _stock.Value;
+            var units = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // setting key → PhysicsCarSetup path
+            foreach (var (row, r) in Table(p, Db + "Common/DT_Units") ?? [])
+                units[row] = Fix(Text(r, "Postfix") ?? "");
+
+            if (p.TryLoadPackage(SetupDir + "DA_CarSetupDefinition.uasset", out var pkg) && pkg != null)
+            {
+                var def = pkg.GetExports().FirstOrDefault(e => e.ExportType == "CarSetupDefinition");
+                if (def != null)
+                {
+                    foreach (var (key, o) in ObjectMap(def, "GroupTypes"))
+                        if (o.TryGetValue(out FText name, "Name")) labels.Groups[key] = Fix(name.Text);
+                    foreach (var (key, o) in ObjectMap(def, "ValueTypes"))
+                    {
+                        var name = o.TryGetValue(out FText n, "Name") ? Fix(n.Text) : key;
+                        var desc = o.TryGetValue(out FText d, "Description") ? Plain(Fix(d.Text)) : "";
+                        var unit = o.TryGetValue(out FStructFallback u, "Unit") && u.TryGetValue(out FName ur, "Row")
+                                   && units.TryGetValue(ur.Text, out var postfix) ? postfix : "";
+                        labels.Values[key] = new SetupValueLabel(name, unit, desc, KindOf(o.ExportType));
+                    }
+                    foreach (var (key, o) in ObjectMap(def, "Groups")) WalkDefinition(o, key, paths);
+                    if (def.TryGetValue(out UScriptArray sym, "SymmetricalSettings"))
+                        foreach (var e in sym.Properties)
+                            if (Struct(e?.GenericValue) is { } s && Field(s, "A") is { } a && Field(s, "B") is { } b)
+                                labels.Symmetric.Add((a, b));
+                }
+            }
+
+            // Car row ← vehicle folder: DT_Cars.Asset is /Game/Data/Vehicles/<folder>/BC_…, the presets' CarData is
+            // /Game/Data/Vehicles/<folder>/DA_….
+            var carByFolder = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (row, r) in Table(p, TCars) ?? [])
+                if (r.TryGetValue(out FSoftObjectPath sp, "Asset") && VehicleFolder(sp.AssetPathName.Text) is { } folder)
+                    carByFolder.TryAdd(folder, row);
+
+            foreach (var f in p.Files.Keys.Where(k => k.StartsWith(SetupDir, StringComparison.OrdinalIgnoreCase)
+                                                      && k.EndsWith("Presets.uasset", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (!p.TryLoadPackage(f, out var pp) || pp == null) continue;
+                var presets = pp.GetExports().FirstOrDefault(e => e.ExportType == "CarSetupPresets");
+                if (presets == null || !presets.TryGetValue(out FPackageIndex cd, "CarData")) continue;
+                var folder = VehicleFolder(cd.ResolvedObject?.GetPathName() ?? "");
+                if (folder == null && cd.ResolvedObject?.Name.Text is { } dn) folder = dn.StartsWith("DA_") ? dn[3..] : dn;
+                if (folder == null || !carByFolder.TryGetValue(folder, out var car)) continue;
+
+                var ranges = new CarSetupRanges();
+                foreach (var (key, o) in ObjectMap(presets, "Ranges"))
+                    if (RangeOf(o) is { } rg) ranges.Base[key] = rg;
+                var surfaces = new List<string>();
+                UObject? physics = null;
+                if (presets.TryGetValue(out FPackageIndex phi, "PhysicsCarSetup")) { try { physics = phi.Load(); } catch { } }
+                var keys = ranges.Base.Keys.ToList(); // the settings this car has (the game saves exactly these)
+                var defaults = new Dictionary<string, List<KeyValuePair<string, string?>>>(StringComparer.OrdinalIgnoreCase);
+                if (presets.TryGetValue(out UScriptMap map, "SurfacePresets"))
+                    foreach (var (k, v) in map.Properties)
+                    {
+                        if (Struct(k?.GenericValue) is not { } s || !s.TryGetValue(out FName row, "Row") || row.IsNone) continue;
+                        surfaces.Add(row.Text);
+                        if (v?.GenericValue is not FPackageIndex vi) continue;
+                        UObject? variant = null;
+                        try { variant = vi.Load(); } catch { }
+                        if (variant == null) continue;
+                        var over = new Dictionary<string, SetupRange>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var (key, o) in ObjectMap(variant, "RangesOverrides"))
+                            if (RangeOf(o) is { } rg) over[key] = rg;
+                        if (over.Count > 0) ranges.Surfaces[row.Text] = over;
+
+                        // default values: the car's physics setup, with this surface's value overrides on top
+                        var values = new Dictionary<string, UObject>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var (key, o) in ObjectMap(variant, "ValuesOverrides")) values[key] = o;
+                        defaults[row.Text] = keys.Select(k => new KeyValuePair<string, string?>(k,
+                            values.TryGetValue(k, out var ov) ? Setting(Prop(ov, "Value"))
+                            : physics != null && paths.TryGetValue(k, out var path) ? Setting(Walk(physics, path)) : null)).ToList();
+                    }
+                labels.Defaults[car] = defaults;
+                labels.PresetSurfaces[car] = surfaces;
+                labels.Ranges[car] = ranges;
+            }
+        }
+        return labels;
+    }
+
+    /// <summary>DA_CarSetupDefinition: Groups → Definitions → … → CarSettingDefinitionValue { Reference.Path }.</summary>
+    static void WalkDefinition(UObject o, string key, Dictionary<string, string> paths)
+    {
+        if (o.TryGetValue(out UScriptMap _, "Definitions"))
+        {
+            foreach (var (k, child) in ObjectMap(o, "Definitions")) WalkDefinition(child, key + "." + k, paths);
+            return;
+        }
+        if (o.TryGetValue(out FStructFallback reference, "Reference") && Field(reference, "Path") is { Length: > 0 } path)
+            paths[key] = path;
+    }
+
+    static object? Prop(object? o, string name) => o switch
+    {
+        UObject u => u.Properties.FirstOrDefault(p => p.Name.Text == name)?.Tag?.GenericValue,
+        _ when Struct(o) is { } s => s.Properties.FirstOrDefault(p => p.Name.Text == name)?.Tag?.GenericValue,
+        _ => null,
+    };
+
+    /// <summary>"DampersSetupData[0].Slow.Bump" from an object; null when a step isn't there (left at its default).</summary>
+    static object? Walk(object? o, string path)
+    {
+        foreach (Match m in PathPart().Matches(path))
+        {
+            if (o == null) return null;
+            if (m.Groups[2].Success)
+            {
+                var i = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                o = o is UScriptArray a && i < a.Properties.Count ? a.Properties[i]?.GenericValue : null;
+            }
+            else o = Prop(o, m.Groups[1].Value);
+        }
+        return o;
+    }
+
+    /// <summary>A physics value written the way the setup save stores it: "-1.700000", "6", "1", "(Discs:Row)".</summary>
+    static string? Setting(object? v) => v switch
+    {
+        null => null,
+        float f => f.ToString("F6", CultureInfo.InvariantCulture),
+        double d => d.ToString("F6", CultureInfo.InvariantCulture),
+        bool b => b ? "1" : "0",
+        int i => i.ToString(CultureInfo.InvariantCulture),
+        byte by => by.ToString(CultureInfo.InvariantCulture),
+        _ when Struct(v) is { } s => s.TryGetValue(out FName row, "Row") && !row.IsNone && s.TryGetValue(out FName table, "Table") && !table.IsNone
+            ? $"({table.Text}:{row.Text})" : null,
+        _ => null,
+    };
+
+    [GeneratedRegex(@"([^.\[\]]+)|\[(\d+)\]")] private static partial Regex PathPart();
+
+    static string? VehicleFolder(string path)
+    {
+        const string v = "/Data/Vehicles/";
+        var i = path.IndexOf(v, StringComparison.OrdinalIgnoreCase);
+        if (i < 0) return null;
+        var rest = path[(i + v.Length)..];
+        var slash = rest.IndexOf('/');
+        return slash > 0 ? rest[..slash] : null;
+    }
+
+    static SetupValueKind KindOf(string exportType) => exportType switch
+    {
+        _ when exportType.EndsWith("Float") => SetupValueKind.Float,
+        _ when exportType.EndsWith("Integer") => SetupValueKind.Integer,
+        _ when exportType.EndsWith("Bool") => SetupValueKind.Bool,
+        _ when exportType.Contains("DBReference") || exportType.EndsWith("FloatSet") => SetupValueKind.List,
+        _ => SetupValueKind.Unknown,
+    };
+
+    /// <summary>CarSettingOverrideRange{Float,Integer,Bool,DBReference…} → range; fields the asset leaves out stay null.</summary>
+    static SetupRange? RangeOf(UObject o)
+    {
+        var kind = KindOf(o.ExportType);
+        double? F(string n) => kind == SetupValueKind.Integer
+            ? (o.TryGetValue(out int i, n) ? i : null)
+            : (o.TryGetValue(out float f, n) ? Math.Round(f, 6) : null);
+        return kind switch
+        {
+            SetupValueKind.Float or SetupValueKind.Integer => new SetupRange(kind, F("Min"), F("Max"), F("Step")),
+            SetupValueKind.Bool or SetupValueKind.List => new SetupRange(kind, null, null, null),
+            _ => null,
+        };
+    }
+
+    static string? Field(FStructFallback s, string name) =>
+        s.Properties.FirstOrDefault(p => p.Name.Text == name)?.Tag?.GenericValue?.ToString();
+
+    /// <summary>A map property of object references → (key, loaded object).</summary>
+    static IEnumerable<(string key, UObject obj)> ObjectMap(UObject o, string name)
+    {
+        if (!o.TryGetValue(out UScriptMap map, name)) yield break;
+        foreach (var (k, v) in map.Properties)
+        {
+            var key = k?.GenericValue?.ToString();
+            if (key == null || v?.GenericValue is not FPackageIndex idx) continue;
+            UObject? obj = null;
+            try { obj = idx.Load(); } catch { }
+            if (obj != null) yield return (key, obj);
+        }
+    }
+
+    /// <summary>Some strings in the game data are UTF-8 read as Latin-1 ("Â°", "â€™"); undo that when it decodes.</summary>
+    static string Fix(string s)
+    {
+        if (!s.Any(c => c >= 0x80) || s.Any(c => c > 0xFF && !Cp1252.Contains(c))) return s;
+        try
+        {
+            var bytes = s.Select(c => Cp1252.IndexOf(c) is var i and >= 0 ? (byte)(0x80 + i) : (byte)c).ToArray();
+            return new UTF8Encoding(false, true).GetString(bytes);
+        }
+        catch { return s; }
+    }
+
+    // Windows-1252 0x80–0x9F (the game's text uses these for "â€™"); unused slots are left as NUL.
+    const string Cp1252 = "\u20AC\0\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\0\u017D\0" +
+                          "\0\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\0\u017E\u0178";
+}

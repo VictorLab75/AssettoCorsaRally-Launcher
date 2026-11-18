@@ -47,7 +47,7 @@ public sealed class ContentCatalog
 /// Mods ship a full copy of the menu tables (stock rows + theirs), so a mod's entries are the rows that stock
 /// lacks. Each mod is opened alone (with the engine's global.utoc), enabled or disabled, so its rows are its own.
 /// </summary>
-public sealed class ContentReader : IDisposable
+public sealed partial class ContentReader : IDisposable
 {
     const string Db = "acr/Content/Data/Database/Main/";
     const string TCars = Db + "CarSelection/DT_Cars", TCarsTex = Db + "CarSelection/DT_CarsTextures";

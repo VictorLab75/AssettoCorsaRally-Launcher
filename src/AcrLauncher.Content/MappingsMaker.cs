@@ -24,14 +24,26 @@ public static class MappingsMaker
         yield return Path.Combine(app, ToolExe);
         yield return Path.Combine(app, "tools", ToolExe);
         yield return Path.Combine(app, "tools", "acr-mappings", ToolExe);
+        yield return Path.Combine(BundledTools.StoreToolsDir, ToolExe); // where the bundled copy goes if tools\ is read-only
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
             if (dir.Length > 0) yield return Path.Combine(dir.Trim('"'), ToolExe);
     }
 
-    public static string? FindTool(LauncherSettings s) =>
-        ToolCandidates(s).FirstOrDefault(p => { try { return File.Exists(p); } catch { return false; } });
+    public static string? FindTool(LauncherSettings s)
+    {
+        BundledTools.EnsurePlaced(); // the copy carried inside the launcher, written next to it once
+        return ToolCandidates(s).FirstOrDefault(p => { try { return File.Exists(p); } catch { return false; } });
+    }
 
     public sealed record Result(bool Ok, string? Usmap, string Message);
+
+    /// <summary>
+    /// Whether to make mappings by itself now (called when ACR has just closed): only when no mappings read the
+    /// installed build, the user hasn't turned it off, a tool is there, and it hasn't been tried for this build yet
+    /// (so a failure, or the game start/stop the tool itself causes, never starts a loop).
+    /// </summary>
+    public static bool ShouldAutoMake(LauncherSettings s, string? buildId, bool mappingsFit, bool toolFound) =>
+        s.AutoMakeMappings && buildId != null && !mappingsFit && toolFound && s.AutoMappingsTriedBuild != buildId;
 
     /// <param name="cacheDir">acr-mappings' cache (default <see cref="ToolCache"/>). A cached file for the build is
     /// returned without starting the game.</param>
