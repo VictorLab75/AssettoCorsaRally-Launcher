@@ -6,6 +6,8 @@
     <!-- Same versions as the repo's acr-ref, which reads this game build. -->
     <PackageReference Include="CUE4Parse" Version="1.2.2.202610" />
     <PackageReference Include="BCnEncoder.Net" Version="2.2.1" />
+    <!-- reads and writes legacy .uasset tables for the merged tables pak (TableMerge.cs) -->
+    <PackageReference Include="UAssetAPI" Version="1.1.0" />
     <!-- CUE4Parse pulls 9.0.0, which has a known vulnerability (GHSA-73j8-2gch-69rq); acr-ref pins the same fix. -->
     <PackageReference Include="Microsoft.Bcl.Memory" Version="10.0.12" />
   </ItemGroup>

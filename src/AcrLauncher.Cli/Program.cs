@@ -1,5 +1,6 @@
 using AcrLauncher.Content;
 using AcrLauncher.Core;
+using System.Text;
 
 const string Usage = """
 acrl — Assetto Corsa Rally launcher CLI
@@ -39,6 +40,13 @@ acrl — Assetto Corsa Rally launcher CLI
                                  the game; it goes from the main menu straight into a Single Stage with that car/stage,
                                  and back at the main menu it closes the game (--stay: keep the menu)
   acrl quick log                 what the mod did on the last quick launch
+  acrl tables                    switched-on mods that ship copies of the game's tables, and whether the launcher's
+                                 merged pak is up to date for this game build
+  acrl tables merge [--out <dir>]  build the merged pak (game's current tables + the mods' own rows) into ~mods
+                                 (game closed); --out: build it into <dir> instead, nothing written in the game
+  acrl fixes                     switched-on mods made for an older game build, and the launcher's fixes for them
+  acrl fixes run [--out <dir>] [--mod <id>]...  check the mods due a check and build their fixes into ~mods (game
+                                 closed); --out: into <dir> instead, nothing written in the game; --mod: check these
 
 options: --game <install folder>  (default: ACR_GAME_DIR, then Steam libraries)
 """;
@@ -47,6 +55,8 @@ var argList = args.ToList();
 string? gameArg = null;
 var gi = argList.IndexOf("--game");
 if (gi >= 0 && gi + 1 < argList.Count) { gameArg = argList[gi + 1]; argList.RemoveRange(gi, 2); }
+var li = argList.IndexOf("--lang"); // the game's text in this language (e.g. fr), as the launcher set to it reads it
+if (li >= 0 && li + 1 < argList.Count) { AcrLauncher.Core.L.Set(argList[li + 1]); argList.RemoveRange(li, 2); }
 if (argList.Count == 0 || argList[0] is "-h" or "--help") { Console.WriteLine(Usage); return 0; }
 
 var game = GameLocator.Find(gameArg);
@@ -146,6 +156,68 @@ try
             return r.Ok ? 0 : 1;
         }
 
+        case "tables":
+        {
+            var mods = ModScanner.ScanAll(game);
+            if (argList.Count >= 2 && argList[1] == "merge")
+            {
+                var s = LauncherSettings.Load();
+                var usmap = ContentReader.ResolveUsmap(s.Usmap, game.BuildId);
+                if (usmap == null) { Console.Error.WriteLine("No mappings for this build; make them first (acrl mappings make)."); return 2; }
+                var retoc = TableMerge.FindRetoc();
+                if (retoc == null) { Console.Error.WriteLine("tools/retoc/retoc.exe not found next to acrl."); return 2; }
+                var oi = argList.IndexOf("--out");
+                var r = TableMerge.Run(game, usmap, retoc, Console.WriteLine, default, oi >= 0 && oi + 1 < argList.Count ? Path.GetFullPath(argList[oi + 1]) : null);
+                Console.WriteLine();
+                Console.WriteLine(r.Text);
+                Console.WriteLine();
+                Console.WriteLine((r.Ok ? "ok: " : "failed: ") + r.Summary);
+                return r.Ok ? 0 : 1;
+            }
+            var st = TableMods.Check(game, mods);
+            foreach (var t in st.Mods)
+            {
+                Console.WriteLine($"{t.Mod.Name}  (order {TableMods.PakOrder(t.Mod.Name)})");
+                foreach (var x in t.Tables) Console.WriteLine("    " + x[(x.LastIndexOf('/') + 1)..]);
+            }
+            Console.WriteLine();
+            Console.WriteLine($"merged pak: {(st.OwnPakPresent ? "present" : "none")}; state: {st.Need}");
+            return 0;
+        }
+
+        case "fixes":
+        {
+            var mods = ModScanner.ScanAll(game);
+            if (argList.Count >= 2 && argList[1] == "run")
+            {
+                var s = LauncherSettings.Load();
+                var usmap = ContentReader.ResolveUsmap(s.Usmap, game.BuildId);
+                if (usmap == null) { Console.Error.WriteLine("No mappings for this build; make them first (acrl mappings make)."); return 2; }
+                var retoc = TableMerge.FindRetoc();
+                if (retoc == null) { Console.Error.WriteLine("tools/retoc/retoc.exe not found next to acrl."); return 2; }
+                var oi = argList.IndexOf("--out");
+                var only = argList.Select((a, i) => (a, i)).Where(x => x.a == "--mod" && x.i + 1 < argList.Count).Select(x => argList[x.i + 1]).ToList();
+                var r = ModConvert.Run(game, usmap, retoc, Console.WriteLine, default, oi >= 0 && oi + 1 < argList.Count ? Path.GetFullPath(argList[oi + 1]) : null,
+                    only: only.Count > 0 ? only : null, oodleDll: s.OodleDll);
+                Console.WriteLine();
+                Console.WriteLine(r.Text);
+                Console.WriteLine();
+                Console.WriteLine((r.Ok ? "ok: " : "failed: ") + r.Summary);
+                return r.Ok ? 0 : 1;
+            }
+            var st = ModFixes.Check(game, mods);
+            var state = ModFixes.LoadState();
+            foreach (var m in ModFixes.Candidates(mods))
+            {
+                var e = state?.Mods.GetValueOrDefault(m.Id);
+                Console.WriteLine($"{m.Id}: {(e == null ? "not checked" : e.Verdict + (e.MadeFor != null ? $" (made for {e.MadeFor})" : "") + (e.Fix != null ? $" → {e.Fix}" : ""))}");
+            }
+            foreach (var f in st.Stale) Console.WriteLine($"stale fix: {f.Id}");
+            Console.WriteLine();
+            Console.WriteLine($"state: {st.Need}; to check: {string.Join(", ", st.Mods.Select(m => m.Name))}");
+            return 0;
+        }
+
         case "mappings" when argList.Count >= 2 && argList[1] == "make":
         {
             var s = LauncherSettings.Load();
@@ -201,13 +273,48 @@ try
             {
                 Console.WriteLine($"\n== Cars from {g.Key}{(g.First().Source.Enabled ? "" : " (disabled)")}: {g.Count()}");
                 foreach (var c in g)
-                    Console.WriteLine($"   {c.Row,-34} {c.Name,-28} {c.Manufacturer,-14} {c.Class,-8} {c.Year}  images: {string.Join(",", c.Images.Select(i => i.Kind))}");
+                {
+                    Console.WriteLine($"   {c.Row,-34} {c.Name,-28} {c.ManufacturerName,-16} {c.Class,-8} {c.Year}  images: {string.Join(",", c.Images.Select(i => i.Kind))}");
+                    if (argList.Contains("--liveries"))
+                        foreach (var l in c.Liveries) Console.WriteLine($"        livery {l.Row,-34} {l.Name}{(l.Icon == null ? "" : "  (icon)")}{(l.IsStock ? "" : "  (not stock)")}");
+                }
             }
             foreach (var g in cat.Stages.GroupBy(c => c.Source.ToString()))
             {
                 Console.WriteLine($"\n== Stages from {g.Key}{(g.First().Source.Enabled ? "" : " (disabled)")}: {g.Count()}");
                 foreach (var st in g)
-                    Console.WriteLine($"   {st.Row,-40} {st.TrackName} – {st.StageName}  {st.LengthKm} km {st.Surface}  images: {string.Join(",", st.Images.Select(i => i.Kind))}");
+                    Console.WriteLine($"   {st.Row,-40} {st.LocationName}/{st.CountryName} · {st.TrackName} – {st.StageName}  {st.LengthKm} km {st.Surface} elev {st.Elevation} w {st.RoadWidth} sect {st.Sectors} diff {st.Difficulty}  images: {string.Join(",", st.Images.Select(i => i.Kind))}");
+            }
+            if (argList.Contains("--options"))
+            {
+                var problems = new List<string>();
+                foreach (var o in reader.ReadGameOptions(problems))
+                {
+                    Console.WriteLine($"\n[{o.Page}{(o.Section != "" ? " / " + o.Section : "")}] {o.Key}: {o.Label} -> {o.Target}.{o.Path} ({o.Kind}) default {o.Default ?? "?"}\n     {string.Join(" | ", o.Choices.Take(12).Select(c => c.Value + "=" + c.Label))}");
+                    foreach (var l in o.Locks)
+                        Console.WriteLine($"     lock when {string.Join(" and ", l.Requirements.Select(r => $"{r.Target}.{r.Path}={r.Value}"))} -> {(l.LockedValue ?? "current value")}{(l.Unavailable ? " (unavailable)" : "")}");
+                }
+                foreach (var p in problems) Console.WriteLine("! " + p);
+            }
+            if (argList.IndexOf("--raw") is var ri && ri >= 0 && ri + 1 < argList.Count)
+            {
+                var raw = reader.RawPackage(argList[ri + 1]);
+                Console.WriteLine(raw == null ? "no package" : $"raw {raw.Length} bytes");
+                if (raw != null) File.WriteAllBytes(argList[ri + 2], raw);
+            }
+            if (argList.Contains("--forecast"))
+            {
+                var problems = new List<string>();
+                var fc = reader.ReadWeatherForecast(problems);
+                if (fc != null)
+                {
+                    Console.WriteLine($"\nforecast: slot {fc.SlotSeconds} s, {WeatherForecastData.MainStageSlots} slots; icons: {string.Join(", ", fc.Icons.Select(i => i.Key + "=" + i.Value.AssetPath.Split('/')[^1]))}");
+                    foreach (var (loc, byType) in fc.Temperatures)
+                        Console.WriteLine($"  {loc}: " + string.Join("  ", byType.Select(t => t.Key + " " + string.Join(",", t.Value.Select(r => $"{r.StartSeconds / 3600:0}h {r.Min}-{r.Max}")))));
+                    foreach (var g in cat.Stages.GroupBy(s => s.WeatherLocation)) Console.WriteLine($"  stages with weather location '{g.Key}': {g.Count()}");
+                    foreach (var img in fc.Icons.Values) if (reader.GetPng(img, out var err) == null) Console.WriteLine($"! {img.AssetPath}: {err}");
+                }
+                foreach (var p in problems) Console.WriteLine("! " + p);
             }
             foreach (var (row, by) in cat.RowConflicts) Console.WriteLine($"! {row} added by {string.Join(", ", by)}");
             foreach (var p in cat.Problems) Console.WriteLine($"! {p}");
@@ -226,6 +333,196 @@ try
                     File.Copy(png, Path.Combine(imgOut, name), overwrite: true);
                 }
                 Console.WriteLine($"\nimages: {ok} decoded, {fail} failed in {sw.Elapsed.TotalSeconds:0.0} s -> {imgOut}");
+            }
+            return 0;
+        }
+
+        case "devices":
+        {
+            var devs = HidInput.List(argList.Contains("--all"));
+            Console.WriteLine($"{devs.Count} game controller(s)");
+            foreach (var d in devs)
+                Console.WriteLine($"  {d.Id}  {d.Product}: {d.Axes.Count} axes ({string.Join(", ", d.Axes.Select(a => $"{a.Number}:{a.UsageName} {a.Min}..{a.Max}"))}), {d.Buttons.Count} buttons");
+            if (InputSaves.ReadBindings() is { } b)
+            {
+                Console.WriteLine();
+                Console.WriteLine($"bindings, profile {b.Profile}: {b.Bindings.Count}");
+                foreach (var x in b.Bindings) Console.WriteLine($"  {x.Action,-24} {x.Key,-44} {x.DeviceText}");
+            }
+            else Console.WriteLine("bindings: not readable");
+            var w = InputSaves.ReadWheelSettings();
+            Console.WriteLine(w == null ? "wheel settings: not found" : "wheel: " + string.Join(", ", w.Select(v => $"{v.Name}={v.Value}")));
+            if (argList.Count >= 2 && int.TryParse(argList[1], out var secs))
+            {
+                foreach (var d in devs) { d.ButtonDown += (c, n) => Console.WriteLine($"  {c.Id} button {n} down"); d.Start(); }
+                var until = DateTime.Now.AddSeconds(secs);
+                while (DateTime.Now < until)
+                {
+                    Thread.Sleep(1000);
+                    foreach (var d in devs.Where(d => d.Axes.Count > 0))
+                        Console.WriteLine($"  {d.Id} " + string.Join(" ", d.Axes.Select(a => $"{a.UsageName}={d.Value(a):0.00}")));
+                }
+                foreach (var d in devs) d.Dispose();
+            }
+            return 0;
+        }
+
+        case "pacenotes-test" when argList.Count >= 3:
+        {
+            // pacenotes-test <variant> <out dir>: the stock calls with the first one changed, built into <out dir> (never the game)
+            using var reader = OpenContent();
+            if (reader == null) return 2;
+            var pn = reader.ReadPacenotes(argList[1], out var why);
+            if (pn == null) { Console.WriteLine("no pacenotes: " + why); return 1; }
+            var calls = pn.Calls.Select(c => c.Copy()).ToList();
+            calls[0].Tokens = ["Left6", "Caution"];
+            calls[0].Description = "launcher test";
+            calls.Add(new PacenoteCall { DistanceM = calls[^1].DistanceM + 50, LengthM = 20, Tokens = ["Finish"] });
+            var edit = new PacenoteEdit { Table = pn.Source.Table, Variant = pn.Source.Variant, Calls = calls };
+            var s = LauncherSettings.Load();
+            var usmap = ContentReader.ResolveUsmap(s.Usmap, game.BuildId)!;
+            var r = PacenoteBuild.Run(game, usmap, TableMerge.FindRetoc()!, [edit], Console.WriteLine, Path.GetFullPath(argList[2]));
+            Console.WriteLine(r.Summary);
+            Console.WriteLine(r.Text);
+            return r.Ok ? 0 : 1;
+        }
+
+        case "voice-models":
+            foreach (var m in WhisperModels.All)
+                Console.WriteLine($"{m.Id,-6} {m.File,-24} {m.SizeText,7}  {(WhisperModels.IsInstalled(m) ? "downloaded" : "-")}");
+            return 0;
+
+        case "voice-download" when argList.Count >= 2:
+        {
+            // voice-download <id> [dir]: the launcher's model download (into [dir] for tests)
+            var m = WhisperModels.Find(argList[1]);
+            if (m == null) { Console.WriteLine("unknown model"); return 1; }
+            var last = -1L;
+            var err = await WhisperModels.DownloadAsync(m, new Progress<(long Done, long Total)>(p =>
+            {
+                var pc = p.Done * 100 / p.Total;
+                if (pc / 10 != last / 10) { Console.WriteLine($"  {pc}%"); last = pc; }
+            }), CancellationToken.None, argList.Count >= 3 ? argList[2] : null);
+            Console.WriteLine(err ?? "ok, checksum matches: " + WhisperModels.PathOf(m, argList.Count >= 3 ? argList[2] : null));
+            return err == null ? 0 : 1;
+        }
+
+        case "voice-match" when argList.Count >= 2:
+        {
+            // voice-match "<text>": the game words for what was said
+            using var reader = OpenContent();
+            if (reader == null) return 2;
+            var voice = new PacenoteVoice(reader.ReadPacenoteTokens().Select(t => (t.Row, t.Category)));
+            foreach (var w in voice.Match(string.Join(' ', argList.Skip(1))))
+                Console.WriteLine($"  {w.Heard,-24} -> {w.Token}{(w.Replaced ? "   (replaced)" : "")}");
+            return 0;
+        }
+
+        case "voice-spoken":
+        {
+            using var reader = OpenContent();
+            if (reader == null) return 2;
+            var voice = new PacenoteVoice(reader.ReadPacenoteTokens().Select(t => (t.Row, t.Category)));
+            foreach (var (t, s) in voice.Spoken) Console.WriteLine($"{t}\t{s}");
+            Console.WriteLine(voice.Prompt());
+            return 0;
+        }
+
+        case "voice-wav" when argList.Count >= 3:
+        {
+            // voice-wav <model id or path> <16 kHz mono 16-bit wav> [steps]: transcribe as the live dictation does
+            var model = WhisperModels.Find(argList[1]) is { } wm ? WhisperModels.PathOf(wm) : argList[1];
+            using var reader = OpenContent();
+            if (reader == null) return 2;
+            var voice = new PacenoteVoice(reader.ReadPacenoteTokens().Select(t => (t.Row, t.Category)));
+            var bytes = File.ReadAllBytes(argList[2]);
+            var dataAt = 12;
+            while (dataAt + 8 < bytes.Length && Encoding.ASCII.GetString(bytes, dataAt, 4) != "data") dataAt += 8 + BitConverter.ToInt32(bytes, dataAt + 4);
+            var samples = new float[(bytes.Length - dataAt - 8) / 2];
+            for (var i = 0; i < samples.Length; i++) samples[i] = BitConverter.ToInt16(bytes, dataAt + 8 + i * 2) / 32768f;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            using var whisper = new VoiceTranscriber(model, voice.Prompt());
+            Console.WriteLine($"model loaded in {sw.ElapsedMilliseconds} ms; clip {samples.Length / (double)Microphone.Rate:0.0} s");
+            // the live passes: the clip as it grows, every 0.6 s
+            for (var n = Microphone.Rate * 6 / 10; n < samples.Length; n += Microphone.Rate * 6 / 10)
+            {
+                sw.Restart();
+                var part = await whisper.TranscribeAsync(samples[..n]);
+                Console.WriteLine($"  {n / (double)Microphone.Rate,4:0.0} s ({sw.ElapsedMilliseconds,4} ms): {part}");
+            }
+            sw.Restart();
+            var text = await whisper.TranscribeAsync(samples);
+            Console.WriteLine($"final ({sw.ElapsedMilliseconds} ms): {text}");
+            foreach (var w in voice.Match(text))
+                Console.WriteLine($"  {w.Heard,-24} -> {w.Token}{(w.Replaced ? "   (replaced)" : "")}");
+            return 0;
+        }
+
+        case "pacenote-words":
+        {
+            using var reader = OpenContent();
+            if (reader == null) return 2;
+            foreach (var t in reader.ReadPacenoteTokens())
+                Console.WriteLine($"{t.Row}\t{t.Category}\t{t.Pause}\t{t.BreakingPause}");
+            return 0;
+        }
+
+        case "pacenotes-copy" when argList.Count >= 2:
+        {
+            // pacenotes-copy <variant>: what copying its calls to the location's other variants would do (nothing saved)
+            using var reader = OpenContent();
+            if (reader == null) return 2;
+            var cat = reader.Read(ModScanner.ScanAll(game), _ => { });
+            var src = cat.Stages.FirstOrDefault(st => st.Source.IsStock && st.Row == argList[1]);
+            if (src == null) { Console.WriteLine("no such stock stage"); return 1; }
+            var pn = reader.ReadPacenotes(src.Row, out var why);
+            if (pn?.Source.Road is not { } road) { Console.WriteLine("no pacenotes: " + why); return 1; }
+            Console.WriteLine($"{src.Row}: {pn.Calls.Count} calls, road {road.LengthM:0} m");
+            foreach (var other in cat.Stages.Where(st => st.Source.IsStock && st.LocationRow == src.LocationRow && st.Row != src.Row))
+            {
+                var t = reader.ReadPacenotes(other.Row, out var w2);
+                if (t?.Source.Road is not { } tr) { Console.WriteLine($"  {other.Row,-40} no pacenotes ({w2})"); continue; }
+                if (t.Source.Table == pn.Source.Table) { Console.WriteLine($"  {other.Row,-40} same table"); continue; }
+                var res = PacenoteCopy.Apply(road, pn.Calls, tr, t.Calls, t.Calls, out var copied);
+                Console.WriteLine(res == null
+                    ? $"  {other.Row,-40} shares no road this way"
+                    : $"  {other.Row,-40} {copied} calls copied, {res.Count - copied} of its {t.Calls.Count} kept -> {res.Count}");
+            }
+            return 0;
+        }
+
+        case "pacenotes" when argList.Count >= 2:
+        {
+            using var reader = OpenContent();
+            if (reader == null) return 2;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var pn = reader.ReadPacenotes(argList[1], out var why, Console.WriteLine);
+            if (pn == null) { Console.WriteLine("no pacenotes: " + why); return 1; }
+            var road = pn.Source.Road;
+            Console.WriteLine($"{pn.Source.Variant}: level {pn.Source.Level}, table {pn.Source.Table}, {pn.Calls.Count} calls, " +
+                $"road {(road == null ? "not found" : $"{road.Points.Count} points, {road.LengthM:0} m")} in {sw.Elapsed.TotalSeconds:0.0} s");
+            foreach (var c in pn.Calls.Take(argList.Count >= 3 && int.TryParse(argList[2], out var n) ? n : 12))
+            {
+                var at = road?.At(c.DistanceM);
+                Console.WriteLine($"  {c.DistanceM,8:0.0} m  +{c.LengthM,6:0.0}  {string.Join(' ', c.Tokens)}{(c.LinkToNext ? "  >" : "")}" +
+                    (at is { } a ? $"   at ({a.X:0},{a.Y:0})" : ""));
+            }
+            var tokens = reader.ReadPacenoteTokens();
+            Console.WriteLine($"{tokens.Count} words, categories: {string.Join(", ", tokens.Select(t => t.Category).Distinct())}");
+            return 0;
+        }
+
+        case "rallies":
+        {
+            using var reader = OpenContent();
+            if (reader == null) return 2;
+            var rc = reader.ReadRallies();
+            Console.WriteLine($"{rc.Presets.Count} rally presets; time attack: {rc.TimeAttack}");
+            foreach (var p in rc.Presets)
+            {
+                Console.WriteLine($"\n{p.Row}  \"{p.Name}\"  {p.Location}  {p.Days} day(s)");
+                foreach (var s in p.Stages)
+                    Console.WriteLine($"  day {s.Day}  {s.Track,-40} {(s.ServicePark ? "service park" : "no zone"),-13} weather {s.Weather ?? "-"}  start {s.StartSeconds}");
             }
             return 0;
         }
@@ -328,7 +625,7 @@ try
                 case "defaults":
                 {
                     using var cr = OpenContent();
-                    var labels = cr?.ReadSetupLabels();
+                    var labels = cr?.ReadSetupLabels(ModScanner.ScanAll(game)); // modded cars ship their own presets
                     if (labels == null) return 1;
                     foreach (var (car, bySurface) in labels.Defaults.Where(kv => rest.Count < 2 || kv.Key.Equals(rest[1], StringComparison.OrdinalIgnoreCase)))
                         foreach (var (surface, values) in bySurface)
@@ -385,6 +682,14 @@ try
             Console.WriteLine($"co-driver {save.CoDriver?.Name} ({save.CoDriver?.Country})");
             Console.WriteLine($"results   {save.Results.Count}: " + string.Join(", ",
                 save.Results.Values.GroupBy(r => r.Medal).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
+            Console.WriteLine($"stage times on {save.Leaderboards.Count} stages");
+            if (argList.Contains("--times"))
+                foreach (var (stage, runs) in save.Leaderboards)
+                {
+                    Console.WriteLine("  " + stage);
+                    foreach (var r in runs)
+                        Console.WriteLine($"     {RaceTime.Format(r.TimeMs / 1000.0)}  +{RaceTime.Format(r.PenaltyMs / 1000.0)}  {r.Car} ({r.CarClass})  {r.Weather}  {r.When:g}");
+                }
             return 0;
         }
 

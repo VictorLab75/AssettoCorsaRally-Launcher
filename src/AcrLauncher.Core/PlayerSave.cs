@@ -8,6 +8,11 @@ public enum Medal { None = 0, Gold = 1, Silver = 2, Bronze = 3 }
 /// <summary>A challenge result from the save: best time (time attack) or best position (stage vs. AI).</summary>
 public sealed record ChallengeResult(string Id, Medal Medal, double? Seconds, int? Position, DateTime? When);
 
+/// <summary>One run on the game's personal leaderboard of a stage (FLocalLeaderboardEntry): stage time and penalty
+/// in milliseconds, sector times, the weather it was driven in ("EWeatherType::WT_CLEAR").</summary>
+public sealed record LocalTime(string Stage, string Car, string CarClass, string Weather, int TimeMs, int PenaltyMs,
+    IReadOnlyList<int> SectorsMs, DateTime? When);
+
 public sealed record CrewMember(string First, string Last, string? Country)
 {
     public string Name => $"{First} {Last}".Trim();
@@ -22,6 +27,8 @@ public sealed record CrewMember(string First, string Last, string? Country)
 public sealed class PlayerSave
 {
     public Dictionary<string, ChallengeResult> Results { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Personal leaderboards: stage variant row → its runs, best first.</summary>
+    public Dictionary<string, List<LocalTime>> Leaderboards { get; } = new(StringComparer.OrdinalIgnoreCase);
     public CrewMember? Driver { get; private set; }
     public CrewMember? CoDriver { get; private set; }
     public string? FilePath { get; private set; }
@@ -62,7 +69,62 @@ public sealed class PlayerSave
         var s = new PlayerSave();
         ReadResults(d, s);
         ReadCrew(d, s);
+        ReadLeaderboards(d, s);
         return s;
+    }
+
+    /// <summary>
+    /// LocalLeaderboardsData: [i32 stage count] then per stage [FString variant row][i32 run count] and per run
+    /// [FString car][FString class][FString weather][i32 time ms][i32 penalty ms][i32 n][n × i32 sector ms][i64 date ticks].
+    /// Found as the first spot where a whole map with that layout reads (the weather names "EWeatherType::…" anchor it).
+    /// </summary>
+    static void ReadLeaderboards(byte[] d, PlayerSave s)
+    {
+        var anchor = IndexOf(d, "EWeatherType::"u8.ToArray(), 0);
+        if (anchor < 0) return;
+        // The map starts before the first run: search back a little for a count whose map parses to the end.
+        for (var start = anchor - 4; start >= Math.Max(0, anchor - 1024); start--)
+        {
+            var p = start;
+            if (!TryLeaderboards(d, ref p, out var boards)) continue;
+            foreach (var (stage, runs) in boards) s.Leaderboards[stage] = runs.OrderBy(r => r.TimeMs).ToList();
+            return;
+        }
+    }
+
+    static bool TryLeaderboards(byte[] d, ref int p, out List<(string, List<LocalTime>)> boards)
+    {
+        boards = [];
+        if (!TryI32(d, ref p, out var n) || n < 1 || n > 2000) return false;
+        for (var i = 0; i < n; i++)
+        {
+            if (!TryFString(d, ref p, out var stage) || stage.Length == 0 || !stage.All(char.IsAsciiLetterOrDigit)) return false;
+            if (!TryI32(d, ref p, out var m) || m < 0 || m > 10000) return false;
+            var runs = new List<LocalTime>();
+            for (var j = 0; j < m; j++)
+            {
+                if (!TryFString(d, ref p, out var car) || !TryFString(d, ref p, out var cls) ||
+                    !TryFString(d, ref p, out var weather) || !weather.StartsWith("EWeatherType::")) return false;
+                if (!TryI32(d, ref p, out var time) || !TryI32(d, ref p, out var pen) || !TryI32(d, ref p, out var ns) ||
+                    time < 0 || pen < 0 || ns < 0 || ns > 256) return false;
+                var sectors = new List<int>();
+                for (var k = 0; k < ns; k++) { if (!TryI32(d, ref p, out var sec)) return false; sectors.Add(sec); }
+                if (p + 8 > d.Length) return false;
+                var ticks = BitConverter.ToInt64(d, p); p += 8;
+                DateTime? when = ticks > new DateTime(2000, 1, 1).Ticks && ticks < new DateTime(2200, 1, 1).Ticks ? new DateTime(ticks) : null;
+                runs.Add(new LocalTime(stage, car, cls, weather, time, pen, sectors, when));
+            }
+            boards.Add((stage, runs));
+        }
+        return true;
+    }
+
+    static bool TryI32(byte[] d, ref int p, out int v)
+    {
+        v = 0;
+        if (p + 4 > d.Length) return false;
+        v = BitConverter.ToInt32(d, p); p += 4;
+        return true;
     }
 
     static void ReadResults(byte[] d, PlayerSave s)

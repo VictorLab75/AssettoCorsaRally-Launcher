@@ -16,8 +16,12 @@ public sealed class SetupCarItem : Observable
     public required string Title { get; init; }
     public required string Subtitle { get; init; }
     public required IReadOnlyList<SetupItem> Setups { get; init; }
-    public string CountText => Setups.Count == 1 ? "1 setup" : $"{Setups.Count} setups";
+    public string CountText => L.N(Setups.Count, "{0} setup", "{0} setups");
     public Bitmap? Bitmap { get; set { field = value; Raise(); } }
+    /// <summary>Its setups are shown (one car at a time).</summary>
+    public bool IsOpen { get; set { field = value; Raise(); Raise(nameof(Glyph)); } }
+    public string Glyph => IsOpen ? "▾" : "▸";
+    public ICommand? Toggle { get; set; }
 }
 
 public sealed class SetupItem : Observable
@@ -31,7 +35,7 @@ public sealed class SetupItem : Observable
     public bool IsNew { get; set { field = value; Raise(); Raise(nameof(SubText)); } }
     public bool IsUser => !IsDefault;
     public string Name => Setup.Name;
-    public string SubText => IsDefault ? "Game default" : IsNew ? "New, not saved yet"
+    public string SubText => IsDefault ? L.T("Game default") : IsNew ? L.T("New, not saved yet")
         : string.Join(" · ", new[] { StageText, Setup.Saved?.ToString("d MMM yyyy", CultureInfo.CurrentCulture) ?? "" }.Where(t => t != ""));
     public bool IsSelected { get; set { field = value; Raise(); } }
     public bool IsEdited { get; set { field = value; Raise(); Raise(nameof(HasMark)); } }
@@ -48,7 +52,7 @@ public sealed class SetupItem : Observable
 /// surface the setup is for.</summary>
 public sealed class SetupRow : Observable
 {
-    static readonly IBrush Normal = Brushes.White, Accent = new SolidColorBrush(Color.Parse("#F2A53A")),
+    static readonly IBrush Normal = Brushes.White, Accent = new SolidColorBrush(Color.Parse("#FF0018")),
         Bad = new SolidColorBrush(Color.Parse("#FF6B6B"));
 
     public required SetupsViewModel Owner { get; init; }
@@ -56,7 +60,7 @@ public sealed class SetupRow : Observable
     public required string Label { get; init; }
     public required SetupValueKind Kind { get; init; }
     public required string Unit { get; init; }
-    public string Tip { get; init; } = "";
+    public string? Tip { get; init; }
 
     // range (null bound = the game data doesn't give one)
     public SetupRange? Range
@@ -76,11 +80,11 @@ public sealed class SetupRow : Observable
     /// <summary>Arrow step: the game's step; without one, 1 for whole numbers and 0.01 otherwise (typing is free).</summary>
     public decimal Increment => Range?.Step is { } s and > 0 ? (decimal)s : Kind == SetupValueKind.Integer ? 1m : 0.01m;
     public string RangeText => Range is not { Kind: SetupValueKind.Float or SetupValueKind.Integer } r ? ""
-        : r.Min == null && r.Max == null ? "no range" : $"{Num(r.Min) ?? "no min"} – {Num(r.Max) ?? "no max"}";
+        : r.Min == null && r.Max == null ? L.T("no range") : $"{Num(r.Min) ?? L.T("no min")} – {Num(r.Max) ?? L.T("no max")}";
     public string RangeTip => Range is not { } r ? ""
-        : $"The game's range on this surface: {Num(r.Min) ?? "no minimum"} to {Num(r.Max) ?? "no maximum"}"
-          + (r.Step is { } s ? $", in steps of {Num(s)}" : "")
-          + (r.Min == null || r.Max == null ? ". A bound the game data leaves out isn't enforced." : ".");
+        : L.F("The game's range on this surface: {0} to {1}", Num(r.Min) ?? L.T("no minimum"), Num(r.Max) ?? L.T("no maximum"))
+          + (r.Step is { } s ? L.F(", in steps of {0}", Num(s)) : "")
+          + (r.Min == null || r.Max == null ? L.T(". A bound the game data leaves out isn't enforced.") : ".");
 
     // value
     public string Raw { get; private set; } = "";
@@ -93,11 +97,12 @@ public sealed class SetupRow : Observable
     // the game's default on the surface picked under "Setup for" (null = the game data doesn't give one)
     public string? DefaultRaw { get; set { field = value; Raise(nameof(DefaultText)); Raise(nameof(DefaultTip)); } }
     public string DefaultSurface { get; set { field = value; Raise(nameof(DefaultTip)); } } = "";
-    public string DefaultText => !Adjustable ? "" : DefaultRaw == null ? "no default"
-        : "default " + (Kind == SetupValueKind.Bool ? (DefaultRaw.Trim() is "1" or "true" or "True" ? "on" : "off") : Owner.ShowValue(DefaultRaw, Unit));
-    public string DefaultTip => DefaultRaw == null
-        ? $"The game data has no {DefaultSurface} default for this (worked out while the game runs)."
-        : $"The game's {DefaultSurface} default for this car.";
+    static bool RawIsOn(string raw) => raw.Trim() is "1" or "true" or "True";
+    public string DefaultText => !Adjustable ? "" : DefaultRaw == null ? L.T("no default")
+        : L.F("default {0}", Kind == SetupValueKind.Bool ? (RawIsOn(DefaultRaw) ? L.T("on") : L.T("off")) : Owner.ShowValue(DefaultRaw, Unit));
+    public string? DefaultTip => DefaultRaw == null
+        ? L.F("The game data has no {0} default for this (worked out while the game runs).", DefaultSurface)
+        : null; // "default x" says it
 
     // slider: only when the game gives both bounds (its bounds also take in the current value, like the box's)
     public bool HasSlider => IsNumber && Range is { Min: { } lo, Max: { } hi } && hi > lo;
@@ -109,7 +114,7 @@ public sealed class SetupRow : Observable
     public bool IsNumber => Editable && Kind is SetupValueKind.Float or SetupValueKind.Integer && (Raw == "" || Number(Raw) != null);
     public bool IsBool => Editable && Kind == SetupValueKind.Bool;
     public bool IsText => !IsNumber && !IsBool;
-    public string Text => Raw == "" ? "not in the game data" : Owner.ShowValue(Raw, Unit);
+    public string Text => Raw == "" ? L.T("not in the game data") : Owner.ShowValue(Raw, Unit);
     public bool Missing => Raw == "";
     /// <summary>Set when the game data has no value and it was taken from one of the player's setups.</summary>
     public string FilledFrom { get; init; } = "";
@@ -129,10 +134,10 @@ public sealed class SetupRow : Observable
     public bool Changed => Raw != Saved;
     public bool OutOfRange => Range != null && Number(Raw) is { } d && (d < Range.Min - 1e-9 || d > Range.Max + 1e-9);
     public IBrush ValueBrush => OutOfRange || Missing ? Bad : Changed ? Accent : Normal;
-    public string StateTip => Missing ? "The game data has no value for this (the game works it out while running)." + (IsText ? "" : " Set one to save this setup.")
-        : OutOfRange ? $"Outside the game's range for this car ({RangeText})."
-        : Changed ? $"Changed (was {Owner.ShowValue(Saved, Unit)})."
-        : FilledFrom != "" ? $"Not in the game data: taken from your setup \"{FilledFrom}\"." : Tip;
+    public string? StateTip => Missing ? L.T("The game data has no value for this (the game works it out while running).") + (IsText ? "" : L.T(" Set one to save this setup."))
+        : OutOfRange ? L.F("Outside the game's range for this car ({0}).", RangeText)
+        : Changed ? L.F("Changed (was {0}).", Owner.ShowValue(Saved, Unit))
+        : FilledFrom != "" ? L.F("Not in the game data: taken from your setup \"{0}\".", FilledFrom) : Tip;
 
     public void SetRaw(string raw)
     {
@@ -190,11 +195,11 @@ public sealed partial class SetupsViewModel : Observable
     public bool NoSetups => Cars.Count == 0;
     public bool HasSelected => Selected != null;
     public string Status { get; set { field = value; Raise(); } } = "";
-    public string PathText => "Stored in " + CarSetupFile.DefaultPath;
+    public string PathText => L.F("Stored in {0}", CarSetupFile.DefaultPath);
     public string CountText => _file == null ? "" :
-        $"{_file.Setups.Count - _new.Count} saved" + (_labels is { Defaults.Count: > 0 } l ? $" · game defaults for {l.Defaults.Count} cars" : "");
+        L.F("{0} saved", _file.Setups.Count - _new.Count) + (_labels is { Defaults.Count: > 0 } l ? L.F(" · game defaults for {0} cars", l.Defaults.Count) : "");
     public string ReadOnlyText => _file is { CanWrite: false }
-        ? "This save has a layout the launcher doesn't fully understand: setups are shown but can't be changed here." : "";
+        ? L.T("This save has a layout the launcher doesn't fully understand: setups are shown but can't be changed here.") : "";
 
     // --- the selected setup ---
     public string SelName => Selected?.Setup.Name ?? "";
@@ -202,15 +207,15 @@ public sealed partial class SetupsViewModel : Observable
     public string SelStage => Selected == null ? "" : StageName(Selected.Setup.Track);
     public bool SelIsUser => Selected is { IsDefault: false };
     public string SelMeta => Selected == null ? "" : Selected.IsDefault
-        ? $"The game's default {Selected.Setup.Surfaces.FirstOrDefault()} setup for this car, from its presets. Change a value to start a new setup from it."
-        : Selected.IsNew ? "Made from a game default. Not in the game's save until you press Save."
+        ? L.F("The game's default {0} setup for this car, from its presets. Change a value to start a new setup from it.", Selected.Setup.Surfaces.FirstOrDefault() is { } fs ? _content.SurfaceName(fs) : "")
+        : Selected.IsNew ? L.T("Made from a game default. Not in the game's save until you press Save.")
         : string.Join("  ·  ", new[]
     {
-        Selected.Setup.Author != "" ? "by " + Selected.Setup.Author : "",
+        Selected.Setup.Author != "" ? L.F("by {0}", Selected.Setup.Author) : "",
         Selected.Setup.Saved?.ToString("d MMM yyyy, HH:mm", CultureInfo.CurrentCulture) ?? "",
-        Selected.Setup.GameVersion != "" ? "game " + Selected.Setup.GameVersion : "",
+        Selected.Setup.GameVersion != "" ? L.F("game {0}", Selected.Setup.GameVersion) : "",
     }.Where(t => t != ""));
-    public string SelSurfaces => Selected == null ? "" : List(Selected.Setup.Surfaces);
+    public string SelSurfaces => Selected == null ? "" : List(Selected.Setup.Surfaces.Select(_content.SurfaceName));
     public string SelWeathers => Selected == null ? "" : List(Selected.Setup.Weathers.Select(Split));
     public string SelTags => Selected == null ? "" : List(Selected.Setup.Tags.Select(t => Split(t.Replace("_Tag", ""))));
     public IReadOnlyList<SetupSection> Sections { get; private set; } = [];
@@ -218,6 +223,7 @@ public sealed partial class SetupsViewModel : Observable
     // --- "Setup for": the surface whose ranges (the car's base ranges with that surface's overrides) and defaults apply ---
     CarSetupRanges? CarRanges => Selected == null ? null : _labels?.Ranges.GetValueOrDefault(Selected.Setup.Car);
     public IReadOnlyList<string> RangeSurfaces { get; private set; } = [];
+    public IReadOnlyList<string> RangeSurfaceNames => RangeSurfaces.Select(s => s == "Base" ? L.T("Base") : _content.SurfaceName(s)).ToList();
     public int RangeIndex
     {
         get;
@@ -238,7 +244,7 @@ public sealed partial class SetupsViewModel : Observable
             foreach (var r in _rows.Values)
             {
                 r.Range = CarRanges?.For(r.Key, surf);
-                r.DefaultSurface = surf ?? "";
+                r.DefaultSurface = surf == null ? "" : _content.SurfaceName(surf);
                 r.DefaultRaw = defs?.GetValueOrDefault(r.Key);
             }
             Raise(nameof(OutOfRangeText));
@@ -254,15 +260,15 @@ public sealed partial class SetupsViewModel : Observable
             : null;
     string? RangeSurface => RangeIndex >= 0 && RangeIndex < RangeSurfaces.Count ? RangeSurfaces[RangeIndex] : null;
     public bool HasRanges => RangeSurfaces.Count > 0;
-    public string RangeNote => Selected == null ? "" : _labels == null ? "Ranges load with cars and stages."
-        : CarRanges == null ? "The game data has no ranges for this car (a mod car?): values can be changed without limits."
+    public string RangeNote => Selected == null ? "" : _labels == null ? L.T("Ranges load with cars and stages.")
+        : CarRanges == null ? L.T("The game data has no ranges for this car (a mod car?): values can be changed without limits.")
         : "";
     public string OutOfRangeText
     {
         get
         {
             var n = _rows.Values.Count(r => r.OutOfRange);
-            return n == 0 ? "" : $"{n} {(n == 1 ? "value is" : "values are")} outside the game's range for {RangeSurface ?? "this car"}";
+            return n == 0 ? "" : L.F(n == 1 ? "{0} value is outside the game's range for {1}" : "{0} values are outside the game's range for {1}", n, RangeSurface is { } rs ? _content.SurfaceName(rs) : L.T("this car"));
         }
     }
 
@@ -291,9 +297,9 @@ public sealed partial class SetupsViewModel : Observable
         {
             var changed = _unsaved.Keys.Count(k => !_new.Contains(k));
             var parts = new List<string>();
-            if (_new.Count > 0) parts.Add(_new.Count == 1 ? "1 new setup" : $"{_new.Count} new setups");
-            if (changed > 0) parts.Add(changed == 1 ? "changes in 1 setup" : $"changes in {changed} setups");
-            return parts.Count == 0 ? "" : $"Unsaved: {string.Join(", ", parts)} — nothing is written until you press Save.";
+            if (_new.Count > 0) parts.Add(L.N(_new.Count, "{0} new setup", "{0} new setups"));
+            if (changed > 0) parts.Add(L.N(changed, "changes in {0} setup", "changes in {0} setups"));
+            return parts.Count == 0 ? "" : L.F("Unsaved: {0} — nothing is written until you press Save.", string.Join(", ", parts));
         }
     }
     public ICommand SaveEdits => new Command(DoSaveEdits);
@@ -301,12 +307,12 @@ public sealed partial class SetupsViewModel : Observable
 
     public string RenameText { get; set { field = value; Raise(); } } = "";
     public bool ConfirmDelete { get; set { field = value; Raise(); Raise(nameof(DeleteText)); } }
-    public string DeleteText => ConfirmDelete ? "Click again to delete" : "Delete";
+    public string DeleteText => ConfirmDelete ? L.T("Click again to delete") : L.T("Delete");
 
     public ICommand Reload => new Command(() =>
     {
-        if (HasUnsaved) { Status = "Save or discard your changes first."; return; }
-        ReloadSave(); Status = _file == null ? Status : "Read again.";
+        if (HasUnsaved) { Status = L.T("Save or discard your changes first."); return; }
+        ReloadSave(); Status = _file == null ? Status : L.T("Read again.");
     });
     public ICommand Rename => new Command(DoRename);
     public ICommand Duplicate => new Command(DoDuplicate);
@@ -325,7 +331,7 @@ public sealed partial class SetupsViewModel : Observable
         if (HasUnsaved)
         {
             if (_gameRunning() || (_file?.FilePath is { } p && File.Exists(p) && File.GetLastWriteTimeUtc(p) != _file.WrittenUtc))
-                Status = "The setup save changed on disk while you have unsaved edits: Save will refuse; Discard reads the new file.";
+                Status = L.T("The setup save changed on disk while you have unsaved edits: Save will refuse; Discard reads the new file.");
             return;
         }
         _file = CarSetupFile.TryLoad(CarSetupFile.DefaultPath, out var err);
@@ -369,9 +375,10 @@ public sealed partial class SetupsViewModel : Observable
                 var card = _content.AllCars.FirstOrDefault(c => string.Equals(c.Row, carRow, StringComparison.OrdinalIgnoreCase));
                 var car = new SetupCarItem
                 {
-                    Row = carRow, Title = CarName(carRow), Subtitle = card?.Subtitle ?? (card == null ? "Car not in the game's list" : ""),
+                    Row = carRow, Title = CarName(carRow), Subtitle = card?.Subtitle ?? (card == null ? L.T("Car not in the game's list") : ""),
                     Setups = items, Bitmap = card?.Bitmap,
                 };
+                car.Toggle = new Command(() => OpenCar(car.IsOpen ? null : car));
                 Cars.Add(car);
                 if (car.Bitmap == null && card?.Image is { } img)
                     _ = _content.LoadImageAsync(img, 160).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() => car.Bitmap = t.Result),
@@ -389,8 +396,15 @@ public sealed partial class SetupsViewModel : Observable
         SelectItem(pick ?? Cars.FirstOrDefault()?.Setups.FirstOrDefault());
     }
 
+    /// <summary>Unfolds one car's setups and folds the others (null: folds them all).</summary>
+    void OpenCar(SetupCarItem? car)
+    {
+        foreach (var c in Cars) c.IsOpen = c == car;
+    }
+
     void SelectItem(SetupItem? it)
     {
+        if (it != null && Cars.FirstOrDefault(c => c.Setups.Contains(it)) is { IsOpen: false } owner) OpenCar(owner);
         if (Selected != null) Selected.IsSelected = false;
         Selected = it;
         if (it != null) it.IsSelected = true;
@@ -405,7 +419,7 @@ public sealed partial class SetupsViewModel : Observable
         var start = RangeSurfaces.ToList().FindIndex(s => stageSurface.Contains(s, StringComparison.OrdinalIgnoreCase));
         if (start < 0 && it != null) start = RangeSurfaces.ToList().FindIndex(s => it.Setup.Surfaces.Contains(s, StringComparer.OrdinalIgnoreCase));
         RangeIndex = -1; // force the setter below to run (the box resets its index when its list changes: set it after)
-        Raise(nameof(RangeSurfaces)); Raise(nameof(HasRanges)); Raise(nameof(RangeNote));
+        Raise(nameof(RangeSurfaces)); Raise(nameof(RangeSurfaceNames)); Raise(nameof(HasRanges)); Raise(nameof(RangeNote));
 
         foreach (var p in new[] { nameof(Selected), nameof(HasSelected), nameof(SelName), nameof(SelCar), nameof(SelStage),
                      nameof(SelMeta), nameof(SelSurfaces), nameof(SelWeathers), nameof(SelTags), nameof(SelIsUser) })
@@ -444,12 +458,12 @@ public sealed partial class SetupsViewModel : Observable
                     var row = new SetupRow
                     {
                         Owner = this, Key = k, Label = where != "" ? $"{where} · {name}" : name, Kind = kind, Unit = lab?.Unit ?? "",
-                        Tip = lab?.Description is { Length: > 0 } d ? d : k,
+                        Tip = lab?.Description is { Length: > 0 } d ? d : null,
                         Editable = editable && value != null,
                         FilledFrom = filled?.GetValueOrDefault(k) ?? "",
                         Range = range,
                         Saved = saved?.FirstOrDefault(v => v.Key == k).Value ?? value ?? "",
-                        DefaultSurface = RangeSurface ?? "",
+                        DefaultSurface = RangeSurface is { } ds ? _content.SurfaceName(ds) : "",
                     };
                     row.SetRaw(value ?? "");
                     row.DefaultRaw = defs?.GetValueOrDefault(k);
@@ -474,7 +488,7 @@ public sealed partial class SetupsViewModel : Observable
         if (Selected?.Setup is not { } s || !row.Editable) return;
         if (byHand && row.Range is { } rg && (v < rg.Min - 1e-9 || v > rg.Max + 1e-9))
         {
-            Status = $"{v.ToString("0.######", CultureInfo.CurrentCulture)} is outside the range for {row.Label} ({row.RangeText}): not changed.";
+            Status = L.F("{0} is outside the range for {1} ({2}): not changed.", v.ToString("0.######", CultureInfo.CurrentCulture), row.Label, row.RangeText);
             Avalonia.Threading.Dispatcher.UIThread.Post(() => row.SetRaw(row.Raw)); // put the box back
             return;
         }
@@ -537,7 +551,7 @@ public sealed partial class SetupsViewModel : Observable
     /// <summary>First change to a game default: a new setup (in memory, dropped on Discard) takes its place.</summary>
     CarSetup? StartFromDefault(SetupItem it)
     {
-        if (_file == null) { Status = "There is no setup save yet: save one setup in the game first, then new setups can be added here."; return null; }
+        if (_file == null) { Status = L.T("There is no setup save yet: save one setup in the game first, then new setups can be added here."); return null; }
         if (!_file.CanWrite) { Status = ReadOnlyText; return null; }
         var latest = _file.Setups.Where(x => !_new.Contains(x)).OrderByDescending(x => x.Ticks).FirstOrDefault();
         var d = it.Setup.Clone();
@@ -574,7 +588,7 @@ public sealed partial class SetupsViewModel : Observable
     {
         if (!HasUnsaved || !CanChange(out var file)) return;
         var n = _unsaved.Keys.Union(_new).Count();
-        if (Write(file, $"Saved {(n == 1 ? "1 setup" : $"{n} setups")}."))
+        if (Write(file, L.N(n, "Saved {0} setup.", "Saved {0} setups."), isSave: true))
             Fill(Selected?.Setup);
     }
 
@@ -586,7 +600,7 @@ public sealed partial class SetupsViewModel : Observable
         foreach (var n in _new) _file?.Setups.Remove(n);
         _unsaved.Clear();
         _new.Clear();
-        Status = "Changes discarded.";
+        Status = L.T("Changes discarded.");
         ReloadSave();
     }
 
@@ -595,19 +609,20 @@ public sealed partial class SetupsViewModel : Observable
     bool CanChange(out CarSetupFile file)
     {
         file = _file!;
-        if (_file == null) { Status = "No setup save read."; return false; }
-        if (_gameRunning()) { Status = "Close the game first: it keeps its setups in memory and would write over the change."; return false; }
+        if (_file == null) { Status = L.T("No setup save read."); return false; }
+        if (_gameRunning()) { Status = L.T("Close the game first: it keeps its setups in memory and would write over the change."); return false; }
         if (!_file.CanWrite) { Status = ReadOnlyText; return false; }
         return true;
     }
 
-    bool Write(CarSetupFile file, string done)
+    /// <param name="isSave">Save itself (its message already says the edits were saved).</param>
+    bool Write(CarSetupFile file, string done, bool isSave = false)
     {
-        var withEdits = (_unsaved.Count > 0 || _new.Count > 0) && !done.StartsWith("Saved ");
+        var withEdits = (_unsaved.Count > 0 || _new.Count > 0) && !isSave;
         if (MissingInNew() is { Count: > 0 } missing)
         {
-            Status = "Not saved: the game data has no value for " + string.Join(", ", missing.Take(6)) + (missing.Count > 6 ? "…" : "") +
-                     ". Set them (number and on/off settings), or discard the new setup. Parts and gears can't be picked here yet.";
+            Status = L.F("Not saved: the game data has no value for {0}. Set them (number and on/off settings), or discard the new setup. Parts and gears can't be picked here yet.",
+                         string.Join(", ", missing.Take(6)) + (missing.Count > 6 ? "…" : ""));
             return false;
         }
         try
@@ -615,14 +630,14 @@ public sealed partial class SetupsViewModel : Observable
             file.Save();
             _unsaved.Clear();
             _new.Clear();
-            Status = done + (withEdits ? " Your unsaved value changes were saved with it." : "") +
-                     " The save from before is kept as CarSetupsDataSaveSlot.sav.launcher.prev.";
+            Status = done + (withEdits ? L.T(" Your unsaved value changes were saved with it.") : "") +
+                     L.T(" The save from before is kept as CarSetupsDataSaveSlot.sav.launcher.prev.");
             RaiseUnsaved();
             return true;
         }
         catch (Exception ex)
         {
-            Status = "Not saved: " + ex.Message;
+            Status = L.F("Not saved: {0}", ex.Message);
             if (!HasUnsaved) ReloadSave(); // drop the in-memory change; with value edits pending, keep them
             return false;
         }
@@ -633,10 +648,10 @@ public sealed partial class SetupsViewModel : Observable
         if (Selected is not { IsDefault: false } it || !CanChange(out var file)) return;
         var name = RenameText.Trim();
         if (name == "" || name == it.Setup.Name) { RenameText = it.Setup.Name; return; }
-        if (file.Find(it.Setup.Car, name) is { } other && other != it.Setup) { Status = $"This car already has a setup called \"{name}\"."; return; }
+        if (file.Find(it.Setup.Car, name) is { } other && other != it.Setup) { Status = L.F("This car already has a setup called \"{0}\".", name); return; }
         var old = it.Setup.Name;
         it.Setup.Name = name;
-        if (Write(file, $"Renamed \"{old}\" to \"{name}\".")) Fill(it.Setup);
+        if (Write(file, L.F("Renamed \"{0}\" to \"{1}\".", old, name))) Fill(it.Setup);
         else it.Setup.Name = old;
     }
 
@@ -644,7 +659,7 @@ public sealed partial class SetupsViewModel : Observable
     {
         if (Selected is not { IsDefault: false } it || !CanChange(out var file)) return;
         var copy = file.Add(it.Setup);
-        if (Write(file, $"Copied to \"{copy.Name}\".")) Fill(copy);
+        if (Write(file, L.F("Copied to \"{0}\".", copy.Name))) Fill(copy);
         else file.Setups.Remove(copy);
     }
 
@@ -657,7 +672,7 @@ public sealed partial class SetupsViewModel : Observable
         file.Setups.Remove(it.Setup);
         _unsaved.Remove(it.Setup);
         _new.Remove(it.Setup);
-        if (Write(file, $"Deleted \"{name}\".")) Fill(null);
+        if (Write(file, L.F("Deleted \"{0}\".", name))) Fill(null);
         else file.Setups.Insert(at, it.Setup);
     }
 
@@ -665,13 +680,13 @@ public sealed partial class SetupsViewModel : Observable
     public void Export(string path)
     {
         if (Selected is not { } it) return;
-        if (it.Setup.Values.Any(v => v.Value == "")) { Status = "Not exported: some values aren't in the game data."; return; }
+        if (it.Setup.Values.Any(v => v.Value == "")) { Status = L.T("Not exported: some values aren't in the game data."); return; }
         try
         {
             File.WriteAllText(path, CarSetupFile.ToShareJson(it.Setup));
-            Status = $"Exported \"{it.Setup.Name}\" to {path}.";
+            Status = L.F("Exported \"{0}\" to {1}.", it.Setup.Name, path);
         }
-        catch (Exception ex) { Status = "Export failed: " + ex.Message; }
+        catch (Exception ex) { Status = L.F("Export failed: {0}", ex.Message); }
     }
 
     public string ExportFileName => Selected == null ? "setup" + CarSetupFile.ShareExtension : CarSetupFile.ShareFileName(Selected.Setup);
@@ -687,12 +702,12 @@ public sealed partial class SetupsViewModel : Observable
             try { added.Add(file.Add(CarSetupFile.FromShareJson(File.ReadAllText(p)))); }
             catch (Exception ex) { problems.Add($"{Path.GetFileName(p)}: {ex.Message}"); }
         }
-        if (added.Count == 0) { Status = "Nothing imported. " + string.Join("; ", problems); return; }
+        if (added.Count == 0) { Status = L.T("Nothing imported.") + " " + string.Join("; ", problems); return; }
         var unknown = added.Where(s => !_content.AllCars.Any(c => string.Equals(c.Row, s.Car, StringComparison.OrdinalIgnoreCase)))
             .Select(s => s.Car).Distinct().ToList();
-        var msg = $"Imported {string.Join(", ", added.Select(s => $"\"{s.Name}\""))}." +
-                  (unknown.Count > 0 ? $" Not a car in the game's list right now: {string.Join(", ", unknown)}." : "") +
-                  (problems.Count > 0 ? " Skipped " + string.Join("; ", problems) : "");
+        var msg = L.F("Imported {0}.", string.Join(", ", added.Select(s => "\"" + s.Name + "\""))) +
+                  (unknown.Count > 0 ? L.F(" Not a car in the game's list right now: {0}.", string.Join(", ", unknown)) : "") +
+                  (problems.Count > 0 ? L.F(" Skipped {0}", string.Join("; ", problems)) : "");
         if (Write(file, msg)) Fill(added[^1]);
         else foreach (var a in added) file.Setups.Remove(a);
     }
@@ -720,7 +735,7 @@ public sealed partial class SetupsViewModel : Observable
 
     string GroupName(string key) => _labels?.Groups.GetValueOrDefault(key) ?? Split(key);
 
-    static string List(IEnumerable<string> items) { var l = items.ToList(); return l.Count == 0 ? "none set" : string.Join(", ", l); }
+    static string List(IEnumerable<string> items) { var l = items.ToList(); return l.Count == 0 ? L.T("none set") : string.Join(", ", l); }
 
     /// <summary>"-3.300000" → "-3.3 °"; "(Discs:Skoda_300mm_…)" → "Skoda 300mm …".</summary>
     public string ShowValue(string? v, string? unit)

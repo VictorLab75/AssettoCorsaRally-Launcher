@@ -1,0 +1,1 @@
+retoc v0.1.5 (https://github.com/trumank/retoc), retoc_cli-x86_64-pc-windows-msvc.zip, sha256 cc036b06ad3bdcf7003690b00d82719980c374e48a95bf0654f9959148d263aa

@@ -22,6 +22,27 @@ src\AcrLauncher.App\bin\Debug\net10.0\AcrLauncher.exe
 
 Both take `--game <install folder>`; otherwise `ACR_GAME_DIR`, then the Steam libraries.
 
+## Installer (shareable)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build-installer.ps1
+```
+
+Writes `dist\AcrLauncher-Setup-<version>.exe` (+ `.sha256`); the version is `<Version>` in `Directory.Build.props`.
+The launcher is published self-contained for win-x64 (the other PC needs no .NET), trimmed (`TrimMode=partial`: only
+the framework is cut down; the launcher's and NuGet assemblies stay whole for their reflection, and System.Text.Json's
+reflection serializer is switched back on), with `THIRD_PARTY_NOTICES.txt`
+(licences as each NuGet package declares them, plus retoc, acr-mappings, Simple Icons, .NET), packed by `tools\pack` into one solid
+tar compressed with Brotli (quality 11, 16 MB window; built into .NET, so the setup needs no other decompressor) and
+embedded in `src\AcrLauncher.Setup` (one exe, trimmed single-file). The setup installs per user, no admin rights:
+`%LOCALAPPDATA%\Programs\ACR Launcher`, Start menu shortcut, desktop shortcut if wanted, an entry in Windows'
+installed apps (Uninstall runs `uninstall.cmd`: shortcuts, entry and folder; settings, game and mods are kept). An
+update replaces the files the previous install listed (`installed-files.txt`) and leaves files added since. Switches
+for tests: `/dir <folder> /quiet /noshortcuts /noregistry /nolaunch`. Not code-signed: Windows SmartScreen warns on
+first run ("More info" → "Run anyway"). Oodle is not bundled (it isn't ours to ship): the launcher looks for one in the
+player's other Steam games (e.g. DiRT Rally 2.0 ships `oo2core_9_win64.dll`) and FModel; if none is found, Settings and
+the library show a Download Oodle button (see below).
+
 ## Pak mods
 
 - Enabled: anything in `acr\Content\Paks\~mods`, plus non-stock containers in `acr\Content\Paks\` itself
@@ -32,6 +53,34 @@ Both take `--game <install folder>`; otherwise `ACR_GAME_DIR`, then the Steam li
 - Refused while the game runs; all targets are checked first; a failed move is rolled back.
 - Each pak set is a mod. A folder holding 2+ mods is a group (one checkbox for all, foldable, members indented);
   a folder with one set shows as that mod under the folder name.
+
+## Merged tables (mods that ship game tables)
+
+Some mods ship whole copies of stock data tables (`DT_*`, `FMBL_*`: DT_Cars, DT_CarsPresets, DT_AvailableCars,
+FMBL_BankLookup…). A copy replaces the whole table, so a copy made for an older game hides what an update added or
+renamed (seen after build 26756580: the Delta S4s missing, setup presets renamed `X` → `XPresets`), and two such mods
+hide each other's rows. The launcher merges them into one pak of its own.
+
+- **Warning.** A red banner over every page when a switched-on mod ships a stock table and the merged pak is missing,
+  made for another build (the game was updated: "Before you play"), or made from other mods (one switched on, off or
+  changed). Checked at start, after every mod toggle and when the game closes. "Not now" hides it until the state changes.
+- **Merge tables** (or `acrl tables merge [--out <dir>]`; `acrl tables` lists the mods and the state). Per table:
+  the current game's rows; each mod's own rows added (with the imports and sub-objects they point at, e.g. FMBL's
+  per-bank tables), a later-loading mod's row replacing an earlier one's; a mod row equal to a game row under another
+  name (a renamed leftover) dropped; a mod's own version of a game row ignored (listed in the report); tables UAssetAPI
+  can't read row by row (DT_RaceEventConfigurations, DT_RaceEventTypes) kept as in the game (the mod's change listed as lost).
+- **Output**: `~mods\AcrLauncher Merged Tables\AcrLauncherTables_9_P.*` (no `zz_`: the order comes from `_9_P`). The `_9_P` name gives pak order 1003
+  (UE: `_P` +100, `_n_P` +100×(n+1)), above ordinary `_P` mods (103), so it loads after them and wins. A mod whose
+  name gives it the same or a higher order is flagged in the report.
+- **Safety**: refused while the game runs; work in `<game>\AcrLauncher-work` (hard links to the containers, deleted
+  afterwards); the pak is built, `retoc verify`-ed and read back (row counts) before anything goes into `~mods`.
+  State `%LOCALAPPDATA%\AcrLauncher\tables_merge.json`, report `tables_merge_report.txt` next to it ("Open the report").
+- **Tools**: bundled `tools\retoc\retoc.exe` (v0.1.5, zen ↔ legacy) and UAssetAPI 1.1.0 (rows ↔ JSON through the build's
+  usmap). A mod's tables are read with the game's containers and the other switched-on mods staged next to it (those
+  shipping the same tables left out), otherwise retoc can't name what its rows import ("UnknownExport"); rows that still
+  point at something missing (a mod they need is off) are left out and listed. A mod copy that doesn't round-trip
+  byte-identically under the current usmap (row layout changed) is skipped and listed.
+- Needs mappings for the current build (made after an update from Settings → Make mappings).
 
 ## Content (cars, stages, menu images)
 
@@ -46,7 +95,11 @@ Both take `--game <install folder>`; otherwise `ACR_GAME_DIR`, then the Steam li
 - Images are decoded on demand (BC1/3/4/5/7, BGRA8) and cached as PNG in `%LOCALAPPDATA%\AcrLauncher\cache\images`.
 - Needs the build's usmap and the Oodle runtime. Both are found on this PC by themselves (`acrl config auto`): each
   usmap is proven on the stock tables, and the winners are copied to `%LOCALAPPDATA%\AcrLauncher`. Set them by hand
-  with `acrl config usmap|oodle <path>` or in Settings. Nothing is downloaded.
+  with `acrl config usmap|oodle <path>` or in Settings. Oodle is searched for in FModel's folder and in every
+  installed Steam game (3 folders deep). If none loads, the player can click Download Oodle (Settings, or the library's
+  "can't be read yet" notice): it fetches `oodle-data-shared.dll` from the OodleUE project on GitHub with CUE4Parse's own
+  downloader (what FModel uses), proves it loads and keeps it in `%LOCALAPPDATA%\AcrLauncher\oodle`. Nothing is
+  downloaded without that click.
 - Settings → Make mappings (`acrl mappings make`) runs acr-mappings: it starts ACR through Steam, reads its data
   layout from outside the game (read-only), writes the usmap and closes ACR again. The result is proven the same way.
 - acr-mappings.exe is built into the launcher (from `..\repo\acr\tools\acr-mappings\target\release`, or
@@ -62,12 +115,73 @@ Both take `--game <install folder>`; otherwise `ACR_GAME_DIR`, then the Steam li
   (groups, categories, car, stage, weather, start time, medal times or positions), with the player's results from
   `%LOCALAPPDATA%\acr\Saved\SaveGames\PlayerDataSaveSlot.sav`. The save is only read (shared with the game): each
   result is `[id][medal u8: 1 gold, 2 silver, 3 bronze]["/Script/acr"][RaceEventChallengeResultDataTime|Position
-  {Value}][date ticks]`. It is read again when the page opens and when ACR closes. **Drive** puts the event's car
-  and stage on Home.
+  {Value}][date ticks]`. It is read again when the page opens and when ACR closes. The play button on an event
+  starts the game straight into it, through to the service park (see Quick launch); the trophy shows its record and
+  the stage's times, the wheel the driving assists that quick launch sets for it.
 - Crew (`acrl profile`): driver and co-driver names and nationality from the same save.
 - Settings → Game display (`acrl video [res=WxH mode=0|1|2 vsync=on|off fps=N hdr=on|off]`): resolution, window
   mode, frame limit, v-sync and HDR in `GameUserSettings.ini`, written only while ACR is closed; the first save keeps
   the original as `.launcher.bak`. Quality levels are left to the game (it keeps them in its save).
+
+## Home
+
+Tiles over the stage's loading picture (also the blurred backdrop of every page); each opens a pop-up (Esc goes back):
+
+- Rally location: the rallies (`DT_TracksLocations`: picture from `DT_TracksLocationsBackgrounds`, logo from
+  `DT_TracksLocationsLogos`, country flag), then the rally's main stages (`DT_Tracks`) and a main stage's variants (`DT_TracksVariants`: length, elevation min/max, road width, sectors, surface, difficulty, map and
+  elevation pictures). The tile pictures are `UITextures/MenuImages/TrackLoadingBkg` (no table lists them: matched to
+  `DT_Tracks` rows by name, `La` dropped; the track's `TrackImage` otherwise).
+- Cars by class (`DT_CarsClasses` names), each with a livery menu (`DT_Liveries`; the `<Car>_UserLivery` slot every car
+  lists is left out: the game has no livery editor). Stored in the launcher settings (`CarLiveries`), applied by Quick launch only.
+- Weather & time, driving assists, race settings: the game's own options (`Data/Options/UIConfigurations/DA_*Option`:
+  label, description, the property they set, values from `DT_StringIds` / `ST_Options`), in the game's groups and
+  order (`DT_OptionsGroups` → `DT_Options` → DA asset; weather headings `WEATHER_*_TITLE` from `ST_Menu`), stepped
+  with arrows. The game also locks some options on others (`Configuration.ConditionalConfigurations`); their
+  required values are property bags the reader doesn't decode, so the launcher doesn't lock them. Each option starts at the
+  game's default: the weather ones from the default Single Stage (`DT_RaceEventConfigurations` row
+  `DefaultSingleStage`, `WeatherOptions`). Race settings and driving aids have no table, so the mod reads their class
+  defaults in game (`Default__RaceEventRaceSettingsSingleEventComponent`,
+  `Default__RaceParticipantDataComponent.DrivingAids`) for the request's `ask=Target|Path|Kind` lines and writes
+  `%LOCALAPPDATA%\AcrLauncher\gamedefaults.txt` (`Target|Path|Value`); until then those rows offer "Game setting"
+  (leave the game's value alone). Changed values are stored (`QuickOptions`); Quick launch sends every value shown. Starting wetness and snow are left
+  out until their slider ranges are known (the mod logs them).
+- Race settings and driving aids defaults: the game's menus on a fresh Single Stage (in-game screenshots,
+  2026-11-18), kept in `GameOptionDefs.MenuDefaults` by option key and value label; the mod's class-default read
+  (`gamedefaults.txt`) is only used where that table has nothing. Free Drive (`FreePracticeRaceOptions.bFreeDrive`)
+  is on the race page like in the game; the mod writes it on the Single Stage settings component like the other race
+  options (untested: its log says whether that property exists there).
+- Your own car pictures (launcher only, the game's files are untouched): a modded car's card (Home's car picker
+  and the Library) has a picture button
+  (choose a picture / use the mod's picture), and in the livery menu every non-stock livery (a mod's) has one too. The file is copied to `%LOCALAPPDATA%\AcrLauncher\custom_images`
+  and `settings.json` `CarImages` maps `car:<row>@<mod>` / `livery:<row>@<mod>/<livery row>` to the copy. The picked
+  livery's picture comes first, then the modded car's; stock cars keep the game's picture otherwise.
+  `acrl content --liveries` marks the non-stock ones.
+  Library car cards share the picker's livery and picture buttons (`CarButtons` template, `ContentCard.Tile`).
+- Library: only content that is in the game now (cars/stages of switched-off mods are left out and counted at the
+  bottom). Cars: one list, by brand (`DT_Manufacturers` names) or by class (in `DT_CarsClasses` order); saved as
+  `LibraryCarGroups`. Brand headings show the game's logo (`DT_Manufacturers.Logo` → `DT_Textures`); brands it has none
+  for (Toyota, Mitsubishi, Porsche, Ford, BMW, Renault, Opel, SEAT, MG) use bundled Simple Icons SVGs (CC0,
+  `src/AcrLauncher.App/Assets/BrandLogos`), drawn in white. The launcher's merged tables pak is never read as a content mod (its rows are the other mods').
+- Option locks, as the game's pages lock them: each `DA_<Key>Option.Configuration.ConditionalConfigurations` entry
+  (requirements on other options → `bIsLocked` / `bIsUnavailable`, optional `LockedValue`). The requirement and locked
+  values are property bags whose value bytes CUE4Parse skips, so `OptionLocks.cs` reads them from the package bytes
+  (descriptor GUID → name, type, 5 bytes, SerialSize, then a one-property unversioned struct). A locked row is greyed
+  with a padlock and no arrows, shows (and Quick launch sends) the locked value when there is one; locks chain
+  (Hardcore → Car Damage on → intensities Realistic). `acrl content --options` lists them.
+- Location picker: rally cards side by side like the game's Rally Selection (flag, logo, name bar), with the card's
+  facts from `DT_TracksLocations` on hover / when picked: country, stage and variant counts, `SurfaceTypesData`
+  shares, `DifficultyLevelData.Range` → `DT_TracksDifficultiesRanges` name, `HistoryAndTrivia`.
+- Weather tile forecast, built like the game's main-stage forecast (`WB_MainStageWeatherForecast`: four slots):
+  slots `DA_WeatherForecastConfig.SlotSeconds` (600) apart from the start time, icons from `DT_WeatherInfo`, and
+  temperature ranges per rally: `DT_Tracks.WeatherTypesDistribution` row → `DT_WeatherConfigurations` → WeatherConfig
+  → LocationConfig → `DayTemperatures.PerWeatherStateRanges` (map keyed `Weather.State.<DT_WeatherTypes row>`). The
+  game picks the temperature inside the range and adjusts it (time of day, weather, elevation) at run time, so the tile
+  shows the range. With dynamic weather on, only the first slot's weather is known (the rest show "?").
+  `acrl content --forecast` prints the data.
+- Personal times: the save's local leaderboard of the Home stage (`LocalLeaderboardsData`: per variant, runs
+  `[car][class][weather][time ms][penalty ms][sectors][date ticks]`), filtered by all / this car's class / this car.
+  `acrl profile --times` prints them. Event runs are not in it: an event's leaderboard (Events page, trophy icon)
+  shows the event's own record from its result, then the stage's Single Stage times.
 
 ## Car setups
 
@@ -101,6 +215,10 @@ Both take `--game <install folder>`; otherwise `ACR_GAME_DIR`, then the Steam li
   (calipers/discs the game derives from car parts, ABS/TC/lights/FFB engine defaults, overrides stored without a value)
   are taken from the player's newest setup of that car when there is one (the row says so), else left empty.
   `acrl setups defaults [<car>]` lists them and what's missing.
+- Modded cars: their presets ship with the car (`Data/Vehicles/<car>/DA_<car>Presets`, listed in a mod's copy of
+  `DT_CarsPresets`), read from each switched-on mod the same way; the car row is matched through any container's
+  `DT_Cars` (a car catalogue mod often holds the row, not the car's own mod). A stock car keeps the game's presets.
+  Snow presets: in build 26756580 only the 131 Abarth and the A110 ship one (no modded car does).
 - Changing a value on a default makes a new setup "<Surface> from default" (in memory; Discard drops it). It can be
   saved only when no value is empty. Fields the launcher can't work out (game version, the three unknown leading
   fields) are copied from the newest setup the game saved. Not yet confirmed that the game loads such a setup.
@@ -114,7 +232,8 @@ menu straight into a Single Stage with the Home car and stage. It needs UE4SS in
 own small Lua mod `ue4ss\AcrQuickLaunch` (shipped next to the exe, source in `ue4ss/AcrQuickLaunch`) and switches it on
 in mods.txt.
 
-- The launcher writes `%LOCALAPPDATA%\AcrLauncher\quicklaunch.txt` (`car=`, `stage=`, `created=` unix time). The mod
+- The launcher writes `%LOCALAPPDATA%\AcrLauncher\quicklaunch.txt` (`event=`, `car=`, `stage=`, `livery=`, `skip_splash=`,
+  `quit_on_exit=`, one `opt=Target|Path|Kind|Value` per Home option, `created=` unix time). The mod
   reads and deletes it at game start (ignored after 15 min); with no request it does nothing.
 - Logos and "press any key": `FSM_UserSelection` goes LogoLegals → SplashScreen (waits for the user component's
   `OnUserSelectedDelegate`) → Initialization. The mod fires `Proceed` in the logo state and `UserSelected` in the
@@ -128,6 +247,19 @@ in mods.txt.
   the game's pickers do: `PlayerRaceConfigurationComponent`
   `ServerSetTrack` / `ServerSetCar`, `GarageComponent` `SelectTrackVariant` / `SelectCar`, `PlayerProfile`
   `SetRaceEventDefaultCar` (owners from `AcrGameUtilsFunctionLibrary`). Weather, time and options stay as last time.
+- Home options: after InitNewRaceEvent the mod writes each `opt=` on the live
+  `RaceEventRaceSettingsSingleEventComponent` (`WeatherOptions`, `RaceOptions`, `HardCoreOptions`,
+  `RacePenaltyOptions`; `FreePracticeRaceOptions` only exists on `RaceEventRaceSettingsFreePracticeComponent`);
+  driving aids are written in place on `AcrPlayerProfile.PlayerData.GameOptions.DrivingAids`, then passed to
+  `ServerSetDrivingAids` as a fresh table. The first version edited the `GameOptions` struct returned by
+  `GetPlayerGameOptions` and sent it back with `SetPlayerGameOptions`; the game sometimes died right there
+  (2026-11-19 log stops at that step), most likely UE4SS's by-value struct return pointing at freed memory. `livery=` calls `PlayerCustomizationComponent:ApplyLivery`. Not tested in game yet.
+- Events (`event=<DT_FixedChallenges row>`): MainMenu `Challenges` → `FSM_Challenges` list →
+  `ChallengesSubsystem:SelectFixedChallenge(id)` → `SelectChallenge` → the event's setup screen
+  (`FSM_SetupRaceEventClient` RaceEventSetup; the challenge FSM never sets its `QuickStart`). Tested 2026-11-18: it
+  reached that screen. The mod now waits there 2 s, applies the driving aids (the only `opt=` lines an event request
+  carries), then fires `StartEvent` (the "Start Challenge" button) → TiresAllocation → StartEvent → service park.
+  Not tested in game yet.
 - Each step goes to `UE4SS.log` and `%LOCALAPPDATA%\AcrLauncher\quicklaunch.log`; the launcher shows the last line
   when the game closes and drops a request the game never read.
 - If a race is in progress the game shows its resume dialog first; the mod logs it and leaves the answer to you.
@@ -139,6 +271,22 @@ in mods.txt.
 - Tested in game 2026-11-18: splash skipped, car and stage swapped (Hafren North + Polo), close on exit. The first version crashed
   ~10 s after setting the car: its own `GarageComponent.SelectCar` call loaded a garage car while the game was
   leaving for the stage. The mod now only swaps the arguments of the game's own garage calls.
+
+## Language
+
+Settings → Language switches the launcher between English and French (`settings.json` "Language"; restart to apply, the
+Restart button does it). `--lang <code>` sets it for one run without touching the settings (the CLI takes it too).
+
+- The launcher's own text is written in English and looked up by that text: `L.T/L.F/L.N` in code, `{vm:T '…'}` in
+  XAML (`Short=True` for a tight-space form keyed "<English> (short)"). French is `AcrLauncher.Core/Strings.fr.cs`;
+  `LocTests` fails when a used text has no French or a translation loses a `{n}` placeholder.
+- The game's own text (cars, stages, liveries, options, surfaces, location blurbs) comes from the game's translation:
+  `Localization/Game/<code>/Game.locres` in `pakchunk0-Windows.pak`, which must be registered *before* `PostMount`,
+  then `LoadLocalization`. String tables go through `GetLocalizedString`.
+- Matching stays on English: option defaults compare the FText source (`FTextHistory` Base / StringTableEntry),
+  surfaces stay row keys (Tarmac, Gravel…) and are only shown translated.
+- Still English: crew countries (from the save), mod texts with no stock key, setup names written into the game.
+  The launcher's French follows the game's terms (Étape, Livrée, Réglages, Aides à la conduite…).
 
 ## Categories
 

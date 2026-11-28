@@ -5,6 +5,8 @@
     <RootNamespace>AcrLauncher.App</RootNamespace>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- made from work/logo_v1.svg (logo on a dark square), 16-256 px -->
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
@@ -15,6 +17,11 @@
   <ItemGroup>
     <!-- the quick launch UE4SS mod, installed into the game by the launcher -->
     <None Include="../../ue4ss/AcrQuickLaunch/**/*" LinkBase="ue4ss/AcrQuickLaunch" CopyToOutputDirectory="PreserveNewest" />
+    <!-- retoc (MIT, github.com/trumank/retoc v0.1.5): IoStore <-> legacy assets for the merged tables pak -->
+    <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*.dll;../../tools/retoc/oodle*.dll" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
+    <!-- brand logos the game lacks (Simple Icons, CC0; Assets/BrandLogos/SOURCE.txt) -->
+    <AvaloniaResource Include="Assets/BrandLogos/*.svg" />
+    <AvaloniaResource Include="Assets/app.ico" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />

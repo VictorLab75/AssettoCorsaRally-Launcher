@@ -53,8 +53,8 @@ public static class MappingsMaker
         CancellationToken ct = default)
     {
         void Say(string m) => progress?.Invoke(m);
-        if (!File.Exists(tool)) return new(false, null, $"{ToolExe} not found at {tool}");
-        if (game.BuildId == null) return new(false, null, "The game's build id is unknown (no appmanifest_3917090.acf).");
+        if (!File.Exists(tool)) return new(false, null, L.F("{0} not found at {1}", ToolExe, tool));
+        if (game.BuildId == null) return new(false, null, L.T("The game's build id is unknown (no appmanifest_3917090.acf)."));
         cacheDir ??= ToolCache;
         Directory.CreateDirectory(cacheDir);
 
@@ -71,10 +71,10 @@ public static class MappingsMaker
         foreach (var a in args) psi.ArgumentList.Add(a);
 
         Say(!force && File.Exists(Path.Combine(cacheDir, game.BuildId + ".usmap"))
-            ? "Using acr-mappings' cached file for this build…"
+            ? L.T("Using acr-mappings' cached file for this build…")
             : GameProcess.IsRunning()
-            ? "ACR is running: reading its data layout from it (it stays open)…"
-            : "Starting ACR to read its data layout (read-only, about a minute); it closes again by itself…");
+            ? L.T("ACR is running: reading its data layout from it (it stays open)…")
+            : L.T("Starting ACR to read its data layout (read-only, about a minute); it closes again by itself…"));
         var last = "";
         int code;
         try
@@ -89,32 +89,32 @@ public static class MappingsMaker
             catch (OperationCanceledException) { try { p.Kill(true); } catch { } throw; }
             code = p.ExitCode;
         }
-        catch (OperationCanceledException) { return new(false, null, "Cancelled."); }
-        catch (Exception ex) { return new(false, null, $"{ToolExe} failed to run: {ex.Message}"); }
+        catch (OperationCanceledException) { return new(false, null, L.T("Cancelled.")); }
+        catch (Exception ex) { return new(false, null, L.F("{0} failed to run: {1}", ToolExe, ex.Message)); }
 
         var made = Path.Combine(cacheDir, game.BuildId + ".usmap");
         if (code != 0 || !File.Exists(made))
-            return new(false, null, $"{ToolExe} stopped (exit {code}): {last}" +
+            return new(false, null, L.F("{0} stopped (exit {1}): {2}", ToolExe, code, last) +
                 (!allowBuildMismatch && last.Contains("is not the build the signatures were verified on")
-                    ? "  Tick \"Try with signatures from another build\" to try anyway." : ""));
+                    ? "  " + L.T("Tick \"Try with signatures from another build\" to try anyway.") : ""));
 
         // Prove it like any found file before the launcher relies on it.
-        Say("Checking the new mappings on the stock car and stage tables…");
+        Say(L.T("Checking the new mappings on the stock car and stage tables…"));
         var oodle = settings.OodleDll;
         if (oodle == null || !File.Exists(oodle))
         {
             var found = ToolsLocator.Discover(game, settings, progress);
             oodle = found.Oodle;
-            if (oodle == null) return new(false, made, "Mappings made, but no Oodle runtime was found to check them.");
+            if (oodle == null) return new(false, made, L.T("Mappings made, but no Oodle runtime was found to check them."));
         }
         var (ok, detail) = await Task.Run(() =>
         {
             using var r = new ContentReader(game, made, oodle, ContentPaths.ImageCache);
             return r.CheckStock();
         }, ct);
-        if (!ok) return new(false, made, $"The new mappings do not read the stock tables: {detail}");
+        if (!ok) return new(false, made, L.F("The new mappings do not read the stock tables: {0}", detail));
 
         var kept = ToolsLocator.KeepMappings(game, settings, made, $"{ToolExe} dump");
-        return new(true, kept, $"Mappings for build {game.BuildId} made and checked ({detail}).");
+        return new(true, kept, L.F("Mappings for build {0} made and checked ({1}).", game.BuildId, detail));
     }
 }

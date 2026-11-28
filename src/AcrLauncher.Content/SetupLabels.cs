@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using AcrLauncher.Core;
 using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Objects;
 using CUE4Parse.UE4.Objects.Core.i18N;
@@ -62,8 +63,12 @@ public sealed partial class ContentReader
 {
     const string SetupDir = "acr/Content/Data/CarSetups/";
 
-    /// <summary>The setup labels, units and per-car ranges from the stock containers.</summary>
-    public SetupLabels ReadSetupLabels()
+    /// <summary>The setup labels and units from the stock containers; each car's ranges and game defaults from its
+    /// presets (stock cars: the stock containers; modded cars: their mod). <paramref name="mods"/>: the mods to look
+    /// in (default: those <see cref="Read"/> opened).</summary>
+    public SetupLabels ReadSetupLabels() => ReadSetupLabels(null);
+
+    public SetupLabels ReadSetupLabels(IEnumerable<PakMod>? mods)
     {
         var labels = new SetupLabels();
         lock (_lock)
@@ -97,22 +102,63 @@ public sealed partial class ContentReader
                 }
             }
 
-            // Car row ← vehicle folder: DT_Cars.Asset is /Game/Data/Vehicles/<folder>/BC_…, the presets' CarData is
-            // /Game/Data/Vehicles/<folder>/DA_….
+            // Car row <- vehicle folder: DT_Cars.Asset is /Game/Data/Vehicles/<folder>/BC_..., the presets' CarData is
+            // /Game/Data/Vehicles/<folder>/DA_.... A modded car's row is often in another mod's copy of DT_Cars (a car
+            // catalogue mod) than the mod holding the car, so the map takes every container's table, the game's first.
+            // switched-on mods only, as the Library shows them: a switched-off mod's car isn't in the game
+            var modList = (mods ?? _modsById.Values).Where(m => m.Enabled).OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase).ToList();
+            var providers = new List<CUE4Parse.FileProvider.DefaultFileProvider>();
+            foreach (var mod in modList)
+            {
+                try { providers.Add(OpenMod(mod)); } catch { /* unreadable container: skipped */ }
+            }
             var carByFolder = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (row, r) in Table(p, TCars) ?? [])
-                if (r.TryGetValue(out FSoftObjectPath sp, "Asset") && VehicleFolder(sp.AssetPathName.Text) is { } folder)
-                    carByFolder.TryAdd(folder, row);
+            foreach (var q in providers.Prepend(p))
+            {
+                try
+                {
+                    foreach (var (row, r) in Table(q, TCars) ?? [])
+                        if (r.TryGetValue(out FSoftObjectPath sp, "Asset") && VehicleFolder(sp.AssetPathName.Text) is { } folder)
+                            carByFolder.TryAdd(folder, row);
+                }
+                catch { /* a table that doesn't read under this build's mappings: skipped */ }
+            }
 
-            foreach (var f in p.Files.Keys.Where(k => k.StartsWith(SetupDir, StringComparison.OrdinalIgnoreCase)
-                                                      && k.EndsWith("Presets.uasset", StringComparison.OrdinalIgnoreCase)))
+            ReadPresets(p, labels, paths, carByFolder, k => k.StartsWith(SetupDir, StringComparison.OrdinalIgnoreCase));
+            // Modded cars ship their presets with the car (Data/Vehicles/<car>/DA_<car>Presets, listed in a copy of
+            // DT_CarsPresets); a stock car's presets stay the game's.
+            foreach (var q in providers)
+            {
+                try
+                {
+                    ReadPresets(q, labels, paths, carByFolder, k => k.StartsWith("acr/Content/Data/", StringComparison.OrdinalIgnoreCase)
+                                                                     && Path.GetFileName(k).StartsWith("DA_", StringComparison.OrdinalIgnoreCase));
+                }
+                catch { /* a mod whose presets don't read keeps no game defaults */ }
+            }
+        }
+        return labels;
+    }
+
+    /// <summary>Every DA_…Presets (CarSetupPresets) in a container the filter allows: the car's ranges, preset
+    /// surfaces and default values. A car that already has presets (stock first) keeps them.</summary>
+    void ReadPresets(CUE4Parse.FileProvider.DefaultFileProvider p, SetupLabels labels, Dictionary<string, string> paths,
+        Dictionary<string, string> carByFolder, Func<string, bool> where)
+    {
+        {
+
+            foreach (var f in p.Files.Keys.Where(k => where(k) && k.EndsWith("Presets.uasset", StringComparison.OrdinalIgnoreCase)).ToList())
             {
                 if (!p.TryLoadPackage(f, out var pp) || pp == null) continue;
                 var presets = pp.GetExports().FirstOrDefault(e => e.ExportType == "CarSetupPresets");
-                if (presets == null || !presets.TryGetValue(out FPackageIndex cd, "CarData")) continue;
-                var folder = VehicleFolder(cd.ResolvedObject?.GetPathName() ?? "");
-                if (folder == null && cd.ResolvedObject?.Name.Text is { } dn) folder = dn.StartsWith("DA_") ? dn[3..] : dn;
-                if (folder == null || !carByFolder.TryGetValue(folder, out var car)) continue;
+                if (presets == null) continue;
+                FPackageIndex? cd = presets.TryGetValue(out FPackageIndex cdi, "CarData") ? cdi : null;
+                string? folder = null;
+                try { folder = VehicleFolder(cd?.ResolvedObject?.GetPathName() ?? ""); } catch { }
+                if (folder == null && cd?.ResolvedObject?.Name.Text is { } dn) folder = dn.StartsWith("DA_") ? dn[3..] : dn;
+                // a mod car's data can sit in another container: the presets' own folder (Data/Vehicles/<car>/) then
+                folder ??= VehicleFolder(f);
+                if (folder == null || !carByFolder.TryGetValue(folder, out var car) || labels.Ranges.ContainsKey(car)) continue;
 
                 var ranges = new CarSetupRanges();
                 foreach (var (key, o) in ObjectMap(presets, "Ranges"))
@@ -148,7 +194,6 @@ public sealed partial class ContentReader
                 labels.Ranges[car] = ranges;
             }
         }
-        return labels;
     }
 
     /// <summary>DA_CarSetupDefinition: Groups → Definitions → … → CarSettingDefinitionValue { Reference.Path }.</summary>

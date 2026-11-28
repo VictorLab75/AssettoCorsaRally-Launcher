@@ -43,6 +43,39 @@ public class QuickLaunchTests
     }
 
     [Fact]
+    public void Request_lists_event_livery_and_options_and_drops_bad_values()
+    {
+        var lines = QuickLaunch.RequestLines("SkodaFabiaRSRally2", "GreeceS4LoutrakiFullForward", true, false,
+            [new("WeatherOptions", "Preset", "Weather", "5"), new("DrivingAids", "bABSEnabled", "Bool", "1"),
+             new("RaceOptions", "CarDamage.Wear", "Enum", "1|2")],
+            livery: "SkodaFabiaRSRally2_UserLivery", created: 100);
+        Assert.Equal(["car=SkodaFabiaRSRally2", "stage=GreeceS4LoutrakiFullForward", "livery=SkodaFabiaRSRally2_UserLivery",
+            "skip_splash=1", "quit_on_exit=0", "opt=WeatherOptions|Preset|Weather|5", "opt=DrivingAids|bABSEnabled|Bool|1",
+            "created=100"], lines);
+        Assert.Equal("event=Saverne_Full_R_SS", QuickLaunch.RequestLines(null, null, eventId: "Saverne_Full_R_SS")[0]);
+    }
+
+    [Fact]
+    public void Request_asks_for_unknown_defaults_and_the_mod_answer_is_read()
+    {
+        var lines = QuickLaunch.RequestLines("Car", "Stage", created: 1,
+            asks: [new("RaceOptions", "Respawn.ManualRespawn", "Enum", ""), new("Drive|Aids", "x", "Bool", "")]);
+        Assert.Equal("ask=RaceOptions|Respawn.ManualRespawn|Enum", Assert.Single(lines, l => l.StartsWith("ask=")));
+
+        var file = Path.Combine(Path.GetTempPath(), $"acrl-defaults-{Guid.NewGuid():N}.txt");
+        try
+        {
+            File.WriteAllLines(file, ["RaceOptions|Respawn.ManualRespawn|1", "DrivingAids|bABSEnabled|0", "broken line", "A||1"]);
+            var d = QuickLaunch.ReadGameDefaults(file);
+            Assert.Equal(2, d.Count);
+            Assert.Equal("1", d["RaceOptions|Respawn.ManualRespawn"]);
+            Assert.Equal("0", d["drivingaids|bABSEnabled"]);
+            Assert.Empty(QuickLaunch.ReadGameDefaults(file + ".missing"));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
     public void Install_refuses_without_ue4ss()
     {
         using var f = new FakeGame();

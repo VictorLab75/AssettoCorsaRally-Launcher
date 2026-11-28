@@ -1,0 +1,6 @@
+Brand logos for the Library's "by brand" headings, used only where the game has no logo of its own
+(Toyota, Mitsubishi, Porsche, Ford, BMW, Renault, Opel, SEAT, MG).
+
+Source: Simple Icons 13.21.0, https://simpleicons.org (npm simple-icons@13.21.0, icons/<slug>.svg),
+downloaded 2026-11-20 from https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/
+Licence of the icon set: CC0-1.0. The logos themselves are trademarks of their owners.

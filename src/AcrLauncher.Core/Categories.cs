@@ -86,9 +86,47 @@ public sealed class LauncherSettings
 
     /// <summary>Setups page: show only the settings that can be changed.</summary>
     public bool SetupsHideFixed { get; set; }
+    /// <summary>Pacenotes map: turned along the road and tilted, so the road ahead points up.</summary>
+    public bool PacenotesRoadAhead { get; set; }
+    /// <summary>Library: how cars are grouped ("Brand", "Class"; null = one list).</summary>
+    public string? LibraryCarGroups { get; set; }
 
     /// <summary>Quick launch: leaving the stage for the main menu closes the game (only for quick launched sessions).</summary>
     public bool QuickLaunchQuitOnExit { get; set; } = true;
+
+    /// <summary>Quick launch: race options picked on Home (option key, e.g. "WeatherPreset" → value). A key that is
+    /// missing keeps the game's own setting.</summary>
+    public Dictionary<string, string> QuickOptions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Quick launch: livery row per car row. A car that is missing keeps the game's livery.</summary>
+    public Dictionary<string, string> CarLiveries { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Pictures picked for car cards and liveries (see <see cref="AcrLauncher.Core.CustomImages"/>):
+    /// key → the copy in the launcher's data folder.</summary>
+    public Dictionary<string, string> CarImages { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Game display: the resolution picked ("2560x1440"); null = Automatic (the main screen's own).</summary>
+    public string? GameResolution { get; set; }
+
+    /// <summary>Rally weekends of your own (Rally page).</summary>
+    public List<CustomRally> CustomRallies { get; set; } = [];
+
+    /// <summary>Restart key the quick launch mod listens for in every session (UE4SS key name, e.g. "F5"; null = none),
+    /// and its modifiers.</summary>
+    public string? RestartKey { get; set; }
+    public bool RestartCtrl { get; set; }
+    public bool RestartShift { get; set; }
+    public bool RestartAlt { get; set; }
+    /// <summary>A wheel button that restarts the stage (the launcher reads it while the game runs): the device (VID_PID) and button.</summary>
+    public string? RestartDevice { get; set; }
+    public int? RestartButton { get; set; }
+
+    /// <summary>Voice pacenotes: the Whisper model (<see cref="WhisperModels"/> id) and the microphone (its Windows name; null = default).</summary>
+    public string? VoiceModel { get; set; }
+    public string? VoiceMic { get; set; }
+
+    /// <summary>The launcher's language (see <see cref="L.Languages"/>); null = English. Applies at the next start.</summary>
+    public string? Language { get; set; }
 
     [JsonIgnore] public string? FilePath { get; private set; }
 
@@ -104,21 +142,45 @@ public sealed class LauncherSettings
     public static LauncherSettings Load(string? path = null)
     {
         path ??= DefaultPath;
-        LauncherSettings s;
-        try { s = File.Exists(path) ? JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(path), Json) ?? new() : new(); }
-        catch (JsonException) { s = new(); } // unreadable file: start clean, it is rewritten on the next save
-        s.Categories = new(s.Categories, StringComparer.OrdinalIgnoreCase);
-        s.Expanded = new(s.Expanded, StringComparer.OrdinalIgnoreCase);
+        LauncherSettings? s = null;
+        var noSave = false;
+        for (var attempt = 0; s == null; attempt++)
+        {
+            try { s = File.Exists(path) ? JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(path), Json) ?? new() : new(); }
+            catch (JsonException)
+            {
+                // unreadable file: start clean (rewritten on the next save), the broken one kept beside it
+                try { File.Copy(path, path + ".bad", overwrite: true); } catch { }
+                s = new();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // held by an antivirus or a sync tool: try again; still held, run on defaults and never overwrite it
+                if (attempt < 5) { Thread.Sleep(200); continue; }
+                s = new();
+                noSave = true;
+            }
+        }
+        s.Categories = new(s.Categories ?? [], StringComparer.OrdinalIgnoreCase);
+        s.Expanded = new(s.Expanded ?? [], StringComparer.OrdinalIgnoreCase);
         s.FilePath = path;
+        s._noSave = noSave;
         return s;
     }
 
+    bool _noSave;
+    static readonly object SaveLock = new();
+
     public void Save()
     {
+        if (_noSave) return;
         var path = FilePath ?? DefaultPath;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
-        File.Move(tmp, path, overwrite: true);
+        lock (SaveLock) // the UI and background tool discovery both save
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.Move(tmp, path, overwrite: true);
+        }
     }
 }

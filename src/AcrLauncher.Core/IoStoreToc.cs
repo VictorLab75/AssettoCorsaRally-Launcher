@@ -10,7 +10,8 @@ public static class IoStoreToc
 {
     static readonly byte[] Magic = Encoding.ASCII.GetBytes("-==--==--==--==-");
     const uint None = 0xFFFFFFFF;
-    const byte FlagEncrypted = 0x1, FlagSigned = 0x2, FlagIndexed = 0x8;
+    // EIoContainerFlags: Compressed 1, Encrypted 2, Signed 4, Indexed 8 (a compressed mod is not encrypted).
+    const byte FlagEncrypted = 0x2, FlagSigned = 0x4, FlagIndexed = 0x8;
 
     public sealed record Result(string MountPoint, IReadOnlyList<string> Files, string? Error)
     {
@@ -44,7 +45,7 @@ public static class IoStoreToc
             var noHashCount = r.ReadUInt32();
 
             if ((flags & FlagIndexed) == 0 || dirIndexSize == 0) return Result.Fail("container has no file list");
-            if ((flags & FlagEncrypted) != 0) return Result.Fail("file list is encrypted");
+            var encrypted = (flags & FlagEncrypted) != 0;
 
             long pos = headerSize;
             pos += entryCount * 12L;            // chunk ids
@@ -61,7 +62,22 @@ public static class IoStoreToc
             }
             if (pos + dirIndexSize > s.Length) return Result.Fail("file list out of range");
             s.Position = pos;
-            return ReadIndex(new BinaryReader(new MemoryStream(r.ReadBytes((int)dirIndexSize))));
+            var index = r.ReadBytes((int)dirIndexSize);
+            if (!encrypted) return ReadIndex(new BinaryReader(new MemoryStream(index)));
+            // The game's containers use an all-zero AES-256 key (the content reader submits the same); a mod packed
+            // with it (e.g. one built with the game's own settings) has its file list encrypted with that key.
+            if (index.Length % 16 != 0) return Result.Fail("file list is encrypted");
+            try
+            {
+                using var aes = System.Security.Cryptography.Aes.Create();
+                aes.Key = new byte[32];
+                var plain = aes.DecryptEcb(index, System.Security.Cryptography.PaddingMode.None);
+                return ReadIndex(new BinaryReader(new MemoryStream(plain)));
+            }
+            catch (Exception ex) when (ex is IOException or EndOfStreamException or ArgumentException or IndexOutOfRangeException)
+            {
+                return Result.Fail("file list is encrypted (not with the game's key)");
+            }
         }
         catch (Exception ex) when (ex is IOException or EndOfStreamException or UnauthorizedAccessException or ArgumentException)
         {

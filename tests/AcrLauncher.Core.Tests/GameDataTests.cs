@@ -66,6 +66,41 @@ public class PlayerSaveTests
         Assert.Equal("Wales", s.CoDriver?.Country);
     }
 
+    static void Run(List<byte> b, string car, string cls, int ms, int pen, int[] sectors, DateTime when)
+    {
+        FStr(b, car); FStr(b, cls); FStr(b, "EWeatherType::WT_CLEAR");
+        b.AddRange(BitConverter.GetBytes(ms)); b.AddRange(BitConverter.GetBytes(pen));
+        b.AddRange(BitConverter.GetBytes(sectors.Length));
+        foreach (var s in sectors) b.AddRange(BitConverter.GetBytes(s));
+        b.AddRange(BitConverter.GetBytes(when.Ticks));
+    }
+
+    [Fact]
+    public void Reads_the_personal_leaderboards_best_first()
+    {
+        var b = new List<byte>("GVAS"u8.ToArray());
+        b.AddRange(new byte[40]);
+        b.AddRange([0x03, 0, 0, 0, 0x02, 0x17, 0, 0]); // whatever comes before the map
+        var when = new DateTime(2026, 11, 12, 17, 9, 0);
+        b.AddRange(BitConverter.GetBytes(2));
+        FStr(b, "WelesS3HafrenNorthFullForward");
+        b.AddRange(BitConverter.GetBytes(2));
+        Run(b, "ToyotaGRYarisRally2LF", "Rally2", 491842, 14000, [0, 120000, 130000], when);
+        Run(b, "SkodaFabiaRSRally2", "Rally2", 435941, 3874, [0, 110000, 120000], when);
+        FStr(b, "AlsaceS4SaverneShort1Reverse");
+        b.AddRange(BitConverter.GetBytes(1));
+        Run(b, "AlfaRomeoGTA1300", "H3", 175114, 0, [0, 82574], when);
+        b.AddRange(new byte[16]);
+
+        var s = PlayerSave.Parse(b.ToArray());
+        Assert.Equal(2, s.Leaderboards.Count);
+        var hn = s.Leaderboards["WelesS3HafrenNorthFullForward"];
+        Assert.Equal(["SkodaFabiaRSRally2", "ToyotaGRYarisRally2LF"], hn.Select(r => r.Car));
+        Assert.Equal(3874, hn[0].PenaltyMs);
+        Assert.Equal(when, hn[0].When);
+        Assert.Equal([0, 82574], s.Leaderboards["AlsaceS4SaverneShort1Reverse"][0].SectorsMs);
+    }
+
     [Fact]
     public void Refuses_a_file_that_is_not_a_save() =>
         Assert.Throws<InvalidDataException>(() => PlayerSave.Parse("nope"u8.ToArray()));

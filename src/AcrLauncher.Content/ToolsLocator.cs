@@ -4,7 +4,8 @@ using AcrLauncher.Core;
 namespace AcrLauncher.Content;
 
 /// <summary>
-/// Finds the two files content reading needs, without asking and without downloading:
+/// Finds the two files content reading needs, without asking and without downloading (Oodle is downloaded only
+/// when the player clicks Download Oodle: <see cref="DownloadOodleAsync"/>):
 /// the build's mappings (.usmap) and an Oodle runtime DLL.
 /// Every usmap candidate is proven by reading the stock car / stage tables with it (a usmap does not record
 /// which game build it was made from). Winners are copied into %LOCALAPPDATA%\AcrLauncher so they keep working
@@ -83,18 +84,18 @@ public static class ToolsLocator
 
         // 1. Oodle: the first runtime that loads.
         string? oodle = null;
-        Say("Looking for the Oodle runtime…");
+        Say(L.T("Looking for the Oodle runtime…"));
         foreach (var c in OodleCandidates(game, search).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!File.Exists(c)) continue;
             if (ContentReader.TryInitOodle(c, out var err)) { oodle = c; Say($"Oodle: {c}"); break; }
-            Say($"Oodle: {c} did not load ({err})");
+            Say(L.F("Oodle: {0} did not load ({1})", c, err));
         }
-        if (oodle == null) { Say("No Oodle runtime found."); return new(null, null, log); }
+        if (oodle == null) { Say(L.T("No Oodle runtime found.")); return new(null, null, log); }
 
         // 2. Mappings: the first one that reads this build's stock tables.
         string? usmap = null;
-        Say("Looking for mappings for build " + (game.BuildId ?? "?") + "…");
+        Say(L.F("Looking for mappings for build {0}…", game.BuildId ?? "?"));
         foreach (var c in UsmapCandidates(game, search).Distinct(StringComparer.OrdinalIgnoreCase).Take(25))
         {
             if (!File.Exists(c)) continue;
@@ -106,7 +107,7 @@ public static class ToolsLocator
         }
         if (usmap == null)
         {
-            Say("No mappings read this build. Make them in Settings → Make mappings (or `acrl mappings make`).");
+            Say(L.T("No mappings read this build. Make them in Settings → Make mappings (or `acrl mappings make`)."));
         }
 
         // 3. Keep copies and point the settings at them.
@@ -114,8 +115,40 @@ public static class ToolsLocator
         settings.OodleDll = keptOodle;
         string? keptUsmap = null;
         if (usmap != null) keptUsmap = KeepMappings(game, settings, usmap, usmap, save: false);
-        try { settings.Save(); } catch (Exception ex) { Say("Could not save settings: " + ex.Message); }
+        try { settings.Save(); } catch (Exception ex) { Say(L.F("Could not save settings: {0}", ex.Message)); }
         return new(keptUsmap, keptOodle, log);
+    }
+
+    /// <summary>
+    /// Downloads the Oodle runtime from the OodleUE project on GitHub (the build FModel and CUE4Parse use, fetched by
+    /// CUE4Parse's own downloader) into the store, proves it loads and points the settings at it.
+    /// Only ever called from a button the player clicks: the launcher never downloads it by itself.
+    /// </summary>
+    public static async Task<(bool ok, string message)> DownloadOodleAsync(LauncherSettings settings, CancellationToken ct = default)
+    {
+        var target = Path.Combine(OodleStore, "oodle-data-shared.dll");
+        var part = target + ".download";
+        try
+        {
+            Directory.CreateDirectory(OodleStore);
+            if (File.Exists(part)) File.Delete(part);
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("AcrLauncher");
+            if (!await CUE4Parse.Compression.OodleHelper.DownloadOodleDllFromOodleUEAsync(http, part, ct) || !File.Exists(part))
+                return (false, L.T("The Oodle download failed (no connection, or GitHub didn't answer). Try again later."));
+            File.Move(part, target, overwrite: true); // nothing loaded it: no runtime worked before this
+            if (!ContentReader.TryInitOodle(target, out var err))
+            {
+                try { File.Delete(target); } catch { }
+                return (false, L.F("The downloaded Oodle runtime did not load ({0}).", err));
+            }
+            settings.OodleDll = target;
+            settings.Save();
+            return (true, L.T("Oodle downloaded."));
+        }
+        catch (OperationCanceledException) { return (false, L.T("Stopped.")); }
+        catch (Exception ex) { return (false, L.F("The Oodle download failed: {0}", ex.Message)); }
+        finally { try { if (File.Exists(part)) File.Delete(part); } catch { } }
     }
 
     /// <summary>

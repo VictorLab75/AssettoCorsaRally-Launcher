@@ -8,4 +8,7 @@
     <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />
     <ProjectReference Include="..\AcrLauncher.Content\AcrLauncher.Content.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*.dll;../../tools/retoc/oodle*.dll" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

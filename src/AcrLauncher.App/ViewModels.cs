@@ -75,11 +75,11 @@ public sealed class ModRowItem : Observable
             if (IsHeader)
             {
                 var mods = HeaderNodes.SelectMany(n => n.AllMods).ToList();
-                return $"{HeaderNodes.Count} entr{(HeaderNodes.Count == 1 ? "y" : "ies")} · {mods.Count(m => m.Enabled)} of {mods.Count} mods on";
+                return $"{L.N(HeaderNodes.Count, "{0} entry", "{0} entries")} · {L.F("{0} of {1} mods on", mods.Count(m => m.Enabled), mods.Count)}";
             }
             if (IsGroup)
-                return $"Group · {Node!.AllMods.Count(m => m.Enabled)} of {Node.AllMods.Count()} mods on · switches all of them";
-            return (IsChild ? $"Part of {_groupName} · {NodeCategory} · " : "") + Node!.Mod!.Set.BaseName;
+                return L.F("Group · {0} of {1} mods on · switches all of them", Node!.AllMods.Count(m => m.Enabled), Node.AllMods.Count());
+            return (IsChild ? L.F("Part of {0} · {1} · ", _groupName, NodeCategory) : "") + Node!.Mod!.Set.BaseName;
         }
     }
     public string Warnings => IsHeader ? "" : string.Join("\n", Node!.Warnings);
@@ -127,7 +127,7 @@ public sealed class ModRowItem : Observable
     (int cars, int stages, Bitmap? image) Added =>
         Node == null ? (0, 0, null) : _owner.Content.AddedBy(Node.AllMods.Select(m => m.Id));
     internal void RaiseContent() { Raise(nameof(AddsCars)); Raise(nameof(AddsStages)); Raise(nameof(AddedImage)); Raise(nameof(HasAddedImage)); }
-    public string ToggleText => Node?.Enabled == true ? (IsGroup ? "Turn all off" : "Turn off") : (IsGroup ? "Turn all on" : "Turn on");
+    public string ToggleText => L.T(Node?.Enabled == true ? (IsGroup ? "Turn all off" : "Turn off") : (IsGroup ? "Turn all on" : "Turn on"));
     public bool ToggleIsAccent => Node?.Enabled != true;
     public bool ToggleIsSoft => Node?.Enabled == true;
     public ICommand Toggle => new Command(() => { if (Node != null && !_owner.Busy) _ = _owner.ToggleAsync(this, Node.Enabled != true); });
@@ -146,12 +146,20 @@ public sealed class ModRowItem : Observable
         _ => "#9A9DA4",
     }));
 
+    public static string PillLabel(ModCategory c) => c switch
+    {
+        ModCategory.Car => L.T("Car"),
+        ModCategory.Stage => L.T("Stage"),
+        ModCategory.Codriver => L.T("Co-driver"),
+        _ => L.T("Misc"),
+    };
+
     public static string CategoryTitle(ModCategory c) => c switch
     {
-        ModCategory.Car => "Cars",
-        ModCategory.Stage => "Stages",
-        ModCategory.Codriver => "Co-drivers",
-        _ => "Misc",
+        ModCategory.Car => L.T("Cars"),
+        ModCategory.Stage => L.T("Stages"),
+        ModCategory.Codriver => L.T("Co-drivers"),
+        _ => L.T("Misc"),
     };
 }
 
@@ -159,7 +167,7 @@ public sealed class Ue4ssItem(MainViewModel owner, Ue4ssMod mod) : Observable
 {
     bool _enabled = mod.Enabled;
     public string Name => mod.Name;
-    public string Note => (mod.InModsTxt ? "" : "not in mods.txt ") + (mod.HasEnabledTxt ? "(enabled.txt)" : "");
+    public string Note => (mod.InModsTxt ? "" : L.T("not in mods.txt") + " ") + (mod.HasEnabledTxt ? "(enabled.txt)" : "");
     public bool Enabled
     {
         get => _enabled;
@@ -195,8 +203,10 @@ public sealed class MainViewModel : Observable
         set
         {
             field = value;
-            foreach (var p in new[] { nameof(IsHome), nameof(IsEvents), nameof(IsSetups), nameof(IsLibrary), nameof(IsMods), nameof(IsUe4ss), nameof(IsSettings), nameof(NotHome), nameof(IsLibCars), nameof(IsLibStages) })
+            foreach (var p in new[] { nameof(IsHome), nameof(IsEvents), nameof(IsRally), nameof(IsPacenotes), nameof(IsDevices), nameof(IsSetups), nameof(IsLibrary), nameof(IsMods), nameof(IsUe4ss), nameof(IsModsManager), nameof(PakTabOn), nameof(Ue4ssTabOn), nameof(IsSettings), nameof(NotHome), nameof(IsLibCars), nameof(IsLibStages) })
                 Raise(p);
+            if (Devices != null) Devices.Active = value == "devices";
+            if (Pacenotes != null) Pacenotes.Voice.PageActive = value == "pacenotes";
         }
     } = "home";
     public bool IsHome => Page == "home";
@@ -205,9 +215,16 @@ public sealed class MainViewModel : Observable
     public bool IsLibCars => IsLibrary && Content.ShowCars;
     public bool IsLibStages => IsLibrary && !Content.ShowCars;
     public bool IsEvents => Page == "events";
+    public bool IsRally => Page == "rally";
+    public bool IsPacenotes => Page == "pacenotes";
+    public bool IsDevices => Page == "devices";
     public bool IsSetups => Page == "setups";
     public bool IsMods => Page == "mods";
     public bool IsUe4ss => Page == "ue4ss";
+    /// <summary>Mods manager: pak mods and UE4SS mods, a tab each.</summary>
+    public bool IsModsManager => IsMods || IsUe4ss;
+    public bool PakTabOn { get => IsMods; set { if (value) Go("mods"); else Raise(); } }
+    public bool Ue4ssTabOn { get => IsUe4ss; set { if (value) Go("ue4ss"); else Raise(); } }
     public bool IsSettings => Page == "settings";
 
     public void Go(string page)
@@ -242,9 +259,9 @@ public sealed class MainViewModel : Observable
     }
     public bool HasSelection => SelectedRow != null;
     public bool NoSelection => SelectedRow == null;
-    public string ModsOnText => $"{_allMods.Count(m => m.Enabled)} mods on";
-    public string ModsTitle => $"{_allMods.Count} mods";
-    public string ModsSubtitle => $"· {_allMods.Count(m => m.Enabled)} on · {Format.Size(_totalBytes)}";
+    public string ModsOnText => L.F("{0} mods on", _allMods.Count(m => m.Enabled));
+    public string ModsTitle => L.F("{0} mods", _allMods.Count);
+    public string ModsSubtitle => "· " + L.F("{0} on", _allMods.Count(m => m.Enabled)) + $" · {Format.Size(_totalBytes)}";
     long _totalBytes;
 
     readonly string? _gameArg;
@@ -267,8 +284,40 @@ public sealed class MainViewModel : Observable
         private set { if (Set(ref _busy, value)) foreach (var r in _rows) r.RaiseBusy(); }
     }
 
-    public string GameText => _game == null ? "Assetto Corsa Rally not found (start with --game <folder>)" : _game.Root;
-    public string BuildText => _game?.BuildId is { } b ? $"build {b}" : "";
+    // --- language: saved now, used from the next start (every text is read once, at start) ---
+    public IReadOnlyList<string> LanguageNames { get; } = L.Languages.Select(l => l.Name).ToList();
+    public int LanguageIndex
+    {
+        get => Math.Max(0, L.Languages.ToList().FindIndex(l => l.Code == (_settings.Language ?? L.Language)));
+        set
+        {
+            if (value < 0 || value >= L.Languages.Count) return;
+            var code = L.Languages[value].Code;
+            _settings.Language = code == "en" ? null : code;
+            try { _settings.Save(); } catch (Exception ex) { Status = L.F("Could not save settings: {0}", ex.Message); }
+            Raise(); Raise(nameof(LanguageRestartNeeded));
+        }
+    }
+    /// <summary>The picked language differs from the one this run shows.</summary>
+    public bool LanguageRestartNeeded => (_settings.Language ?? "en") != L.Language;
+
+    /// <summary>Starts the launcher again (same arguments, but no one-off --lang) and closes this one.</summary>
+    public void RestartLauncher()
+    {
+        var args = Environment.GetCommandLineArgs().Skip(1).ToList();
+        var li = args.IndexOf("--lang");
+        if (li >= 0) args.RemoveRange(li, Math.Min(2, args.Count - li));
+        if (Environment.ProcessPath is not { } exe) return;
+        var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        System.Diagnostics.Process.Start(psi);
+        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime d) d.Shutdown();
+    }
+
+    public string GameText => _game == null ? L.T("Assetto Corsa Rally not found (start with --game <folder>)") : _game.Root;
+    /// <summary>The launcher's own version (Directory.Build.props), e.g. "v0.0.5".</summary>
+    public string VersionText { get; } = "v" + (typeof(MainViewModel).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "?");
+    public string BuildText => _game?.BuildId is { } b ? L.F("build {0}", b) : "";
     public string Status { get => _status; set => Set(ref _status, value); }
     public bool GameRunning
     {
@@ -277,6 +326,7 @@ public sealed class MainViewModel : Observable
         {
             var wasRunning = _gameRunning;
             if (!Set(ref _gameRunning, value)) return;
+            if (value) _startedAt = DateTime.MinValue; // it showed up: a later start is a new one
             Raise(nameof(RunningText));
             if (wasRunning && !value) OnGameClosed();
         }
@@ -293,26 +343,41 @@ public sealed class MainViewModel : Observable
         _ = Content.OnGameClosedAsync();
         Events.ReloadSave(); // new results / medals from the session that just ended
         Setups.ReloadSave(); // setups saved in that session
+        Home.ReloadSave();   // new stage times
+        Home.ReloadDefaults(); // option defaults the mod read in game
+        _ = Tables.CheckAsync(_allMods); // an update while it ran makes the mods' table copies stale
+        _ = Fixes.CheckAsync(_allMods);  // and mods made for the old version need their fixes
         if (_quickPending)
         {
             _quickPending = false;
             if (AcrLauncher.Core.QuickLaunch.RequestPending)
             {
                 AcrLauncher.Core.QuickLaunch.CancelRequest(); // never read: don't let a later normal start use it
-                Status = "Quick launch: the game never read the request (is UE4SS loading its mods?). Request dropped.";
+                Status = L.T("Quick launch: the game never read the request (is UE4SS loading its mods?). Request dropped.");
             }
             else if (AcrLauncher.Core.QuickLaunch.ReadLog() is { Length: > 0 } log)
-                Status = "Quick launch, last step: " + log[^1];
+                Status = L.F("Quick launch, last step: {0}", log[^1]);
         }
     }
     bool _quickPending;
-    public string RunningText => GameRunning ? "Game running — mod changes locked" : "Game not running";
-    public string PakSummary => $"{_allMods.Count(m => m.Enabled)} on / {_allMods.Count} pak mods";
+    // Steam takes a few seconds to start the game, and GameRunning only polls every 2 s: a second click in that gap
+    // would start the game (and write a request) twice. Clicks are ignored until the game shows up, or 60 s pass.
+    DateTime _startedAt = DateTime.MinValue;
+    bool Starting => !GameRunning && DateTime.UtcNow - _startedAt < TimeSpan.FromSeconds(60);
+    public string RunningText => GameRunning ? L.T("Game running — mod changes locked") : L.T("Game not running");
+    public string PakSummary => L.F("{0} on / {1} pak mods", _allMods.Count(m => m.Enabled), _allMods.Count);
 
     public ContentViewModel Content { get; }
+    public HomeViewModel Home { get; }
     public EventsViewModel Events { get; }
+    public RallyViewModel Rally { get; }
+    public PacenotesViewModel Pacenotes { get; }
+    public DevicesViewModel Devices { get; }
+    readonly RestartWatcher _restartWatcher;
     public VideoViewModel Video { get; }
     public SetupsViewModel Setups { get; }
+    public TablesViewModel Tables { get; }
+    public ModFixesViewModel Fixes { get; }
 
     public MainViewModel(string? gameArg = null)
     {
@@ -325,11 +390,30 @@ public sealed class MainViewModel : Observable
             if (e.PropertyName == nameof(ContentViewModel.CarsOn)) { Raise(nameof(IsLibCars)); Raise(nameof(IsLibStages)); }
         };
         Content.Loaded += () => SelectedRow?.RaiseContent();
-        Events = new EventsViewModel(Content, Go);
-        Video = new VideoViewModel(() => GameRunning);
+        Home = new HomeViewModel(Content, _settings);
+        Events = new EventsViewModel(Content, Go, QuickStartEvent, Home.OpenEventBoard, () => Home.Open("assists"));
+        Rally = new RallyViewModel(Content, _settings, QuickStartMode)
+        {
+            InstallMod = () => _game != null && !GameRunning && Ue4ssMods.Installed(_game) ? AcrLauncher.Core.QuickLaunch.InstallMod(_game) : "",
+        };
+        Pacenotes = new PacenotesViewModel(Content, () => _game, () => GameRunning, _settings);
+        Devices = new DevicesViewModel(_settings, () => GameRunning)
+        {
+            InstallMod = () => _game != null && !GameRunning && Ue4ssMods.Installed(_game) ? AcrLauncher.Core.QuickLaunch.InstallMod(_game) : "",
+        };
+        _restartWatcher = new RestartWatcher(_settings, () => GameRunning);
+        Devices.RestartButtonChanged += _restartWatcher.Changed;
+        Video = new VideoViewModel(() => GameRunning, _settings);
         Setups = new SetupsViewModel(Content, () => GameRunning, _settings);
-        Filters.Add(new FilterPill(this, null, "All"));
-        foreach (var c in Enum.GetValues<ModCategory>()) Filters.Add(new FilterPill(this, c, c.ToString()));
+        Tables = new TablesViewModel(() => _game, () => GameRunning, Content, _settings, () => { Refresh(); _ = Content.LoadAsync(); });
+        Fixes = new ModFixesViewModel(() => _game, () => GameRunning, Content, _settings, () => { Refresh(); _ = Content.LoadAsync(); });
+        // the content reload after new mappings were made: a check waiting for them can run now
+        Content.Loaded += () => _ = Fixes.CheckAsync(_allMods);
+        Fixes.PropertyChanged += OnModsJob;
+        Tables.PropertyChanged += OnModsJob;
+        Pacenotes.PropertyChanged += OnModsJob;
+        Filters.Add(new FilterPill(this, null, L.T("All")));
+        foreach (var c in Enum.GetValues<ModCategory>()) Filters.Add(new FilterPill(this, c, ModRowItem.PillLabel(c)));
         Refresh();
         _ = Content.LoadAsync();
         DispatcherTimer.Run(() => { GameRunning = GameProcess.IsRunning(); return true; }, TimeSpan.FromSeconds(2));
@@ -339,8 +423,10 @@ public sealed class MainViewModel : Observable
     {
         _game = GameLocator.Find(_gameArg);
         Raise(nameof(GameText)); Raise(nameof(BuildText));
+        // read before the list is cleared: clearing makes the list box set the selection to null
+        var keepSel = SelectedRow?.Node?.Path;
         _rows = []; PakMods.Clear(); Ue4ss.Clear(); _allMods = [];
-        if (_game == null) { Status = "Game not found."; return; }
+        if (_game == null) { Status = L.T("Game not found."); return; }
 
         _allMods = ModScanner.ScanAll(_game);
         var overrides = _settings.Categories;
@@ -355,14 +441,15 @@ public sealed class MainViewModel : Observable
         _totalBytes = top.Sum(t => t.node.SizeBytes);
         foreach (var f in Filters)
             f.Count = _rows.Count(r => r.IsNode && !r.IsGroup && (f.Category == null || r.ShownCategory == f.Category)).ToString();
-        var keepSel = SelectedRow?.Node?.Path;
         Rebuild();
         SelectedRow = _rows.FirstOrDefault(r => r.IsNode && r.Node!.Path == keepSel);
 
         foreach (var m in Ue4ssMods.List(_game)) Ue4ss.Add(new Ue4ssItem(this, m));
         GameRunning = GameProcess.IsRunning();
         Raise(nameof(PakSummary)); Raise(nameof(ModsOnText)); Raise(nameof(ModsTitle)); Raise(nameof(ModsSubtitle));
-        Status = $"Loaded {_allMods.Count} pak mods, {Ue4ss.Count} UE4SS mods.";
+        Status = L.F("Loaded {0} pak mods, {1} UE4SS mods.", _allMods.Count, Ue4ss.Count);
+        _ = Tables.CheckAsync(_allMods);
+        _ = Fixes.CheckAsync(_allMods);
 
         void AddNode(ModNode node, int depth, string? parent, ModCategory cat)
         {
@@ -434,32 +521,58 @@ public sealed class MainViewModel : Observable
         Dispatcher.UIThread.Post(() =>
         {
             Refresh();
-            Status = $"{path} → {ModRowItem.CategoryTitle(cat)} (your choice, saved)";
+            Status = L.F("{0} → {1} (your choice, saved)", path, ModRowItem.CategoryTitle(cat));
         });
     }
 
     void SaveSettings()
     {
         try { _settings.Save(); }
-        catch (Exception ex) { Status = "Could not save settings: " + ex.Message; }
+        catch (Exception ex) { Status = L.F("Could not save settings: {0}", ex.Message); }
+    }
+
+    /// <summary>A job writing into the mods folder runs (mod fixes, table merge, pacenotes): no start, no toggling.</summary>
+    bool ModsBusy => Fixes?.Busy == true || Tables?.Busy == true || Pacenotes?.Busy == true;
+
+    /// <summary>A start clicked while a job writes into the mods folder: it waits for the job and then goes by itself
+    /// (the game must not load half-written mods). The mods banner says so, and its Stop starts the game at once.</summary>
+    Action? _afterMods;
+    bool WaitForMods(Action start)
+    {
+        if (!ModsBusy) return false;
+        if (GameRunning) { Status = "The game is already running."; return true; }
+        _afterMods = start;
+        Fixes.LaunchWaiting = true;
+        Status = L.T("The game starts as soon as the mods are updated.");
+        return true;
+    }
+
+    void OnModsJob(object? s, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ModFixesViewModel.Busy) || ModsBusy || _afterMods is not { } start) return;
+        _afterMods = null;
+        Fixes.LaunchWaiting = false;
+        // after the job's own follow-up (mods rescanned); a job starting again re-queues it
+        Dispatcher.UIThread.Post(start, DispatcherPriority.Background);
     }
 
     internal async Task ToggleAsync(ModRowItem row, bool enable)
     {
         if (_game == null || row.Node == null) return;
+        if (ModsBusy) { Status = L.T("Mods are being updated: wait for it to finish."); return; }
         var game = _game;
         var mods = row.Node.AllMods.ToList();
-        var what = row.IsGroup ? $"group {row.Name} ({mods.Count} mods)" : row.Name;
+        var what = row.IsGroup ? L.F("group {0} ({1} mods)", row.Name, mods.Count) : row.Name;
         Busy = true;
-        Status = $"{(enable ? "Enabling" : "Disabling")} {what}…";
+        Status = L.F(enable ? "Enabling {0}…" : "Disabling {0}…", what);
         try
         {
             await Content.ReleaseFilesAsync(); // the content reader keeps containers open
             await Task.Run(() => ModStore.SetEnabled(game, mods, enable));
-            Status = $"{(enable ? "Enabled" : "Disabled")} {what}.";
+            Status = L.F(enable ? "Enabled {0}." : "Disabled {0}.", what);
         }
         catch (ModOperationException ex) { Status = ex.Message; }
-        catch (Exception ex) { Status = "Error: " + ex.Message; }
+        catch (Exception ex) { Status = L.F("Error: {0}", ex.Message); }
         finally { Busy = false; }
         var keep = Status;
         Refresh(); // re-read folders so every row (and its group) matches the disk
@@ -473,10 +586,10 @@ public sealed class MainViewModel : Observable
         try
         {
             Ue4ssMods.SetEnabled(_game, name, enable);
-            Status = $"UE4SS {name}: {(enable ? "on" : "off")}" + (GameRunning ? " (applies at next game start)" : "");
+            Status = $"UE4SS {name}: {L.T(enable ? "on" : "off")}" + (GameRunning ? L.T(" (applies at next game start)") : "");
             return true;
         }
-        catch (Exception ex) { Status = "Error: " + ex.Message; return false; }
+        catch (Exception ex) { Status = L.F("Error: {0}", ex.Message); return false; }
     }
 
     /// <summary>Quick launch option: going back to the main menu from the stage closes the game.</summary>
@@ -489,27 +602,90 @@ public sealed class MainViewModel : Observable
     /// <summary>Starts the game straight into a Single Stage with the Home car and stage (UE4SS mod AcrQuickLaunch).</summary>
     public void QuickStart()
     {
+        if (WaitForMods(QuickStart)) return;
         if (GameRunning) { Status = "The game is already running."; return; }
+        if (Starting) { Status = L.T("The game is starting…"); return; }
         if (_game == null) return;
-        if (Content.HomeCar is not { } car || Content.HomeStage is not { } stage) { Status = "Pick a car and a stage first."; return; }
-        if (!car.Source.Enabled || !stage.Source.Enabled) { Status = "The car or stage comes from a mod that is switched off."; return; }
+        if (Content.HomeCar is not { } car || Content.HomeStage is not { } stage) { Status = L.T("Pick a car and a stage first."); return; }
+        if (!car.Source.Enabled || !stage.Source.Enabled) { Status = L.T("The car or stage comes from a mod that is switched off."); return; }
         try
         {
             var done = AcrLauncher.Core.QuickLaunch.InstallMod(_game);
-            AcrLauncher.Core.QuickLaunch.WriteRequest(car.Row, stage.Row, quitOnExit: QuickQuitOnExit);
+            var options = Home.QuickOptions();
+            var livery = Home.QuickLivery();
+            AcrLauncher.Core.QuickLaunch.WriteRequest(car.Row, stage.Row, quitOnExit: QuickQuitOnExit, options: options, livery: livery,
+                asks: Home.DefaultAsks());
             GameProcess.LaunchViaSteam();
+            _startedAt = DateTime.UtcNow;
             _quickPending = true;
-            Status = $"Starting the game: from the main menu it goes straight to {stage.Title} with the {car.Title} " +
-                     "(Single Stage; weather and options as in your last one)" + (done != "" ? $". {char.ToUpper(done[0])}{done[1..]}." : ".");
+            var what = L.T(options.Count == 0 ? "weather and options as in your last one" : "weather and options from Home");
+            Status = L.F("Starting the game: from the main menu it goes straight to {0} with the {1} (Single Stage; {2})", stage.Title, car.Title, what)
+                     + (done != "" ? $". {char.ToUpper(done[0])}{done[1..]}." : ".");
         }
-        catch (Exception ex) { Status = "Quick launch: " + ex.Message; }
+        catch (Exception ex) { AcrLauncher.Core.QuickLaunch.CancelRequest(); _quickPending = false; Status = "Quick launch: " + ex.Message; }
+    }
+
+    /// <summary>Starts the game straight into one of its events (the event brings its own car, stage and conditions).</summary>
+    public void QuickStartEvent(AcrLauncher.Content.Challenge ch)
+    {
+        if (WaitForMods(() => QuickStartEvent(ch))) return;
+        if (GameRunning) { Status = "The game is already running."; return; }
+        if (Starting) { Status = L.T("The game is starting…"); return; }
+        if (_game == null) return;
+        try
+        {
+            var done = AcrLauncher.Core.QuickLaunch.InstallMod(_game);
+            // The event brings its own car, stage, weather and race settings; only the driving aids are the player's.
+            var aids = Home.QuickOptions().Where(o => o.Target == "DrivingAids").ToList();
+            AcrLauncher.Core.QuickLaunch.WriteRequest(null, null, quitOnExit: QuickQuitOnExit, options: aids, eventId: ch.Row,
+                asks: Home.DefaultAsks());
+            GameProcess.LaunchViaSteam();
+            _startedAt = DateTime.UtcNow;
+            _quickPending = true;
+            Status = L.F("Starting the game: from the main menu it starts the event {0}", ch.Name) +
+                     (aids.Count > 0 ? L.F(" ({0} driving assist(s) from Home)", aids.Count) : "") + (done != "" ? $". {char.ToUpper(done[0])}{done[1..]}." : ".");
+        }
+        catch (Exception ex) { AcrLauncher.Core.QuickLaunch.CancelRequest(); _quickPending = false; Status = "Quick launch: " + ex.Message; }
+    }
+
+    /// <summary>Starts the game straight into a time attack (stage given, Home's car) or a rally weekend (Home's car;
+    /// the preset or your calendar), through the quick launch mod. Only Home's driving assists go with it.</summary>
+    public void QuickStartMode(AcrLauncher.Core.QuickMode mode, string? stage, string what)
+    {
+        if (WaitForMods(() => QuickStartMode(mode, stage, what))) return;
+        if (GameRunning) { Status = "The game is already running."; return; }
+        if (Starting) { Status = L.T("The game is starting…"); return; }
+        if (_game == null) return;
+        if (Content.HomeCar is not { } car) { Status = L.T("Pick a car on Home first."); return; }
+        if (!car.Source.Enabled) { Status = L.T("The car or stage comes from a mod that is switched off."); return; }
+        try
+        {
+            var done = AcrLauncher.Core.QuickLaunch.InstallMod(_game);
+            var aids = Home.QuickOptions().Where(o => o.Target == "DrivingAids").ToList();
+            AcrLauncher.Core.QuickLaunch.WriteRequest(car.Row, stage, quitOnExit: QuickQuitOnExit, options: aids, livery: Home.QuickLivery(),
+                asks: Home.DefaultAsks(), mode: mode);
+            GameProcess.LaunchViaSteam();
+            _startedAt = DateTime.UtcNow;
+            _quickPending = true;
+            Status = (mode.Name == "rally" ? L.F("Starting the game: from the main menu it starts the rally {0} with the {1}", what, car.Title)
+                         : L.F("Starting the game: from the main menu it starts a time attack on {0} with the {1}", what, car.Title))
+                     + (done != "" ? $". {char.ToUpper(done[0])}{done[1..]}." : ".");
+        }
+        catch (Exception ex) { AcrLauncher.Core.QuickLaunch.CancelRequest(); _quickPending = false; Status = "Quick launch: " + ex.Message; }
     }
 
     public void Launch()
     {
+        if (WaitForMods(Launch)) return;
         if (GameRunning) { Status = "The game is already running."; return; }
-        GameProcess.LaunchViaSteam();
-        Status = "Starting Assetto Corsa Rally through Steam…";
+        if (Starting) { Status = L.T("The game is starting…"); return; }
+        // a quick-launch request the game never read must not turn this plain start into that stage
+        AcrLauncher.Core.QuickLaunch.CancelRequest();
+        _quickPending = false;
+        try { GameProcess.LaunchViaSteam(); }
+        catch (Exception ex) { Status = L.F("Steam could not start the game: {0}", ex.Message); return; }
+        _startedAt = DateTime.UtcNow;
+        Status = L.T("Starting Assetto Corsa Rally through Steam…");
     }
 
     public void OpenModsFolder()

@@ -27,11 +27,48 @@ public sealed record ContentSource(string? ModId, bool Enabled)
 /// <summary>A menu image: the texture asset and which container set to read it from.</summary>
 public sealed record ContentImage(string Kind, string AssetPath, ContentSource Source);
 
+/// <summary>A livery of a car (DT_Liveries): its row, the game's name and its preview icon. Stock: the row is in
+/// the stock DT_Liveries.</summary>
+public sealed record LiveryEntry(string Row, string Name, ContentImage? Icon, bool IsStock = true);
+
 public sealed record CarEntry(string Row, string Name, string Manufacturer, string Class, int? Year,
-    ContentSource Source, IReadOnlyList<ContentImage> Images);
+    ContentSource Source, IReadOnlyList<ContentImage> Images)
+{
+    public IReadOnlyList<LiveryEntry> Liveries { get; init; } = [];
+    /// <summary>The class as the game names it ("Rally2/R5"; Class is its row, "Rally2").</summary>
+    public string ClassName { get; init; } = "";
+    /// <summary>The brand as the game names it (DT_Manufacturers; Manufacturer is its row, "AlfaRomeo").</summary>
+    public string ManufacturerName { get; init; } = "";
+    /// <summary>Position of the class in DT_CarsClasses (the game's order); int.MaxValue when it isn't listed.</summary>
+    public int ClassOrder { get; init; } = int.MaxValue;
+    /// <summary>The brand's logo (DT_Manufacturers.Logo → DT_Textures), if the game has one.</summary>
+    public ContentImage? BrandLogo { get; init; }
+}
 
 public sealed record StageEntry(string Row, string Name, string StageName, string TrackRow, string TrackName,
-    double? LengthKm, string Surface, ContentSource Source, IReadOnlyList<ContentImage> Images);
+    double? LengthKm, string Surface, ContentSource Source, IReadOnlyList<ContentImage> Images)
+{
+    /// <summary>The rally the stage belongs to (DT_TracksLocations), e.g. "Alsace", and its country.</summary>
+    public string LocationRow { get; init; } = "";
+    public string LocationName { get; init; } = "";
+    public string CountryName { get; init; } = "";
+    /// <summary>The rally's card on the game's Rally Selection (DT_TracksLocations): its text (HistoryAndTrivia), its
+    /// average difficulty (DifficultyLevelData.Range → DT_TracksDifficultiesRanges name) and surface shares
+    /// (SurfaceTypesData, "Tarmac 100%").</summary>
+    public string LocationDescription { get; init; } = "";
+    public string LocationDifficulty { get; init; } = "";
+    public string LocationSurfaces { get; init; } = "";
+    /// <summary><see cref="StageEntry.Surface"/> as the game names it in the launcher's language (DT_SurfaceTypes Name);
+    /// Surface itself stays the table's row names ("Tarmac / Gravel"), which setups match on.</summary>
+    public string SurfaceText { get; init; } = "";
+    /// <summary>Lowest and highest point (m), average road width (m), sector count, difficulty (game scale).</summary>
+    public (double Min, double Max)? Elevation { get; init; }
+    public double? RoadWidth { get; init; }
+    public int Sectors { get; init; }
+    public int? Difficulty { get; init; }
+    /// <summary>The weather location of its track (DT_Tracks.WeatherTypesDistribution row), e.g. "Alsace".</summary>
+    public string WeatherLocation { get; init; } = "";
+}
 
 public sealed class ContentCatalog
 {
@@ -40,6 +77,8 @@ public sealed class ContentCatalog
     /// <summary>Rows added by more than one mod: the game sees only the copy of the table that loads last.</summary>
     public Dictionary<string, List<string>> RowConflicts { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Problems { get; } = [];
+    /// <summary>Surface row ("Tarmac") → the game's name for it in the launcher's language ("Asphalte").</summary>
+    public Dictionary<string, string> SurfaceNames { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -53,6 +92,14 @@ public sealed partial class ContentReader : IDisposable
     const string TCars = Db + "CarSelection/DT_Cars", TCarsTex = Db + "CarSelection/DT_CarsTextures";
     const string TVariants = Db + "TrackSelection/DT_TracksVariants", TTracks = Db + "TrackSelection/DT_Tracks",
                  TTracksTex = Db + "TrackSelection/DT_TracksTextures";
+    const string TLocations = Db + "TrackSelection/DT_TracksLocations", TCountries = Db + "Common/DT_Countries",
+                 TFlags = Db + "Common/DT_CountryFlags", TLiveries = Db + "Customization/DT_Liveries",
+                 TClasses = Db + "CarSelection/DT_CarsClasses", TManufacturers = Db + "Common/DT_Manufacturers",
+                 TTextures = Db + "Common/DT_Textures",
+                 TLocationBkg = Db + "TrackSelection/DT_TracksLocationsBackgrounds",
+                 TLocationLogos = Db + "TrackSelection/DT_TracksLocationsLogos";
+    /// <summary>The stage loading pictures: not in a table, matched to the main stage by file name.</summary>
+    const string LoadingBkgDir = "acr/Content/Data/UITextures/MenuImages/TrackLoadingBkg/";
     static readonly string[] MenuTables = [TCars, TCarsTex, TVariants, TTracks, TTracksTex];
 
     readonly GameInstall _game;
@@ -140,9 +187,31 @@ public sealed partial class ContentReader : IDisposable
             var name = Path.GetFileNameWithoutExtension(f);
             if (ModScanner.IsStock(name)) p.RegisterVfs(f);
         }
+        AddLanguagePak(p);
         p.SubmitKey(new FGuid(), new FAesKey(new byte[32]));
         p.PostMount();
+        LoadLanguage(p);
         return p;
+    }
+
+    /// <summary>The container with the game's translations (Localization/Game/&lt;code&gt;/Game.locres; it holds
+    /// fonts, icons and config, no game assets).</summary>
+    const string LocalizationPak = "pakchunk0-Windows.pak";
+
+    /// <summary>For a language other than English, registers the game's translations with the provider; then
+    /// <see cref="LoadLanguage"/> loads the launcher's language, so every text the game translates reads in it.</summary>
+    void AddLanguagePak(DefaultFileProvider p)
+    {
+        var pak = Path.Combine(_game.PaksDir, LocalizationPak);
+        if (L.Language != "en" && File.Exists(pak)) p.RegisterVfs(pak);
+    }
+
+    /// <summary>After mounting (with <see cref="AddLanguagePak"/> registered before).</summary>
+    void LoadLanguage(DefaultFileProvider p)
+    {
+        if (L.Language == "en") return;
+        try { p.LoadLocalization(L.Language); }
+        catch { /* the game's English text stays */ }
     }
 
     /// <summary>One mod's container with the engine's global.utoc (script objects), nothing else.</summary>
@@ -155,8 +224,10 @@ public sealed partial class ContentReader : IDisposable
             var p = NewProvider(Path.GetDirectoryName(utoc)!);
             p.RegisterVfs(Path.Combine(_game.PaksDir, "global.utoc"));
             p.RegisterVfs(utoc);
+            AddLanguagePak(p);
             p.SubmitKey(new FGuid(), new FAesKey(new byte[32]));
             p.PostMount();
+            LoadLanguage(p); // a mod's copies of stock rows keep the game's keys: they read translated too
             _modProviders[mod.Id] = p;
             _modsById[mod.Id] = mod;
             return p;
@@ -176,14 +247,76 @@ public sealed partial class ContentReader : IDisposable
     sealed record Tables(
         Dictionary<string, FStructFallback> Cars, Dictionary<string, FStructFallback> CarsTex,
         Dictionary<string, FStructFallback> Variants, Dictionary<string, FStructFallback> Tracks,
-        Dictionary<string, FStructFallback> TracksTex);
+        Dictionary<string, FStructFallback> TracksTex)
+    {
+        public Dictionary<string, FStructFallback> Locations { get; init; } = [];
+        public Dictionary<string, FStructFallback> Countries { get; init; } = [];
+        public Dictionary<string, FStructFallback> Flags { get; init; } = [];
+        public Dictionary<string, FStructFallback> Liveries { get; init; } = [];
+        public Dictionary<string, FStructFallback> Classes { get; init; } = [];
+        public Dictionary<string, FStructFallback> Manufacturers { get; init; } = [];
+        public Dictionary<string, FStructFallback> Textures { get; init; } = [];
+        public Dictionary<string, FStructFallback> LocationBkg { get; init; } = [];
+        public Dictionary<string, FStructFallback> LocationLogos { get; init; } = [];
+        public Dictionary<string, FStructFallback> Difficulties { get; init; } = [];
+        public Dictionary<string, FStructFallback> Surfaces { get; init; } = [];
+        /// <summary>Loading picture per main stage row (stock pictures).</summary>
+        public Dictionary<string, string> LoadingBkg { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    }
 
-    static Tables ReadTables(DefaultFileProvider p, Tables? fallback) => new(
-        Table(p, TCars) ?? fallback?.Cars ?? [],
-        Table(p, TCarsTex) ?? fallback?.CarsTex ?? [],
-        Table(p, TVariants) ?? fallback?.Variants ?? [],
-        Table(p, TTracks) ?? fallback?.Tracks ?? [],
-        Table(p, TTracksTex) ?? fallback?.TracksTex ?? []);
+    static Tables ReadTables(DefaultFileProvider p, Tables? fallback)
+    {
+        var tracks = Table(p, TTracks) ?? fallback?.Tracks ?? [];
+        return new(
+            Table(p, TCars) ?? fallback?.Cars ?? [],
+            Table(p, TCarsTex) ?? fallback?.CarsTex ?? [],
+            Table(p, TVariants) ?? fallback?.Variants ?? [],
+            tracks,
+            Table(p, TTracksTex) ?? fallback?.TracksTex ?? [])
+        {
+            Locations = Table(p, TLocations) ?? fallback?.Locations ?? [],
+            Countries = Table(p, TCountries) ?? fallback?.Countries ?? [],
+            Flags = Table(p, TFlags) ?? fallback?.Flags ?? [],
+            Liveries = Table(p, TLiveries) ?? fallback?.Liveries ?? [],
+            Classes = Table(p, TClasses) ?? fallback?.Classes ?? [],
+            Manufacturers = Table(p, TManufacturers) ?? fallback?.Manufacturers ?? [],
+            Textures = Table(p, TTextures) ?? fallback?.Textures ?? [],
+            LocationBkg = Table(p, TLocationBkg) ?? fallback?.LocationBkg ?? [],
+            LocationLogos = Table(p, TLocationLogos) ?? fallback?.LocationLogos ?? [],
+            Difficulties = Table(p, Db + "TrackSelection/DT_TracksDifficultiesRanges") ?? fallback?.Difficulties ?? [],
+            Surfaces = Table(p, Db + "Common/DT_SurfaceTypes") ?? fallback?.Surfaces ?? [],
+            LoadingBkg = fallback?.LoadingBkg ?? LoadingPictures(p, tracks),
+        };
+    }
+
+    /// <summary>
+    /// TrackLoadingBkg holds one picture per main stage, named after it ("T_SaverneTrackBkgWide", "GreeceS3Elatia",
+    /// "T_LaBolleneTrackBkgWide" for MonteCarloS1Bollene). A track row matches when it equals or contains the name.
+    /// </summary>
+    internal static Dictionary<string, string> LoadingPictures(IEnumerable<string> files, IEnumerable<string> trackRows)
+    {
+        var tracks = trackRows.ToList();
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in files.Where(k => k.StartsWith(LoadingBkgDir, StringComparison.OrdinalIgnoreCase) &&
+                                           k.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase)).OrderBy(k => k))
+        {
+            var file = Path.GetFileNameWithoutExtension(f);
+            var key = file;
+            if (key.StartsWith("T_", StringComparison.OrdinalIgnoreCase)) key = key[2..];
+            foreach (var suffix in new[] { "TrackBkgWide", "TrackBkg", "Bkg" })
+                if (key.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) { key = key[..^suffix.Length]; break; }
+            var keys = new List<string> { key };
+            if (key.StartsWith("La", StringComparison.Ordinal) && key.Length > 2 && char.IsUpper(key[2])) keys.Add(key[2..]);
+            var track = tracks.FirstOrDefault(t => keys.Any(k => t.Equals(k, StringComparison.OrdinalIgnoreCase)))
+                        ?? tracks.FirstOrDefault(t => keys.Any(k => t.Contains(k, StringComparison.OrdinalIgnoreCase)));
+            if (track != null && !map.ContainsKey(track))
+                map[track] = "/Game/" + f["acr/Content/".Length..^".uasset".Length] + "." + file;
+        }
+        return map;
+    }
+
+    static Dictionary<string, string> LoadingPictures(DefaultFileProvider p, Dictionary<string, FStructFallback> tracks) =>
+        LoadingPictures(p.Files.Keys, tracks.Keys);
 
     public ContentCatalog Read(IEnumerable<PakMod> mods, Action<string>? progress = null)
     {
@@ -195,6 +328,8 @@ public sealed partial class ContentReader : IDisposable
         var addedBy = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in mods)
         {
+            // the launcher's merged tables hold the other mods' rows again: those are listed under their own mod
+            if (TableMods.IsOwn(mod)) continue;
             // Only containers that ship a menu table can add cars or stages.
             var paths = IoStoreToc.PathsOf(mod.Set).Select(p => p.Replace("../../../", ""));
             if (!paths.Any(p => MenuTables.Any(t => p.StartsWith(t + ".", StringComparison.OrdinalIgnoreCase)))) continue;
@@ -214,6 +349,8 @@ public sealed partial class ContentReader : IDisposable
         return cat;
     }
 
+    public static bool IsUserLiverySlot(string liveryRow) => liveryRow.EndsWith("_UserLivery", StringComparison.OrdinalIgnoreCase);
+
     static void AddEntries(ContentCatalog cat, Tables t, Tables stock, ContentSource src, bool onlyNew)
     {
         foreach (var (row, r) in t.Cars)
@@ -223,8 +360,27 @@ public sealed partial class ContentReader : IDisposable
             AddImage(images, "Car", Ref(r, "CarTexture"), t.CarsTex, src);
             foreach (var (persp, rowRef) in RefMap(r, "CarPerspectiveTextureMap"))
                 AddImage(images, persp, rowRef, t.CarsTex, src);
+            var liveries = new List<LiveryEntry>();
+            foreach (var lr in RefList(r, "Liveries"))
+            {
+                if (!t.Liveries.TryGetValue(lr, out var l)) continue;
+                // every car lists a "<Car>_UserLivery" slot, but the game has no way to make one: left out
+                if (IsUserLiverySlot(lr)) continue;
+                var icon = l.TryGetValue(out FSoftObjectPath ip, "Icon") && ip.AssetPathName.Text is { Length: > 0 } ipath && ipath != "None"
+                    ? new ContentImage("Livery", ipath, src) : null;
+                var isStock = stock.Liveries.ContainsKey(lr);
+                liveries.Add(new LiveryEntry(lr, Text(l, "DisplayName") ?? lr, icon, isStock));
+            }
             cat.Cars.Add(new CarEntry(row, Text(r, "Name") ?? row, Ref(r, "Manufacturer") ?? "", Ref(r, "Class") ?? "",
-                r.GetOrDefault<int>("ModelYear") is var y && y > 0 ? y : null, src, images));
+                r.GetOrDefault<int>("ModelYear") is var y && y > 0 ? y : null, src, images)
+            {
+                Liveries = liveries,
+                ClassName = Ref(r, "Class") is { } cr && t.Classes.TryGetValue(cr, out var cl) ? Text(cl, "Name") ?? cr : Ref(r, "Class") ?? "",
+                BrandLogo = BrandLogo(t, Ref(r, "Manufacturer"), src),
+                ClassOrder = Ref(r, "Class") is { } co && t.Classes.Keys.ToList().IndexOf(co) is var ci and >= 0 ? ci : int.MaxValue,
+                ManufacturerName = Ref(r, "Manufacturer") is { } mr && t.Manufacturers.TryGetValue(mr, out var mf)
+                    ? Text(mf, "Name") ?? Text(mf, "DisplayName") ?? mr : Ref(r, "Manufacturer") ?? "",
+            });
         }
         foreach (var (row, r) in t.Variants)
         {
@@ -235,12 +391,65 @@ public sealed partial class ContentReader : IDisposable
             AddImage(images, "Map", Ref(r, "MapSmall"), t.TracksTex, src);
             AddImage(images, "Elevation", Ref(r, "ElevationMap"), t.TracksTex, src);
             var trackRow = Ref(r, "Track") ?? "";
-            var trackName = t.Tracks.TryGetValue(trackRow, out var tr) ? Text(tr, "Name") ?? trackRow : trackRow;
+            t.Tracks.TryGetValue(trackRow, out var tr);
+            var trackName = tr != null ? Text(tr, "Name") ?? trackRow : trackRow;
+            // Loading picture of the main stage; a mod's own main stage falls back to its track picture.
+            if (t.LoadingBkg.TryGetValue(trackRow, out var bkg)) images.Add(new ContentImage("Loading", bkg, ContentSource.Stock));
+            else if (tr != null) AddImage(images, "Loading", Ref(tr, "TrackImage"), t.TracksTex, src);
+            var locRow = tr != null ? Ref(tr, "Location") ?? "" : "";
+            string locName = "", country = "", locDesc = "", locDiff = "", locSurf = "";
+            if (t.Locations.TryGetValue(locRow, out var loc))
+            {
+                locName = Text(loc, "Name") ?? locRow;
+                locDesc = Text(loc, "HistoryAndTrivia") ?? "";
+                if (loc.TryGetValue(out FStructFallback dd, "DifficultyLevelData") && Ref(dd, "Range") is { } dr
+                    && t.Difficulties.TryGetValue(dr, out var drow)) locDiff = Text(drow, "Name") ?? dr;
+                if (loc.TryGetValue(out UScriptArray sts, "SurfaceTypesData"))
+                    locSurf = string.Join(" · ", sts.Properties.Select(x => x.GetValue(typeof(FStructFallback)) as FStructFallback)
+                        .Where(x => x != null && Ref(x, "SurfaceType") != null)
+                        .Select(x => $"{SurfaceName(t, Ref(x!, "SurfaceType")!)} {x!.GetOrDefault<float>("Percentage") * 100:0}%"));
+                // The rally's own picture and logo (location picker).
+                AddImage(images, "Location", Ref(loc, "BackgroundImage"), t.LocationBkg, ContentSource.Stock);
+                AddImage(images, "LocationLogo", Ref(loc, "Logo"), t.LocationLogos, ContentSource.Stock);
+                var cRow = Ref(loc, "Country");
+                if (cRow != null && t.Countries.TryGetValue(cRow, out var c))
+                {
+                    country = Text(c, "Name") ?? cRow;
+                    if (Ref(c, "Icon") is { } flagRow) AddImage(images, "Flag", flagRow, t.Flags, ContentSource.Stock);
+                }
+            }
             var surface = string.Join(" / ", SurfaceNames(r));
+            var surfaceText = string.Join(" / ", SurfaceNames(r).Select(sr => SurfaceName(t, sr)));
+            foreach (var sr in SurfaceNames(r)) cat.SurfaceNames.TryAdd(sr, SurfaceName(t, sr));
             var len = r.GetOrDefault<float>("Length");
+            var width = r.GetOrDefault<float>("AverageRoadWidness");
+            var sectors = r.TryGetValue(out UScriptArray sa, "Sectors") ? sa.Properties.Count : 0;
+            var diff = r.GetOrDefault<int>("DifficultyLevel");
             cat.Stages.Add(new StageEntry(row, Text(r, "Name") ?? row, Text(r, "StageName") ?? row, trackRow, trackName,
-                len > 0 ? Math.Round(len, 2) : null, surface, src, images));
+                len > 0 ? Math.Round(len, 2) : null, surface, src, images)
+            {
+                LocationRow = locRow, LocationName = locName, CountryName = country, LocationDescription = locDesc,
+                LocationDifficulty = locDiff, LocationSurfaces = locSurf, Elevation = ElevationOf(r), SurfaceText = surfaceText,
+                RoadWidth = width > 0 ? Math.Round(width, 1) : null, Sectors = sectors, Difficulty = diff > 0 ? diff : null,
+                WeatherLocation = tr != null ? Ref(tr, "WeatherTypesDistribution") ?? "" : "",
+            });
         }
+    }
+
+    /// <summary>Elevation { X = lowest, Y = highest } in metres.</summary>
+    static (double, double)? ElevationOf(FStructFallback r)
+    {
+        if (!r.TryGetValue(out FScriptStruct s, "Elevation") || s.StructType is not CUE4Parse.UE4.Objects.Core.Math.FVector2D v) return null;
+        return v.X > 0 || v.Y > 0 ? (Math.Round(v.X), Math.Round(v.Y)) : null;
+    }
+
+    static ContentImage? BrandLogo(Tables t, string? manufacturer, ContentSource src)
+    {
+        if (manufacturer == null || !t.Manufacturers.TryGetValue(manufacturer, out var m)) return null;
+        var list = new List<ContentImage>();
+        AddImage(list, "BrandLogo", Ref(m, "Logo") ?? Ref(m, "Icon"), t.Textures, src);
+        // the game's stand-in picture for a brand without a logo of its own: no logo
+        return list.FirstOrDefault(i => !i.AssetPath.Contains("/T_Sostitution", StringComparison.OrdinalIgnoreCase));
     }
 
     static void AddImage(List<ContentImage> list, string kind, string? texRow,
@@ -270,6 +479,9 @@ public sealed partial class ContentReader : IDisposable
                 yield return (key, row.Text);
         }
     }
+
+    static string SurfaceName(Tables t, string row) =>
+        t.Surfaces.TryGetValue(row, out var s) && Text(s, "Name") is { Length: > 0 } n ? n : row;
 
     static IEnumerable<string> SurfaceNames(FStructFallback r)
     {

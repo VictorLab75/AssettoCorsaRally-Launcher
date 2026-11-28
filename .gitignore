@@ -4,3 +4,11 @@ obj/
 *.user
 out/
 work/
+
+# built installers (tools/build-installer.ps1)
+dist/
+# Oodle is not ours to share: the launcher hands retoc the player's own copy
+tools/retoc/oo2core*.dll
+tools/retoc/oodle*.dll
+# test runs of the parked livery-shots mod
+ue4ss/AcrLiveryShots/parked_install/

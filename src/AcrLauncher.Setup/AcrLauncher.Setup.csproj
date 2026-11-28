@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The shareable installer: one exe carrying the published launcher (payload.tar.br: one solid tar, Brotli-compressed,
+    made by tools/build-installer.ps1 with tools/pack). Not in the solution: it only builds with a payload.
+    Per-user install, no admin rights.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>AcrLauncher-Setup</AssemblyName>
+    <RootNamespace>AcrLauncher.Setup</RootNamespace>
+    <ApplicationIcon>../AcrLauncher.App/Assets/app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Payload)' != ''">
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload.tar.br" />
+  </ItemGroup>
+  <Target Name="NeedPayload" BeforeTargets="Build" Condition="'$(Payload)' == '' Or !Exists('$(Payload)')">
+    <Error Text="Build the installer with tools/build-installer.ps1 (needs -p:Payload=&lt;packed launcher .tar.br&gt;)." />
+  </Target>
+</Project>

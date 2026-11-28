@@ -5,5 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- the launcher's version: shown in its title bar, the installer's name and Windows' installed-apps list -->
+    <Version>0.0.8</Version>
+    <Product>ACR Launcher</Product>
   </PropertyGroup>
 </Project>

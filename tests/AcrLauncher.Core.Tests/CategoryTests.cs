@@ -80,4 +80,52 @@ public class IoStoreTocTests
         }
         finally { File.Delete(p); }
     }
+
+    /// <summary>A minimal .utoc: no chunks, one file at the root, with these container flags.</summary>
+    static string Utoc(byte flags, bool encryptIndex)
+    {
+        var idx = new MemoryStream();
+        var iw = new BinaryWriter(idx);
+        void Str(string s) { var b = System.Text.Encoding.UTF8.GetBytes(s + "\0"); iw.Write(b.Length); iw.Write(b); }
+        Str("../../../");
+        iw.Write(1); iw.Write(0xFFFFFFFF); iw.Write(0xFFFFFFFF); iw.Write(0xFFFFFFFF); iw.Write(0u); // root dir
+        iw.Write(1); iw.Write(0u); iw.Write(0xFFFFFFFF); iw.Write(0u);                               // one file
+        iw.Write(1); Str("acr/Content/Data/DT_X.uasset");
+        var index = idx.ToArray();
+        if (encryptIndex)
+        {
+            Array.Resize(ref index, (index.Length + 15) / 16 * 16);
+            using var aes = System.Security.Cryptography.Aes.Create();
+            aes.Key = new byte[32];
+            index = aes.EncryptEcb(index, System.Security.Cryptography.PaddingMode.None);
+        }
+        var s = new MemoryStream();
+        var w = new BinaryWriter(s);
+        w.Write(System.Text.Encoding.ASCII.GetBytes("-==--==--==--==-"));
+        w.Write((byte)3); w.Write((byte)0); w.Write((ushort)0);
+        w.Write(144u); w.Write(0u); w.Write(0u); w.Write(12u); w.Write(0u); w.Write(32u); w.Write(65536u);
+        w.Write((uint)index.Length); w.Write(1u); w.Write(0UL); w.Write(new byte[16]);
+        w.Write(flags); w.Write((byte)0); w.Write((ushort)0); w.Write(0u); w.Write(0UL); w.Write(0u);
+        w.Write(new byte[144 - s.Length]);
+        w.Write(index);
+        var p = Path.Combine(Path.GetTempPath(), $"acrl-{Guid.NewGuid():N}.utoc");
+        File.WriteAllBytes(p, s.ToArray());
+        return p;
+    }
+
+    [Theory]
+    [InlineData((byte)(0x1 | 0x8), false)] // compressed + indexed: a plain file list (e.g. a converted stage mod)
+    [InlineData((byte)(0x2 | 0x8), true)]  // encrypted with the game's zero key
+    public void Reads_the_file_list_of_compressed_and_zero_key_containers(byte flags, bool encrypted)
+    {
+        var p = Utoc(flags, encrypted);
+        try
+        {
+            var r = IoStoreToc.Read(p);
+            Assert.Null(r.Error);
+            Assert.Equal("../../../", r.MountPoint);
+            Assert.Equal(["acr/Content/Data/DT_X.uasset"], r.Files);
+        }
+        finally { File.Delete(p); }
+    }
 }
