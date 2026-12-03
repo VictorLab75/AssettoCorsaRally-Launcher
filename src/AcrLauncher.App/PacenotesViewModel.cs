@@ -54,8 +54,9 @@ public sealed class PacenoteRow : Observable
     internal void Refresh() { Raise(nameof(At)); Raise(nameof(Chips)); Raise(nameof(Links)); }
 }
 
-/// <summary>A stage that can be edited (stock stages; Livigno's have no pacenotes).</summary>
-public sealed record PacenoteStage(string Row, string Name, string Location)
+/// <summary>A stage that can be edited: stock, or a switched-on mod's (Source: where its level and table are read).
+/// Livigno's have no pacenotes.</summary>
+public sealed record PacenoteStage(string Row, string Name, string Location, ContentSource Source)
 {
     public override string ToString() => Name;
 }
@@ -269,9 +270,10 @@ public sealed class PacenotesViewModel : Observable
     {
         var keep = Stage?.Row;
         Stages.Clear();
-        foreach (var s in _content.AllStages.Where(s => s.Source.IsStock)
+        foreach (var s in EditableCards().Values
                      .OrderBy(s => s.Stage?.LocationName ?? s.Group).ThenBy(s => s.Group).ThenBy(s => s.Title))
-            Stages.Add(new PacenoteStage(s.Row, $"{s.Stage?.LocationName ?? ""} · {s.Group} · {s.Title}".Trim(' ', '·'), s.Stage?.LocationRow ?? ""));
+            Stages.Add(new PacenoteStage(s.Row, $"{s.Stage?.LocationName ?? ""} · {s.Group} · {s.Title}".Trim(' ', '·'),
+                s.Stage?.LocationRow ?? "", s.Source));
         BuildPicker();
         Raise(nameof(HasData)); Raise(nameof(NoData));
         if (_content.Reader is { } r && _tokens.Count == 0)
@@ -346,8 +348,7 @@ public sealed class PacenotesViewModel : Observable
     {
         PickerLocations.Clear();
         PickerLocation = null;
-        var cards = _content.AllStages.Where(c => c.Source.IsStock).GroupBy(c => c.Row, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var cards = EditableCards();
         foreach (var g in Stages.GroupBy(s => s.Location))
         {
             var tiles = g.Where(s => cards.ContainsKey(s.Row))
@@ -374,6 +375,14 @@ public sealed class PacenotesViewModel : Observable
             PickerLocations.Add(loc);
         }
     }
+
+    /// <summary>The stages the editor offers, one card per row: the game's, then those switched-on mods add (as the
+    /// rest of the launcher lists them). A row in several mods is the first mod's; a stock row stays the game's.</summary>
+    Dictionary<string, ContentCard> EditableCards() =>
+        _content.AllStages.Where(c => c.Source.IsStock || c.Source.Enabled)
+            .OrderBy(c => c.Source.IsStock ? 0 : 1)
+            .GroupBy(c => c.Row, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
     void ShowLocation(PacenoteLocationTile? loc)
     {
@@ -487,7 +496,7 @@ public sealed class PacenotesViewModel : Observable
         Status = L.T("Reading the stage (the first time takes a few seconds)…");
         string? why = null;
         StagePacenotes? pn = null;
-        try { pn = await Task.Run(() => reader.ReadPacenotes(stage.Row, out why)); }
+        try { pn = await Task.Run(() => reader.ReadPacenotes(stage.Row, out why, null, stage.Source)); }
         catch (Exception ex) { why = ex.Message; }
         if (id != _loadId) return;
         Loading = false;
@@ -803,7 +812,7 @@ public sealed class PacenotesViewModel : Observable
                 if (!CopyOpen) break;
                 Status = L.F("Looking at {0}…", other.Name);
                 StagePacenotes? pn;
-                try { pn = await Task.Run(() => reader.ReadPacenotes(other.Row, out _)); }
+                try { pn = await Task.Run(() => reader.ReadPacenotes(other.Row, out _, null, other.Source)); }
                 catch (Exception) { continue; }
                 if (pn?.Source.Road is not { } targetRoad || pn.Source.Table.Equals(source.Table, StringComparison.OrdinalIgnoreCase)) continue;
                 var copied = 0;

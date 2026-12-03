@@ -786,6 +786,11 @@ public static partial class Strings
         ["The game's mappings or retoc are missing (Settings)."] = "Les mappings du jeu ou retoc manquent (Paramètres).",
         ["Close the game first: the pacenotes are written into its mods folder."] = "Fermez d'abord le jeu : les notes sont écrites dans son dossier de mods.",
         ["No edited pacenotes switched on: the game uses its own."] = "Aucune note modifiée activée : le jeu utilise les siennes.",
+        ["None of the switched-on notes has its stage in the game now: the game uses its own."] =
+            "Aucune des notes activées n'a sa spéciale dans le jeu pour l'instant : le jeu utilise les siennes.",
+        ["{0}: skipped, its stage is not in the game or a switched-on mod ({1})"] =
+            "{0} : ignorée, sa spéciale n'est ni dans le jeu ni dans un mod activé ({1})",
+        ["{0} read from {1}"] = "{0} lu depuis {1}",
         ["Writing {0}…"] = "Écriture de {0}…",
         ["Writing the pacenotes pak…"] = "Écriture du pak de notes…",
         ["Checking the pacenotes pak…"] = "Vérification du pak de notes…",

@@ -21,7 +21,7 @@ namespace AcrLauncher.Content;
 /// row that exists;</item>
 /// <item>rows only a mod has: added, with what they point at inside the file (imports, sub-objects such as the sound
 /// banks of FMBL_BankLookup); a later mod's row replaces an earlier one's;</item>
-/// <item>a mod row equal to a game row under another name is a leftover the update renamed (AlpineA1101800 →
+/// <item>a mod row equal to a game row whose name starts with its own (or the other way round) is a leftover the update renamed (AlpineA1101800 →
 /// AlpineA1101800Presets): dropped;</item>
 /// <item>a table UAssetAPI can't read: the game's version as it is (the mod's changes to it are listed as lost).</item>
 /// </list>
@@ -33,6 +33,11 @@ public static class TableMerge
 {
     const string UeVersion = "UE5_6";
     static readonly EngineVersion Engine = EngineVersion.VER_UE5_6;
+
+    /// <summary>True when game row <paramref name="stock"/> looks like mod row <paramref name="mod"/> renamed by an
+    /// update: one name starts with the other (AlpineA1101800 → AlpineA1101800Presets).</summary>
+    static bool RenamedFrom(string mod, string stock) =>
+        stock.StartsWith(mod, StringComparison.OrdinalIgnoreCase) || mod.StartsWith(stock, StringComparison.OrdinalIgnoreCase);
 
     public static string? FindRetoc()
     {
@@ -272,8 +277,13 @@ public static class TableMerge
         var stockMain = MainExport(target);
         var targetRows = (JArray)target["Exports"]![stockMain]!["Table"]!["Data"]!;
         var stockNames = new HashSet<string>(targetRows.Select(RowName));
-        var stockByKey = new Dictionary<string, string>();
-        foreach (var r in targetRows) stockByKey.TryAdd(Key(target, r), RowName(r));
+        var stockByKey = new Dictionary<string, List<string>>();
+        foreach (var r in targetRows)
+        {
+            var k = Key(target, r);
+            if (!stockByKey.TryGetValue(k, out var names)) stockByKey[k] = names = new List<string>();
+            names.Add(RowName(r));
+        }
         var targetByName = new Dictionary<string, JToken>();
         foreach (var r in targetRows) targetByName.TryAdd(RowName(r), r);
         var added = new Dictionary<string, (string Mod, JToken Row)>();
@@ -314,7 +324,10 @@ public static class TableMerge
                     if (Key(target, gameRow) != key) differs.Add(n);
                     continue;
                 }
-                if (stockByKey.TryGetValue(key, out var newName)) { renamed.Add($"{n} → {newName}"); continue; }
+                // only a game row whose name grows out of the mod row's counts as its renamed version: small tables
+                // (DT_SteeringAngles: an angle and a texture) hold equal rows for unrelated cars
+                var newName = stockByKey.TryGetValue(key, out var same) ? same.FirstOrDefault(s => RenamedFrom(n, s)) : null;
+                if (newName != null) { renamed.Add($"{n} → {newName}"); continue; }
                 // retoc couldn't name something the row points at: not in the game nor in a switched-on mod
                 if (key.Contains("UnknownExport:")) { unresolved.Add(n); continue; }
                 if (added.ContainsKey(n)) replaced++;

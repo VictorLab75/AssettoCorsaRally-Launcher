@@ -408,14 +408,15 @@ public sealed partial class ContentReader : IDisposable
                     locSurf = string.Join(" · ", sts.Properties.Select(x => x.GetValue(typeof(FStructFallback)) as FStructFallback)
                         .Where(x => x != null && Ref(x, "SurfaceType") != null)
                         .Select(x => $"{SurfaceName(t, Ref(x!, "SurfaceType")!)} {x!.GetOrDefault<float>("Percentage") * 100:0}%"));
-                // The rally's own picture and logo (location picker).
-                AddImage(images, "Location", Ref(loc, "BackgroundImage"), t.LocationBkg, ContentSource.Stock);
-                AddImage(images, "LocationLogo", Ref(loc, "Logo"), t.LocationLogos, ContentSource.Stock);
+                // The rally's own picture and logo (location picker). From the stage's source: a mod location's
+                // pictures are in the mod (GetPng tries the mod first, then the game, so a stock one is found too).
+                AddImage(images, "Location", Ref(loc, "BackgroundImage"), t.LocationBkg, src);
+                AddImage(images, "LocationLogo", Ref(loc, "Logo"), t.LocationLogos, src);
                 var cRow = Ref(loc, "Country");
                 if (cRow != null && t.Countries.TryGetValue(cRow, out var c))
                 {
                     country = Text(c, "Name") ?? cRow;
-                    if (Ref(c, "Icon") is { } flagRow) AddImage(images, "Flag", flagRow, t.Flags, ContentSource.Stock);
+                    if (Ref(c, "Icon") is { } flagRow) AddImage(images, "Flag", flagRow, t.Flags, src);
                 }
             }
             var surface = string.Join(" / ", SurfaceNames(r));

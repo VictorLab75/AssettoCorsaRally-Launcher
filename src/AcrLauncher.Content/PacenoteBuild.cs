@@ -54,17 +54,56 @@ public static class PacenoteBuild
             var stockDir = Path.Combine(work, "stock");
             var outLegacy = Path.Combine(work, "out");
             var written = new List<(string Rel, int Rows)>();
+            // a mod's stage has its table in the mod's container: the switched-on mods, the one that wins in game first
+            var mods = ModScanner.ScanAll(game)
+                .Where(m => m.Enabled && m.Set.IsIoStore && !PacenoteEdits.IsOwn(m) && !TableMods.IsOwn(m) && !ModFixes.IsFix(m))
+                .OrderByDescending(m => TableMods.PakOrder(m.Name)).ThenByDescending(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            var modStages = new Dictionary<PakMod, string>();
             foreach (var e in on)
             {
                 var name = PacenoteEdits.TableName(e.Table);
                 progress?.Invoke(L.F("Writing {0}…", name));
-                TableMerge.Run(retoc, "to-legacy", stockIn, stockDir, "--filter", name + ".uasset", "--no-shaders", "--version", UeVersion);
                 var rel = RelPath(e.Table);
+                TableMerge.Run(retoc, "to-legacy", stockIn, stockDir, "--filter", name + ".uasset", "--no-shaders", "--version", UeVersion);
                 var stockFile = Path.Combine(stockDir, rel + ".uasset");
-                if (!File.Exists(stockFile)) throw new FileNotFoundException(L.F("{0} could not be extracted from the game.", name));
+                string? from = null;
+                for (var i = 0; i < mods.Count && !File.Exists(stockFile); i++)
+                {
+                    var m = mods[i];
+                    if (!modStages.TryGetValue(m, out var stage))
+                    {
+                        // the game's containers and the mod: retoc names what the rows point at from the containers given
+                        stage = Path.Combine(work, "modstage" + i);
+                        Directory.CreateDirectory(stage);
+                        foreach (var f in Directory.EnumerateFiles(stockIn)) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)));
+                        foreach (var f in m.Files.Where(f => !f.EndsWith(".sig", StringComparison.OrdinalIgnoreCase)))
+                            TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)));
+                        modStages[m] = stage;
+                    }
+                    var modDir = Path.Combine(work, "mod" + i);
+                    TableMerge.Run(retoc, "to-legacy", stage, modDir, "--filter", name + ".uasset", "--no-shaders", "--version", UeVersion);
+                    stockFile = Path.Combine(modDir, rel + ".uasset");
+                    from = m.Name;
+                }
+                if (!File.Exists(stockFile))
+                {
+                    // a switched-off (or removed) mod's stage: its notes wait for the mod
+                    report.Line(L.F("{0}: skipped, its stage is not in the game or a switched-on mod ({1})", name, e.Variant));
+                    continue;
+                }
+                if (from != null) report.Line(L.F("{0} read from {1}", name, from));
                 var outFile = Path.Combine(outLegacy, rel + ".uasset");
                 written.Add((rel, WriteTable(stockFile, e.Calls, outFile, usmap)));
                 report.Line($"{name}: {e.Calls.Count} calls ({e.Variant})");
+            }
+
+            if (written.Count == 0 && testOut == null)
+            {
+                TableMerge.DeleteDir(PacenoteEdits.ModDir(game));
+                TableMerge.DeleteDir(Path.Combine(game.DisabledModsDir, PacenoteEdits.Folder));
+                report.Ok = true;
+                report.Summary = L.T("None of the switched-on notes has its stage in the game now: the game uses its own.");
+                return report;
             }
 
             progress?.Invoke(L.T("Writing the pacenotes pak…"));

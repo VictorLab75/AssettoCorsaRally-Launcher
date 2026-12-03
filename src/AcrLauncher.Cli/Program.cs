@@ -372,7 +372,10 @@ try
             // pacenotes-test <variant> <out dir>: the stock calls with the first one changed, built into <out dir> (never the game)
             using var reader = OpenContent();
             if (reader == null) return 2;
-            var pn = reader.ReadPacenotes(argList[1], out var why);
+            var cat = reader.Read(ModScanner.ScanAll(game), _ => { });
+            var entry = cat.Stages.FirstOrDefault(st => st.Source.IsStock && st.Row == argList[1])
+                        ?? cat.Stages.FirstOrDefault(st => st.Source.Enabled && st.Row == argList[1]);
+            var pn = reader.ReadPacenotes(argList[1], out var why, null, entry?.Source);
             if (pn == null) { Console.WriteLine("no pacenotes: " + why); return 1; }
             var calls = pn.Calls.Select(c => c.Copy()).ToList();
             calls[0].Tokens = ["Left6", "Caution"];
@@ -496,7 +499,12 @@ try
             using var reader = OpenContent();
             if (reader == null) return 2;
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var pn = reader.ReadPacenotes(argList[1], out var why, Console.WriteLine);
+            // a switched-on mod's stage is read from its container (the stock one first when both have the row)
+            var cat = reader.Read(ModScanner.ScanAll(game), _ => { });
+            var entry = cat.Stages.FirstOrDefault(st => st.Source.IsStock && st.Row == argList[1])
+                        ?? cat.Stages.FirstOrDefault(st => st.Source.Enabled && st.Row == argList[1]);
+            if (entry is { Source.IsStock: false }) Console.WriteLine($"stage of {entry.Source.ModId}");
+            var pn = reader.ReadPacenotes(argList[1], out var why, Console.WriteLine, entry?.Source);
             if (pn == null) { Console.WriteLine("no pacenotes: " + why); return 1; }
             var road = pn.Source.Road;
             Console.WriteLine($"{pn.Source.Variant}: level {pn.Source.Level}, table {pn.Source.Table}, {pn.Calls.Count} calls, " +

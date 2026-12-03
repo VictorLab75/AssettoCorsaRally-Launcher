@@ -76,23 +76,34 @@ public sealed partial class ContentReader
         return list;
     }
 
-    /// <summary>Where a stage's notes are (cached), then its calls from the stock table. Null with a reason when the
+    /// <summary>Where a stage's notes are (cached), then its calls from its table. A mod's stage (<paramref name="source"/>)
+    /// is read from the mod's container, with the game's for what the mod doesn't ship. Null with a reason when the
     /// stage has none (Livigno).</summary>
-    public StagePacenotes? ReadPacenotes(string variant, out string? problem, Action<string>? progress = null)
+    public StagePacenotes? ReadPacenotes(string variant, out string? problem, Action<string>? progress = null, ContentSource? source = null)
     {
         problem = null;
-        var src = FindPacenoteSource(variant, out problem, progress);
+        var src = FindPacenoteSource(variant, out problem, progress, source);
         if (src == null) return null;
-        var calls = ReadPacenoteTable(src.Table);
+        var calls = ReadPacenoteTable(src.Table, source);
         if (calls == null) { problem = L.F("The pacenote table {0} could not be read.", PacenoteEdits.TableName(src.Table)); return null; }
         return new StagePacenotes(src, calls);
     }
 
-    public List<PacenoteCall>? ReadPacenoteTable(string table)
+    /// <summary>The providers a stage's data is read from, the mod's first: a mod's table copies win over the game's.</summary>
+    IEnumerable<DefaultFileProvider> PacenoteProviders(ContentSource? source)
+    {
+        if (source is { IsStock: false } && _modsById.ContainsKey(source.ModId!)) yield return ProviderFor(source);
+        yield return _stock.Value;
+    }
+
+    Dictionary<string, FStructFallback>? FirstTable(ContentSource? source, string path) =>
+        PacenoteProviders(source).Select(p => Table(p, path)).FirstOrDefault(t => t != null);
+
+    public List<PacenoteCall>? ReadPacenoteTable(string table, ContentSource? source = null)
     {
         lock (_lock)
         {
-            var rows = Table(_stock.Value, GamePath(table));
+            var rows = FirstTable(source, GamePath(table));
             if (rows == null) return null;
             var calls = new List<PacenoteCall>();
             foreach (var (_, r) in rows)
@@ -121,10 +132,13 @@ public sealed partial class ContentReader
         return p.StartsWith("/Game/", StringComparison.OrdinalIgnoreCase) ? "acr/Content/" + p["/Game/".Length..] : p.TrimStart('/');
     }
 
-    public StagePacenoteSource? FindPacenoteSource(string variant, out string? problem, Action<string>? progress = null)
+    public StagePacenoteSource? FindPacenoteSource(string variant, out string? problem, Action<string>? progress = null,
+        ContentSource? source = null)
     {
         problem = null;
-        var cacheFile = Path.Combine(PacenoteCacheDir(_game.BuildId), variant + ".json");
+        var mod = source is { IsStock: false } ? _modsById.GetValueOrDefault(source.ModId!) : null;
+        if (source is { IsStock: false } && mod == null) { problem = L.F("{0} is not a stage of the game.", variant); return null; }
+        var cacheFile = Path.Combine(PacenoteCacheDir(_game.BuildId), (mod == null ? "" : ModStamp(mod) + "_") + variant + ".json");
         try
         {
             if (File.Exists(cacheFile) && JsonSerializer.Deserialize<StagePacenoteSource>(File.ReadAllText(cacheFile)) is { } cached &&
@@ -134,7 +148,7 @@ public sealed partial class ContentReader
         catch (Exception ex) when (ex is IOException or JsonException) { }
 
         StagePacenoteSource? src;
-        lock (_lock) src = ScanLevel(variant, out problem, progress);
+        lock (_lock) src = ScanLevel(variant, out problem, progress, source);
         if (src != null)
             try
             {
@@ -145,13 +159,23 @@ public sealed partial class ContentReader
         return src;
     }
 
-    StagePacenoteSource? ScanLevel(string variant, out string? problem, Action<string>? progress)
+    /// <summary>A mod's container as it is now (name, size, time): its cached pacenote source goes stale when it changes.</summary>
+    static string ModStamp(PakMod mod)
+    {
+        var utoc = mod.Files.First(f => f.EndsWith(".utoc", StringComparison.OrdinalIgnoreCase));
+        var fi = new FileInfo(utoc);
+        var key = $"{mod.Name}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
+        return "mod-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..12].ToLowerInvariant();
+    }
+
+    StagePacenoteSource? ScanLevel(string variant, out string? problem, Action<string>? progress, ContentSource? source)
     {
         problem = null;
-        var p = _stock.Value;
-        var variants = Table(p, TVariants) ?? [];
+        var variants = FirstTable(source, TVariants) ?? [];
         if (!variants.TryGetValue(variant, out var v)) { problem = L.F("{0} is not a stage of the game.", variant); return null; }
-        var dlTable = Table(p, TDataLayers) ?? [];
+        // the level and its cells: the mod's container holds its own stage's level
+        var p = PacenoteProviders(source).First();
+        var dlTable = FirstTable(source, TDataLayers) ?? [];
         var layers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var refs = Prop(Prop(v, "DataLayers"), "Common")?.Properties.FirstOrDefault(x => x.Name.Text == "Value")?.Tag?.GenericValue switch
         {
@@ -167,15 +191,19 @@ public sealed partial class ContentReader
         if (layers.Count == 0) { problem = L.T("This stage has no pacenotes in the game."); return null; }
 
         var track = Ref(v, "Track");
-        var tracks = Table(p, TTracks) ?? [];
-        var levels = Table(p, TLevels) ?? [];
+        var tracks = FirstTable(source, TTracks) ?? [];
+        var levels = FirstTable(source, TLevels) ?? [];
         if (track == null || !tracks.TryGetValue(track, out var tr) || Ref(tr, "Asset") is not { } lvRow ||
             !levels.TryGetValue(lvRow, out var lv) || !lv.TryGetValue(out FSoftObjectPath lvPath, "Value"))
         { problem = L.T("The stage's level was not found."); return null; }
         var levelPkg = GamePath(lvPath.AssetPathName.Text);
         var level = levelPkg.Split('/')[^1];
         progress?.Invoke(L.F("Reading the level {0}…", level));
-        if (!p.TryLoadPackage(levelPkg + ".umap", out var pkg) || pkg == null) { problem = L.F("The level {0} could not be read.", level); return null; }
+        // a mod's variant can also sit on a level of the game
+        CUE4Parse.UE4.Assets.IPackage? pkg = null;
+        foreach (var lp in PacenoteProviders(source))
+            if (lp.TryLoadPackage(levelPkg + ".umap", out pkg) && pkg != null) { p = lp; break; }
+        if (pkg == null) { problem = L.F("The level {0} could not be read.", level); return null; }
 
         // data layer instance → its asset's name; streaming cell → its data layers
         var instances = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
