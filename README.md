@@ -20,7 +20,24 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 - **Events and medals**: every challenge in the game, with what you've won and what's left.
 - **Car setups**: edit, copy, share and import setups, within each car's real limits.
 - **Library**: every car and stage in the game, stock and modded, with pictures.
-- **Mods**: switch pak and UE4SS mods on and off, and keep table mods working after game updates.
+- **All your mods together**: car and stage mods that would hide each other are merged, so every one of them shows
+  up in the game.
+- **Mods**: switch pak and UE4SS mods on and off with one click.
+
+## All your mods, side by side
+
+Most car and stage mods carry their own copy of the game's lists (the car list, the stage list, the setup presets).
+The game only reads one copy of each list, so **with two such mods on, one hides the other**: its cars or stages
+simply aren't there. A mod made for an older version of the game can also hide what an update added.
+
+The launcher fixes this. When it spots the problem, a red **Before you play** banner appears; click
+**Merge tables** and it builds one combined copy: the game's current lists, plus what every mod adds. **All your
+mods then work together**, and nothing in the mods themselves is changed.
+
+![Before you play: merge tables](docs/images/mods.png)
+
+- The banner comes back by itself when it's needed again: a mod switched on or off, a new mod, a game update.
+- The combined pak is checked before it goes into the game, and a report lists anything that couldn't be merged.
 
 ## Screenshots
 
@@ -36,9 +53,9 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 
 <img src="docs/images/brand.png" width="49%" alt="Cars by brand"> <img src="docs/images/stages.png" width="49%" alt="Stages">
 
-**Mods and settings**
+**UE4SS mods and settings**
 
-<img src="docs/images/mods.png" width="49%" alt="Pak mods"> <img src="docs/images/settings.png" width="49%" alt="Settings">
+<img src="docs/images/ue4ss.png" width="49%" alt="UE4SS mods"> <img src="docs/images/settings.png" width="49%" alt="Settings">
 
 ## Install
 
@@ -66,7 +83,6 @@ Switching mods and launching the game work without them.
 - Your game progress is only read, never written. Setups and display settings are written only while the game is
   closed, and a backup of the original is kept.
 - Switched-off mods are moved to `ACR-Disabled-Mods` in the game folder, never deleted.
-- A red **Before you play** banner means a mod ships game tables: click **Merge tables** before playing.
 
 ## More
 

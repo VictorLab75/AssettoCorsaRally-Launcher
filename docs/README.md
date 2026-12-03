@@ -147,7 +147,8 @@ fails halfway is rolled back.
 
 Some mods ship whole copies of the game's data tables (the car list, setup presets and so on). Such a copy replaces the
 whole table, so a copy made for an older version of the game can hide cars or presets an update added, and two such
-mods hide each other's additions.
+mods hide each other's additions. Merging puts them back together: **every mod you switch on works alongside the
+others**, and the mods themselves are left untouched.
 
 When this is the case, a red **Before you play** banner appears over every page. **Merge tables** builds one pak of the
 launcher's own (`AcrLauncher Merged Tables`), shown with a progress bar:
