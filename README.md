@@ -1,5 +1,7 @@
 <p align="center"><img src="docs/images/icon.png" width="112" alt="ACR Launcher icon"></p>
 
+<p align="center"><b>Release December 2026</b></p>
+
 <h1 align="center">ACR Launcher</h1>
 
 <p align="center">
