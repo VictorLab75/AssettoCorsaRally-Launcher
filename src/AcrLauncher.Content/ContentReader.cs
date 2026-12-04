@@ -493,14 +493,16 @@ public sealed partial class ContentReader : IDisposable
     }
 
     /// <summary>
-    /// PNG of an image, decoded on first use and cached by asset path + the container's size and time.
-    /// Looks in the entry's own container first, then stock (mods may point at stock images).
+    /// PNG of an image, decoded on first use and cached as "slot_version.png": the slot is the picture (where it
+    /// comes from + asset path), the version its container's size and time (stock: the game build). A new version
+    /// replaces the slot's earlier file. Looks in the entry's own container first, then stock (mods may point at
+    /// stock images).
     /// </summary>
     public string? GetPng(ContentImage img, out string? error)
     {
         error = null;
-        var key = Fingerprint(img);
-        var file = Path.Combine(_imageCache, key + ".png");
+        var (slot, version) = CacheKey(img);
+        var file = Path.Combine(_imageCache, slot + "_" + version + ".png");
         if (File.Exists(file)) return file;
 
         var pkgPath = img.AssetPath.Contains('.') ? img.AssetPath[..img.AssetPath.LastIndexOf('.')] : img.AssetPath;
@@ -517,7 +519,11 @@ public sealed partial class ContentReader : IDisposable
                 }
                 if (tex == null) continue;
                 var (rgba, w, h) = Decode(tex);
-                Png.Write(file, rgba, w, h);
+                Directory.CreateDirectory(_imageCache);
+                var tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                Png.Write(tmp, rgba, w, h);
+                File.Move(tmp, file, overwrite: true);
+                ImageCacheFiles.DropOlder(_imageCache, slot, file);
                 return file;
             }
             catch (Exception ex) { error = ex.Message; }
@@ -526,7 +532,11 @@ public sealed partial class ContentReader : IDisposable
         return null;
     }
 
-    string Fingerprint(ContentImage img)
+    /// <summary>
+    /// A picture's cache key: <c>Slot</c> names the picture (where it comes from + asset path) and stays the same
+    /// when it changes; <c>Version</c> changes with its container (stock: the game build; a mod: its .utoc's size and time).
+    /// </summary>
+    public (string Slot, string Version) CacheKey(ContentImage img)
     {
         string basis;
         if (img.Source.IsStock) basis = _game.BuildId ?? "nobuild";
@@ -537,8 +547,7 @@ public sealed partial class ContentReader : IDisposable
             var fi = new FileInfo(utoc);
             basis = fi.Exists ? $"{fi.Name}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}" : img.Source.ModId!;
         }
-        var bytes = System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(basis + "|" + img.AssetPath));
-        return Convert.ToHexString(bytes)[..20].ToLowerInvariant();
+        return (ImageCacheFiles.Hash((img.Source.IsStock ? "stock" : img.Source.ModId!) + "|" + img.AssetPath), ImageCacheFiles.Hash(basis));
     }
 
     static (byte[] rgba, int w, int h) Decode(UTexture2D tex)

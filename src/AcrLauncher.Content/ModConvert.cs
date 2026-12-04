@@ -251,16 +251,33 @@ public static class ModConvert
 
         // 2. which build it was made for
         say(L.F("Reading {0}…", mod.Name));
-        var current = new Usmap(usmapPath);
-        var fails = paths.Where(p => File.Exists(Path.Combine(legacy, p)) && !ReadsExactly(Path.Combine(legacy, p), current)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var shaderFix = StaleShaders(ctx, mod, paths, legacy, current, report, say);
+        // each package read once with the current layout: whether it reads exactly, and its material instance if any
+        var fails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var instances = new List<(string Rel, string Key, byte[] Extras)>();
+        int read = 0;
+        ForEachPackage(paths, () => LoadUsmap(usmapPath), ct, (rel, current) =>
+        {
+            var f = Path.Combine(legacy, rel);
+            if (!File.Exists(f)) return;
+            var (exact, mi) = Probe(f, current);
+            lock (fails)
+            {
+                if (!exact) fails.Add(rel);
+                if (mi is { } x) instances.Add((rel, x.Key, x.Extras));
+                part(0.35 + 0.1 * ++read / paths.Count);
+            }
+        });
+        var shaderFix = StaleShaders(ctx, mod, paths, instances, report, say);
         if (fails.Count == 0 && shaderFix.Count == 0) { entry.Verdict = ModFixes.Verdict.Current; report.Line($"{mod.Name}: made for this build ({paths.Count} packages)"); return null; }
         (string Build, string File, int Reads)? madeFor = null;
         foreach (var (b, f) in fails.Count > 0 ? older : [])
         {
             ct.ThrowIfCancellationRequested();
-            var u = new Usmap(f);
-            var n = fails.Count(p => ReadsExactly(Path.Combine(legacy, p), u));
+            var n = 0;
+            ForEachPackage(fails, () => LoadUsmap(f), ct, (rel, u) =>
+            {
+                if (ReadsExactly(Path.Combine(legacy, rel), u)) Interlocked.Increment(ref n);
+            });
             if (n > 0 && (madeFor == null || n > madeFor.Value.Reads)) madeFor = (b, f, n);
             if (n == fails.Count) break;
         }
@@ -391,23 +408,12 @@ public static class ModConvert
     /// The mod's material instances whose shader map isn't this build's (<see cref="MaterialShaders"/>), with the one
     /// to give them. Instances no stock one is set up like, or whose stock ones differ, are left (in the report).
     /// </summary>
-    static Dictionary<string, (byte[] Extras, string From)> StaleShaders(Context ctx, PakMod mod, List<string> paths, string legacy,
-        Usmap current, TableMerge.Report report, Action<string> say)
+    /// <param name="mine">the mod's material instances with switches of their own (read with the current layout).</param>
+    static Dictionary<string, (byte[] Extras, string From)> StaleShaders(Context ctx, PakMod mod, List<string> paths, List<(string Rel, string Key, byte[] Extras)> mine,
+        TableMerge.Report report, Action<string> say)
     {
-        var mine = new List<(string Rel, string Key, byte[] Extras)>();
-        foreach (var rel in paths)
-        {
-            ctx.Ct.ThrowIfCancellationRequested();
-            var f = Path.Combine(legacy, rel);
-            if (!File.Exists(f) || !MaterialShaders.MayHold(f)) continue;
-            Tidy();
-            try
-            {
-                var a = new UAsset(f, Engine, current);
-                if (MaterialShaders.Instance(a) is { } e) mine.Add((rel, MaterialShaders.Key(a, e), e.Extras));
-            }
-            catch { }
-        }
+        var order = paths.Select((p, i) => (p, i)).ToDictionary(x => x.p, x => x.i, StringComparer.OrdinalIgnoreCase);
+        mine = mine.OrderBy(m => order.GetValueOrDefault(m.Rel)).ToList(); // read in parallel: back in the mod's order for the report
         var fix = new Dictionary<string, (byte[], string)>(StringComparer.OrdinalIgnoreCase);
         if (mine.Count == 0) return fix;
         var shaders = ctx.Shaders(say);
@@ -515,12 +521,13 @@ public static class ModConvert
             catch (InvalidOperationException)
             {
                 // a package stopped the run: halves until it's found, the others unpacked
-                if (batch.Count == 1) { failed.Add(batch[0]); return; }
+                if (batch.Count == 1) { lock (failed) failed.Add(batch[0]); return; }
                 Batch(batch[..(batch.Count / 2)]);
                 Batch(batch[(batch.Count / 2)..]);
             }
         }
-        // a few hundred per run: Windows command lines stop at 32 767 characters
+        // a few hundred per run: Windows command lines stop at 32 767 characters. One run at a time: retoc uses every
+        // core already (several at once were slower, 2026-12-03)
         for (int i = 0; i < names.Count; i += 300) Batch(names.Skip(i).Take(300).ToList());
         return failed;
     }
@@ -569,7 +576,7 @@ public static class ModConvert
     static long _allocAtGc;
     static void Tidy()
     {
-        if (GC.GetTotalAllocatedBytes() - Interlocked.Read(ref _allocAtGc) < 2L << 30) return;
+        if (GC.GetTotalAllocatedBytes() - Interlocked.Read(ref _allocAtGc) < (2L << 30) * Workers) return;
         GiveBackMemory();
     }
 
@@ -592,6 +599,49 @@ public static class ModConvert
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         Interlocked.Exchange(ref _allocAtGc, GC.GetTotalAllocatedBytes());
+    }
+
+    /// <summary>
+    /// The packages of a mod, read on several threads (a stage mod has thousands: one at a time, reading them was most
+    /// of a check). Each thread has its own copy of the mappings, since reading adds the game's blueprint layouts to
+    /// them. As many threads as memory allows (a package can take GBs while it's read), at most half the cores, 8 at
+    /// most: past that it was no faster. Reading allocates so much that it only scales with the server GC (the apps
+    /// use it): a stage mod's read went from 98 s to 47 s with it, and wasn't faster without it (2026-12-03).
+    /// </summary>
+    static void ForEachPackage(IEnumerable<string> paths, Func<Usmap> mappings, CancellationToken ct, Action<string, Usmap> body)
+    {
+        using var local = new ThreadLocal<Usmap>(mappings);
+        try
+        {
+            Parallel.ForEach(paths, new ParallelOptions { MaxDegreeOfParallelism = Workers, CancellationToken = ct }, rel => body(rel, local.Value!));
+        }
+        catch (AggregateException ae) when (ae.InnerExceptions.Count > 0)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ae.InnerExceptions[0]).Throw();
+        }
+    }
+
+    /// <summary>Mappings read one thread at a time: UAssetAPI opens the file for itself alone.</summary>
+    static Usmap LoadUsmap(string path)
+    {
+        lock (UsmapFile) return new Usmap(path);
+    }
+    static readonly object UsmapFile = new();
+
+    static int Workers =>
+        Math.Clamp((int)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (6L << 30)), 1, Math.Clamp(Environment.ProcessorCount / 2, 1, 8));
+
+    /// <summary>Whether a package reads exactly with the layout, and its material instance with switches of its own, if any.</summary>
+    static (bool Exact, (string Key, byte[] Extras)? Instance) Probe(string file, Usmap usmap)
+    {
+        Tidy();
+        UAsset a;
+        try { a = new UAsset(file, Engine, usmap); }
+        catch (OutOfMemoryException) { throw; }
+        catch { return (false, null); }
+        (string, byte[])? mi = null;
+        try { if (MaterialShaders.Instance(a) is { } e) mi = (MaterialShaders.Key(a, e), e.Extras); } catch { }
+        return (!a.Exports.Any(e => e is RawExport) && Exact(a, file), mi);
     }
 
     static bool ReadsExactly(string file, Usmap usmap)

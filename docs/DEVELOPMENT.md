@@ -92,7 +92,7 @@ hide each other's rows. The launcher merges them into one pak of its own.
 - Mods ship a full copy of those tables (stock rows + theirs). Each mod that ships one is opened on its own
   (its `.utoc` + the engine's `global.utoc`), enabled or disabled, and its entries are the rows stock lacks.
   A row added by two mods is reported (only one copy of a table reaches the game).
-- Images are decoded on demand (BC1/3/4/5/7, BGRA8) and cached as PNG in `%LOCALAPPDATA%\AcrLauncher\cache\images`.
+- Images are decoded on demand (BC1/3/4/5/7, BGRA8) and cached as PNG in `%LOCALAPPDATA%\AcrLauncher\cache\images`, named `slot_version.png`: the slot is the picture (stock or mod id + asset path), the version its container (stock: game build; mod: .utoc size and time). A new version deletes the slot's older file. The sizes the launcher shows (cards 360 px, Home 1000/1920 px, …) are cached the same way in `cache\images\w<width>`, so a start decodes small PNGs instead of the game's full-size pictures (stage backdrops are 7680 px wide). Files of the old naming are deleted at start.
 - Needs the build's usmap and the Oodle runtime. Both are found on this PC by themselves (`acrl config auto`): each
   usmap is proven on the stock tables, and the winners are copied to `%LOCALAPPDATA%\AcrLauncher`. Set them by hand
   with `acrl config usmap|oodle <path>` or in Settings. Oodle is searched for in FModel's folder and in every

@@ -1,5 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- server GC (sized to the load by DATAS, .NET 9+): the mod check reads packages on several threads and only
+         gets faster with it -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
     <OutputType>WinExe</OutputType>
     <AssemblyName>AcrLauncher</AssemblyName>
     <RootNamespace>AcrLauncher.App</RootNamespace>

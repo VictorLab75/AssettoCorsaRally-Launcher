@@ -47,8 +47,6 @@ public sealed class ContentCard : Observable
     public IBrush BadgeText => IsMod ? new SolidColorBrush(Color.Parse("#FFFFFF")) : new SolidColorBrush(Color.Parse("#D6D8DC"));
     public Stretch ImageStretch => IsCar ? Stretch.Uniform : Stretch.UniformToFill;
 
-    /// <summary>The decoded PNG in the image cache, once loaded (used to decode larger copies for Home).</summary>
-    public string? PngPath { get; set; }
     /// <summary>The user's picture shown instead of the game's (a modded car's picture or its livery's), if any.</summary>
     public string? CustomPath { get; set; }
     public Bitmap? Bitmap { get; set { field = value; Raise(); Raise(nameof(NoImage)); } }
@@ -145,13 +143,55 @@ public sealed class ContentViewModel : Observable
         {
             try
             {
-                var p = r.GetPng(img, out _);
-                if (p == null) return null;
-                using var fs = File.OpenRead(p);
-                return Bitmap.DecodeToWidth(fs, width);
+                var (slot, version) = r.CacheKey(img);
+                return Thumb(slot, version, width, () => r.GetPng(img, out _));
             }
             catch { return null; }
         });
+    }
+
+    /// <summary>
+    /// A picture at the width it is shown, from the cache of small copies (<see cref="ContentPaths.ThumbCache"/>):
+    /// decoding the game's full-size pictures (stage backdrops are 7680 px wide) is what made them slow to show. Made
+    /// from <paramref name="source"/> (a PNG or the user's picture) the first time, and again when the picture's
+    /// version changes; the slot's earlier copy is deleted then. Call off the UI thread.
+    /// </summary>
+    static Bitmap? Thumb(string slot, string version, int width, Func<string?> source)
+    {
+        var dir = ContentPaths.ThumbCache(width);
+        var file = Path.Combine(dir, slot + "_" + version + ".png");
+        if (File.Exists(file))
+            try { using var cached = File.OpenRead(file); return new Bitmap(cached); } catch { /* made again below */ }
+        if (source() is not { } src) return null;
+        Bitmap bmp;
+        using (var fs = File.OpenRead(src)) bmp = Bitmap.DecodeToWidth(fs, width);
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            bmp.Save(tmp);
+            File.Move(tmp, file, overwrite: true);
+            ImageCacheFiles.DropOlder(dir, slot, file);
+        }
+        catch { /* shown anyway, cached next time */ }
+        return bmp;
+    }
+
+    /// <summary><see cref="Thumb"/> for a picture file of the user's (its slot: the path; its version: size and time).</summary>
+    static Bitmap? FileThumb(string path, int width)
+    {
+        var fi = new FileInfo(path);
+        if (!fi.Exists) return null;
+        return Thumb(ImageCacheFiles.Hash("file|" + fi.FullName.ToLowerInvariant()), ImageCacheFiles.Hash($"{fi.Length}|{fi.LastWriteTimeUtc.Ticks}"), width, () => path);
+    }
+
+    /// <summary><see cref="Thumb"/> for a card's picture: the user's when set, else the game's.</summary>
+    static Bitmap? CardThumb(ContentReader r, ContentCard card, int width)
+    {
+        if (card.CustomPath is { } custom) return FileThumb(custom, width);
+        if (card.Image is not { } img) return null;
+        var (slot, version) = r.CacheKey(img);
+        return Thumb(slot, version, width, () => r.GetPng(img, out _));
     }
 
     public string Status { get; set { field = value; Raise(); } } = "Not loaded yet.";
@@ -443,6 +483,8 @@ public sealed class ContentViewModel : Observable
         _ = LoadAsync();
     }
 
+    static bool _cacheTidied;
+
     /// <summary>Reads stock + every mod (enabled or not). Safe to call again after mods change.</summary>
     public async Task LoadAsync()
     {
@@ -450,6 +492,7 @@ public sealed class ContentViewModel : Observable
         var game = _game();
         if (game == null) { Status = L.T("Game not found."); return; }
         Loading = true;
+        if (!_cacheTidied) { _cacheTidied = true; _ = Task.Run(() => ImageCacheFiles.Tidy(ContentPaths.ImageCache)); }
         var done = _loadDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
@@ -511,6 +554,13 @@ public sealed class ContentViewModel : Observable
                      (notes.Count > 0 ? "  ! " + string.Join("; ", notes) : "");
             Loaded?.Invoke();
 
+            // The pictures, Home's first (from the small copies once cached: no wait for the reads below, which share
+            // the reader's lock with a picture decoded the first time).
+            var order = new[] { HomeStage, HomeCar }.OfType<ContentCard>()
+                .Concat(_cars).Concat(_stages).Distinct().ToList();
+            _imagesCts = new CancellationTokenSource();
+            _imagesTask = LoadImagesAsync(reader, order, _imagesCts.Token);
+
             // The game's events (challenges + medal targets) come from the same stock containers.
             try { ChallengesLoaded?.Invoke(await Task.Run(reader.ReadChallenges)); }
             catch (Exception ex) { Status += "  ! " + L.F("events: {0}", ex.Message); }
@@ -526,11 +576,6 @@ public sealed class ContentViewModel : Observable
             try { if (await Task.Run(() => reader.ReadWeatherForecast()) is { } fc) ForecastLoaded?.Invoke(fc); }
             catch (Exception ex) { Status += "  ! " + L.F("weather forecast: {0}", ex.Message); }
 
-            // Home picks first, so the backdrop shows before the rest of the cards.
-            var order = new[] { HomeStage, HomeCar }.OfType<ContentCard>()
-                .Concat(_cars).Concat(_stages).Distinct().ToList();
-            _imagesCts = new CancellationTokenSource();
-            _imagesTask = LoadImagesAsync(reader, order, _imagesCts.Token);
         }
         catch (Exception ex) { Status = L.F("Could not read content: {0}", ex.Message); }
         finally { Loading = false; done.TrySetResult(); }
@@ -556,15 +601,9 @@ public sealed class ContentViewModel : Observable
             if (ct.IsCancellationRequested) return;
             card.CustomPath = CustomImageFor(card);
             if (card.Image == null && card.CustomPath == null) continue;
-            var (png, bmp) = await Task.Run(() =>
-            {
-                var p = card.CustomPath ?? reader.GetPng(card.Image!, out _);
-                if (p == null) return ((string?)null, (Bitmap?)null);
-                using var fs = File.OpenRead(p);
-                return (p, Bitmap.DecodeToWidth(fs, 360));
-            }, ct).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : ((string?)null, (Bitmap?)null));
+            var bmp = await Task.Run(() => CardThumb(reader, card, 360), ct)
+                .ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : null);
             if (ct.IsCancellationRequested) return;
-            if (card.CustomPath == null) card.PngPath = png;
             card.Bitmap = bmp;
             if (card == HomeStage || card == HomeCar) await LoadHomeImageAsync(card);
         }
@@ -582,16 +621,8 @@ public sealed class ContentViewModel : Observable
                 return;
             }
         }
-        var png = card.CustomPath ?? card.PngPath;
-        if (png == null && card.Image != null && _reader is { } r)
-            png = await Task.Run(() => { try { return r.GetPng(card.Image, out _); } catch { return null; } });
-        if (png == null) return;
-        if (card.CustomPath == null) card.PngPath = png;
-        var bmp = await Task.Run(() =>
-        {
-            try { using var fs = File.OpenRead(png); return card.IsCar ? Bitmap.DecodeToWidth(fs, 1000) : new Bitmap(fs); }
-            catch { return null; }
-        });
+        if (_reader is not { } r) return;
+        var bmp = await Task.Run(() => { try { return CardThumb(r, card, card.IsCar ? 1000 : 1920); } catch { return null; } });
         if (card.IsCar && card == HomeCar) HomeCarImage = bmp;
         if (!card.IsCar && card == HomeStage) HomeBackdrop = bmp;
     }
@@ -631,12 +662,9 @@ public sealed class ContentViewModel : Observable
     public async Task RefreshCardImageAsync(ContentCard card)
     {
         card.CustomPath = CustomImageFor(card);
-        var path = card.CustomPath ?? card.PngPath;
-        if (path == null && card.Image != null && _reader is { } r)
-            path = await Task.Run(() => { try { return r.GetPng(card.Image, out _); } catch { return null; } });
         Bitmap? bmp = null;
-        if (path != null)
-            bmp = await Task.Run(() => { try { using var fs = File.OpenRead(path); return Bitmap.DecodeToWidth(fs, 360); } catch { return null; } });
+        if (_reader is { } r) bmp = await Task.Run(() => { try { return CardThumb(r, card, 360); } catch { return null; } });
+        else if (card.CustomPath is { } custom) bmp = await LoadFileAsync(custom, 360);
         card.Bitmap = bmp;
         if (card == HomeCar) { HomeCarImage = null; await LoadHomeImageAsync(card); }
     }
@@ -644,7 +672,7 @@ public sealed class ContentViewModel : Observable
     /// <summary>Any picture file decoded to a width (livery pictures the user picked); null when it can't be read.</summary>
     public static Task<Bitmap?> LoadFileAsync(string path, int width) => Task.Run(() =>
     {
-        try { using var fs = File.OpenRead(path); return (Bitmap?)Bitmap.DecodeToWidth(fs, width); }
+        try { return FileThumb(path, width); }
         catch { return null; }
     });
 
