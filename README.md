@@ -9,6 +9,8 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 
 <p align="center"><b>Version 0.0.8</b> · Windows 10/11 (64-bit) · English / Français</p>
 
+> **Not released yet.** This is a preview: there is no download for now. The installer will be posted on this repository's Releases page at release.
+
 ![Home page](docs/images/home.png)
 
 > Unofficial fan tool, not made or supported by the game's developers or publisher.
@@ -58,6 +60,8 @@ mods then work together**, and nothing in the mods themselves is changed.
 <img src="docs/images/ue4ss.png" width="49%" alt="UE4SS mods"> <img src="docs/images/settings.png" width="49%" alt="Settings">
 
 ## Install
+
+*Coming at release. These are the steps once the installer is out.*
 
 1. Run **`AcrLauncher-Setup-0.0.8.exe`**. It isn't code-signed yet, so Windows may warn the first time: click
    **More info**, then **Run anyway**.

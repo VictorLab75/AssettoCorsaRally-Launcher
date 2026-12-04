@@ -7,6 +7,8 @@ medals, edit your setups and manage your mods, all outside the game.
 
 **Version 0.0.8** · Windows 10/11 (64-bit) · English / Français
 
+> **Not released yet.** This is a preview: there is no download for now. The installer will be posted on this repository's Releases page at release.
+
 ![Home page](images/home.png)
 
 > ACR Launcher is an unofficial fan tool. It is not made or supported by the game's developers or publisher.
@@ -185,6 +187,8 @@ the outside without changing anything, and closes again. The launcher can do thi
 an update, after a 20-second countdown you can stop.
 
 ## Install
+
+*Coming at release. These are the steps once the installer is out.*
 
 1. Download **`AcrLauncher-Setup-0.0.8.exe`**. If a `.sha256` file comes with it, you can check the download with
    `Get-FileHash AcrLauncher-Setup-0.0.8.exe` in PowerShell.
