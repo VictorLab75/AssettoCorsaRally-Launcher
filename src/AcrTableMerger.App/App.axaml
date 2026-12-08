@@ -1,0 +1,337 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="AcrTableMerger.App.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <!-- the launcher's look (src/AcrLauncher.App/App.axaml) -->
+    <!-- palette: near-black ground, light text, one red accent (the game's #FF0018), square corners; categories each get a colour -->
+    <SolidColorBrush x:Key="Ground" Color="#0B0C0E" />
+    <SolidColorBrush x:Key="Rail" Color="#111214" />
+    <SolidColorBrush x:Key="Glass" Color="#D9141518" />
+    <SolidColorBrush x:Key="GlassSoft" Color="#B8141518" />
+    <SolidColorBrush x:Key="GlassBorder" Color="#17FFFFFF" />
+    <SolidColorBrush x:Key="Fill1" Color="#0EFFFFFF" />
+    <SolidColorBrush x:Key="Fill2" Color="#18FFFFFF" />
+    <SolidColorBrush x:Key="Text" Color="#ECEEF0" />
+    <SolidColorBrush x:Key="TextDim" Color="#A3A6AC" />
+    <SolidColorBrush x:Key="TextLabel" Color="#9A9DA4" />
+    <SolidColorBrush x:Key="Accent" Color="#FF0018" />
+    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+    <CornerRadius x:Key="ControlCornerRadius">0</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">0</CornerRadius>
+
+    <!-- Fluent overrides so stock controls blend in -->
+    <Color x:Key="SystemAccentColor">#FF0018</Color>
+    <Color x:Key="SystemAccentColorLight1">#FF3347</Color>
+    <Color x:Key="SystemAccentColorLight2">#FF6675</Color>
+    <Color x:Key="SystemAccentColorDark1">#CC0013</Color>
+    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#FF0018" />
+    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FF3347" />
+    <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#CC0013" />
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#29FFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#38FFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="Transparent" />
+    <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="Transparent" />
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#D6D8DC" />
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FFFFFF" />
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource Ground}" />
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+    </Style>
+
+    <!-- floating panel -->
+    <Style Selector="Border.glass">
+      <Setter Property="Background" Value="{StaticResource Glass}" />
+      <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BoxShadow" Value="0 18 48 0 #73000000" />
+    </Style>
+    <Style Selector="Border.chip">
+      <Setter Property="Background" Value="{StaticResource GlassSoft}" />
+      <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="11,5" />
+    </Style>
+    <Style Selector="Border.tile">
+      <Setter Property="Background" Value="{StaticResource Fill1}" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+
+    <!-- small uppercase section label -->
+    <Style Selector="TextBlock.lbl">
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="0.9" />
+      <Setter Property="Foreground" Value="{StaticResource TextLabel}" />
+    </Style>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+    </Style>
+
+    <!-- stroke icons (paths drawn in a 24-unit box) -->
+    <Style Selector="Path.ico">
+      <Setter Property="Stroke" Value="#C4C7CC" />
+      <Setter Property="StrokeThickness" Value="1.8" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Stretch" Value="None" />
+      <Setter Property="RenderTransform" Value="scale(0.82)" />
+    </Style>
+
+    <!-- the left rail: icons and group names centred on it -->
+    <Style Selector="StackPanel.rail > Button">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.rail > TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+
+    <!-- icon-only button (rail and toolbars) -->
+    <Style Selector="Button.icon">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Fill2}" />
+    </Style>
+    <Style Selector="Button.icon.active /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#17FFFFFF" />
+    </Style>
+    <Style Selector="Button.icon:pointerover Path.ico">
+      <Setter Property="Stroke" Value="White" />
+    </Style>
+    <Style Selector="Button.icon.active Path.ico">
+      <Setter Property="Stroke" Value="White" />
+    </Style>
+
+    <!-- rally cards (location picker): facts show on hover or when picked, the name bar turns red when picked -->
+    <Style Selector="Button.loccard Border.locinfo">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="Button.loccard:pointerover Border.locinfo, Button.loccard.picked Border.locinfo">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.loccard Border.locname"><Setter Property="Background" Value="#B32A2B30" /></Style>
+    <Style Selector="Button.loccard:pointerover Border.locname"><Setter Property="Background" Value="#D93A3B40" /></Style>
+    <Style Selector="Button.loccard.picked Border.locname"><Setter Property="Background" Value="{StaticResource Accent}" /></Style>
+
+    <!-- soft and accent buttons -->
+    <Style Selector="Button.soft">
+      <Setter Property="Background" Value="{StaticResource Fill1}" />
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.soft:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Fill2}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <!-- a soft button for the item being used (the open notes layout) -->
+    <Style Selector="Button.soft.picked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#33FF0018" />
+    </Style>
+    <!-- an on/off switch that looks like a soft button, light when on -->
+    <Style Selector="ToggleButton.soft">
+      <Setter Property="Background" Value="{StaticResource Fill1}" />
+      <Setter Property="Foreground" Value="{StaticResource Text}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.soft:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Fill2}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="ToggleButton.soft:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#ECEEF0" />
+      <Setter Property="Foreground" Value="#111214" />
+    </Style>
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource OnAccent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="20,0" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#FF3347" />
+      <Setter Property="Foreground" Value="{StaticResource OnAccent}" />
+    </Style>
+    <Style Selector="Button.accent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#40FF0018" />
+    </Style>
+
+    <!-- segmented choice (Cars|Stages, All|Stock|Mods, category filters) -->
+    <Style Selector="ToggleButton.seg">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#D6D8DC" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="13,0" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Fill2}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="ToggleButton.seg:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#ECEEF0" />
+      <Setter Property="Foreground" Value="#111214" />
+    </Style>
+    <Style Selector="ToggleButton.pill">
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Background" Value="{StaticResource Fill1}" />
+    </Style>
+
+    <!-- lists without the Fluent chrome -->
+    <Style Selector="ListBox.plain">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.plain ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBox.plain ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#0BFFFFFF" />
+    </Style>
+    <Style Selector="ListBox.plain ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#16FFFFFF" />
+    </Style>
+
+    <!-- text boxes: borderless inside soft boxes -->
+    <Style Selector="TextBox.bare">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.bare:pointerover /template/ Border#PART_BorderElement, TextBox.bare:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.field">
+      <Setter Property="Background" Value="{StaticResource Fill1}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+
+    <!-- Home tile: a big button over the backdrop -->
+    <Style Selector="Button.tile">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="#A6141518" />
+      <Setter Property="BorderBrush" Value="#1AFFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#CC1C1D21" />
+      <Setter Property="BorderBrush" Value="#40FFFFFF" />
+    </Style>
+    <Style Selector="Button.tile.picked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <!-- keyboard focus (Tab / arrow keys): a white frame, drawn inside since tiles clip the usual focus outline -->
+    <Style Selector="Button.tile:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="White" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.loccard:focus-visible Border.locinfo"><Setter Property="Opacity" Value="1" /></Style>
+    <!-- option row (Home's option pages) -->
+    <!-- a row the game locks (another option's value sets it): greyed, no arrows -->
+    <Style Selector="Border.optrow.locked > Grid">
+      <Setter Property="Opacity" Value="0.38" />
+    </Style>
+    <Style Selector="Border.optrow">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.optrow:pointerover">
+      <Setter Property="Background" Value="#0FFFFFFF" />
+    </Style>
+    <Style Selector="Border.optrow.focused">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+          <GradientStop Color="#4DFF0018" Offset="0" />
+          <GradientStop Color="#0DFF0018" Offset="1" />
+        </LinearGradientBrush>
+      </Setter>
+    </Style>
+    <Style Selector="Button.step">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.step:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#1FFFFFFF" />
+    </Style>
+    <Style Selector="Border.key">
+      <Setter Property="BorderBrush" Value="#59FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="5,1" />
+    </Style>
+    <Style Selector="TextBlock.mine">
+      <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    </Style>
+
+    <!-- library card -->
+    <Style Selector="Button.card">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="#B8161719" />
+      <Setter Property="BorderBrush" Value="#14FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Button.card:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#D9202125" />
+      <Setter Property="BorderBrush" Value="#2EFFFFFF" />
+    </Style>
+    <Style Selector="Button.card.picked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+  </Application.Styles>
+</Application>

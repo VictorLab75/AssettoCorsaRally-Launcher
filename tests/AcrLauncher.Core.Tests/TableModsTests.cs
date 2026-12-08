@@ -125,4 +125,38 @@ public class TableModsNameTests
         Assert.All(f.Scan(), m => Assert.True(TableMods.IsOwn(m)));
         Assert.DoesNotContain("zz_", TableMods.Stem);
     }
+
+    [Fact]
+    public void A_versioned_copy_s_full_enum_names_are_shortened_to_the_game_s()
+    {
+        // pakchunk99-Registro_9_P: "Could not serialize EnumProperty value EWeatherType::WT_CLEAR as ByteProperty"
+        const string E = "UAssetAPI.PropertyTypes.Objects.EnumPropertyData, UAssetAPI";
+        var row = Newtonsoft.Json.Linq.JObject.Parse($$"""
+            { "Value": [
+              { "$type": "{{E}}", "EnumType": "EWeatherType", "Value": "EWeatherType::WT_CLEAR" },
+              { "$type": "{{E}}", "EnumType": "EWeatherType", "Value": "EWeatherType::WT_STORM" },
+              { "ArrayType": "EnumProperty", "Value": [ { "$type": "{{E}}", "EnumType": null, "Value": "EWeatherType::WT_LIGHT_RAIN" } ] },
+              { "$type": "{{E}}", "EnumType": "EOther", "Value": "EOther::A" },
+              { "$type": "{{E}}", "EnumType": "EFull", "Value": "EFull::A" },
+              { "$type": "{{E}}", "EnumType": "EWeatherType", "Value": "WT_HEAVY_RAIN" },
+              { "$type": "{{E}}", "EnumType": "EWeatherType", "Value": "EWeatherType::WT_UNKNOWN" }
+            ] }
+            """);
+        string[] weather = ["WT_CLEAR", "WT_LIGHT_RAIN", "WT_HEAVY_RAIN", "WT_STORM"];
+        AcrLauncher.Content.TableMerge.ShortEnumNames(row, e => e switch
+        {
+            "EWeatherType" => weather,
+            "EFull" => ["EFull::A", "A"], // the mappings list the full name: left as it is
+            _ => null,                    // an enum the mappings don't know: left as it is
+        });
+        var v = (Newtonsoft.Json.Linq.JArray)row["Value"]!;
+        Assert.Equal("WT_CLEAR", v[0]["Value"]!.ToString());
+        Assert.Equal("WT_STORM", v[1]["Value"]!.ToString());
+        // a map's or an array's element is written as a name, full in the game's tables too (DT_Cars)
+        Assert.Equal("EWeatherType::WT_LIGHT_RAIN", v[2]["Value"]![0]!["Value"]!.ToString());
+        Assert.Equal("EOther::A", v[3]["Value"]!.ToString());
+        Assert.Equal("EFull::A", v[4]["Value"]!.ToString());
+        Assert.Equal("WT_HEAVY_RAIN", v[5]["Value"]!.ToString());
+        Assert.Equal("EWeatherType::WT_UNKNOWN", v[6]["Value"]!.ToString());
+    }
 }

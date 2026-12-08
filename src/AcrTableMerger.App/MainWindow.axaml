@@ -1,0 +1,275 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:AcrTableMerger.App"
+        x:Class="AcrTableMerger.App.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="ACR Table Merger" Icon="avares://AcrTableMerger/Assets/app.ico" Width="1080" Height="720" MinWidth="820" MinHeight="560"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="44">
+  <Window.Resources>
+    <!-- stroke icons, 24-unit box (the launcher's) -->
+    <StreamGeometry x:Key="IcoGear">M9.97 4.37 L10.21 1.55 L13.79 1.55 L14.03 4.37 A7.9 7.9 0 0 1 15.96 5.17 L18.12 3.34 L20.66 5.88 L18.83 8.04 A7.9 7.9 0 0 1 19.63 9.97 L22.45 10.21 L22.45 13.79 L19.63 14.03 A7.9 7.9 0 0 1 18.83 15.96 L20.66 18.12 L18.12 20.66 L15.96 18.83 A7.9 7.9 0 0 1 14.03 19.63 L13.79 22.45 L10.21 22.45 L9.97 19.63 A7.9 7.9 0 0 1 8.04 18.83 L5.88 20.66 L3.34 18.12 L5.17 15.96 A7.9 7.9 0 0 1 4.37 14.03 L1.55 13.79 L1.55 10.21 L4.37 9.97 A7.9 7.9 0 0 1 5.17 8.04 L3.34 5.88 L5.88 3.34 L8.04 5.17 A7.9 7.9 0 0 1 9.97 4.37 Z M9 12 A3 3 0 1 0 15 12 A3 3 0 1 0 9 12 Z</StreamGeometry>
+    <StreamGeometry x:Key="IcoFolder">M3 7 A2 2 0 0 1 5 5 H9 L11 7 H19 A2 2 0 0 1 21 9 V17 A2 2 0 0 1 19 19 H5 A2 2 0 0 1 3 17 Z</StreamGeometry>
+    <StreamGeometry x:Key="IcoRefresh">M20 11 A8 8 0 1 0 17.7 16.7 M20 5 V11 H14</StreamGeometry>
+    <StreamGeometry x:Key="IcoClose">M6 6 L18 18 M18 6 L6 18</StreamGeometry>
+    <StreamGeometry x:Key="IcoGithub">M9 19 C4.5 20.5 4.5 16.5 2.5 16 M15.5 22 V18.2 A3.4 3.4 0 0 0 14.5 15.6 C17.6 15.2 20.9 14 20.9 8.6 A4.2 4.2 0 0 0 19.7 5.6 A3.9 3.9 0 0 0 19.6 2.6 C19.6 2.6 18.4 2.2 15.6 4.1 A13.4 13.4 0 0 0 8.6 4.1 C5.8 2.2 4.6 2.6 4.6 2.6 A3.9 3.9 0 0 0 4.5 5.6 A4.2 4.2 0 0 0 3.3 8.6 C3.3 14 6.6 15.2 9.7 15.6 A3.4 3.4 0 0 0 8.7 18.2 V22</StreamGeometry>
+    <!-- the ACR Launcher logo: work/logo_v1.svg (viewBox 856.2 × 382.1), its paths as geometry -->
+    <StreamGeometry x:Key="LogoRed">M607.9,142.4c-11.7-9.3-26.1-17.3-42.6-17.3l-225-.9-110.4,257,98.7.3,38.7-88.3,100,89h112.9l-90.7-87.5c25-1.2,47.4-4.8,68.9-15.3,36.2-18.8,60.3-55,62.9-95.8,1-15.7-3.2-29.1-13.4-41.1ZM495.2,231.3l-76.3,1.1c-15.1,11.4-24.2,28.1-42.2,38.6l35.1-83.3h93.4c5.3,0,9.1,1.3,11.3,5,7.5,12.9-6.4,37.3-21.1,38.6Z</StreamGeometry>
+    <StreamGeometry x:Key="LogoWhite">M849.8,317.6 L697.5,317.6 780.5,124.6 682,124.3 571.1,382.1 795.9,381.9 849.8,317.6 Z M98.2,235.2 L3.4,381.3 3.2,306.5 149.7,82.3 150.1,223.3 99.1,301.2 98.2,235.2 Z M162.7,257.2 L163.5,214.1 214.5,146.8 214,183.9 310.4,58 308.6,123.3 210.9,250.5 162.7,257.2 Z M163.9,193.5 L164.3,129.2 262,0 260.4,66 163.9,193.5 Z</StreamGeometry>
+    <!-- the full ACR Launcher logo (mark + name): work/logo_v1_Full.svg (viewBox 2232.4 × 382.1) -->
+    <StreamGeometry x:Key="LogoFullRed">M607.9,142.4c-11.7-9.3-26.1-17.3-42.6-17.3l-225-.9-110.4,257,98.7.3,38.7-88.3,100,89h112.9l-90.7-87.5c25-1.2,47.4-4.8,68.9-15.3,36.2-18.8,60.3-55,62.9-95.8,1-15.7-3.2-29.1-13.4-41.1h0ZM495.2,231.3l-76.3,1.1c-15.1,11.4-24.2,28.1-42.2,38.6l35.1-83.3h93.4c5.3,0,9.1,1.3,11.3,5,7.5,12.9-6.4,37.3-21.1,38.6h-.2Z</StreamGeometry>
+    <StreamGeometry x:Key="LogoFullWhite">M849.8,317.6 L697.5,317.6 780.5,124.6 682,124.3 571.1,382.1 795.9,381.9 849.8,317.6 Z M98.2,235.2 L3.4,381.3 3.2,306.5 149.7,82.3 150.1,223.3 99.1,301.2 98.2,235.2 Z M162.7,257.2 L163.5,214.1 214.5,146.8 214,183.9 310.4,58 308.6,123.3 210.9,250.5 162.7,257.2 Z M163.9,193.5 L164.3,129.2 262,0 260.4,66 163.9,193.5 Z M1413.3,382.1 L1344,382.1 1325.8,271.1 1293.3,382.1 1236.8,382.1 1297.6,173.4 1368.7,173.4 1384.5,292.8 1418.3,173.4 1474.4,173.4 1413.3,382.1 Z M2204.5,382.1h-65.3l-57.2-78.1-23.9,78.1h-56.7l38.2-130.2,23.4-78.5h125.1c11.3-.6,21.7,2.5,29.5,10.5,6.6,8.8,10,19,10.9,30.1,1.9,20.2-1.6,39.9-11.7,56.8-4.8,7.3-10.5,13.1-17.6,17.9-12,8.1-34.1,14.9-47.3,15.9l52.7,77.5ZM2161.1,253.9c10.7,0,14.8-18.3,11.4-23.8-3.5-5.5-7.6-5-13.5-5h-53.2l-17.2,56.1,26.4-27.3h46.1Z M1795.8,382.1 L1740,382.1 1762.2,304.8 1697.7,304.8 1674,382.1 1617.6,382.1 1651.8,265.7 1678.9,173.4 1735.1,173.4 1703.1,283.5 1728.8,252.8 1778,252.7 1801.2,173.4 1857.1,173.4 1801.4,363.6 1795.8,382.1 Z M1897.1,304.1l-7.4,26.3h108.3l-32.9,51.7h-149.7l61.1-208.7h167.2l-33.2,52.1h-91.8l-14.7,51.9,24.6-24.7h65.9l-39.5,51.3h-57.9Z M983.7,340.2l-27.2,41.9h-126.5l125.4-208.7h57.5c8,0,11.3,26.6,12.7,36.2l18.5,172.5h-55.8l-4.6-41.9ZM922.2,330h61.3l-9-93-52.3,93Z M1242.9,297.6l-2.2,6c-5.4,16.6-12.7,32-22.3,46.4-7.1,10.4-15.6,18.3-26.5,24.7-13.9,6.3-29,7.7-44.7,7.3h-25.2c-11.6-.3-22.6-1.6-33.3-5.3-12.2-4.7-21.9-13.7-26-26.3l-3.3-15.2c-1.4-14.8.6-29.4,4.4-44.2l33.2-117.8h56.1l-32,115.6c-3.1,10.5-3,21.4,1.4,31.4,4.6,6.7,11,10.1,19,10.1,8.8,1,17.4-1,24.5-6,9.1-7.5,15.1-16.8,19.5-27.7l37.3-123.3h56.2l-36.1,124.2Z M1558.6,330.7h56.1l-31.5,51.3h-30.8s-24.2,3.4-46.9-7.2c-22.7-10.6-38.1-29.2-42.5-53.5-2.8-13.2-4.1-26.4-1.4-40.1,4.6-30.5,16.7-58.1,36.9-80.6,12.9-13.7,27.6-23.9,46.1-27.3h116.7l-33.7,51.8h-67.4c-7.3-.8-14.1,1.5-19.6,6.5-9.7,9.2-16.2,20.5-20.4,32.9-5.6,16.4-4.5,34.2,4.4,49,7,12.8,20.3,18.8,34,17.1Z</StreamGeometry>
+  </Window.Resources>
+
+  <Grid RowDefinitions="44,*,Auto">
+    <!-- top bar (the window's caption buttons sit at its right end) -->
+    <!-- dragging it moves the window (double click: maximize); the logo and name go back to the main page -->
+    <Border x:Name="TitleBar" Background="{StaticResource Rail}" BorderBrush="#0FFFFFFF" BorderThickness="0,0,0,1">
+      <DockPanel Margin="14,0,150,0">
+        <StackPanel x:Name="Brand" DockPanel.Dock="Left" Orientation="Horizontal" Background="Transparent" Cursor="Hand" ToolTip.Tip="{vm:T 'Home'}">
+          <Viewbox Height="22" Stretch="Uniform" VerticalAlignment="Center">
+            <Canvas Width="856.2" Height="382.1">
+              <Path Fill="#F50316" Data="{StaticResource LogoRed}" />
+              <Path Fill="White" Data="{StaticResource LogoWhite}" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="ACR Table Merger" FontWeight="SemiBold" FontSize="14" Margin="12,0,8,0" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Left" Text="{x:Static vm:MainViewModel.Version}" Classes="dim" FontSize="12" VerticalAlignment="Center" IsHitTestVisible="False" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="chip" IsVisible="{Binding GameFound}" VerticalAlignment="Center"><TextBlock Text="{Binding BuildText}" FontSize="12" Classes="dim" /></Border>
+          <Border Classes="chip" IsVisible="{Binding GameFound}" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="#5E6168" IsVisible="{Binding !GameRunning}" />
+              <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="#FF0018" IsVisible="{Binding GameRunning}" />
+              <TextBlock Text="{Binding GameText}" FontSize="12" Classes="dim" />
+            </StackPanel>
+          </Border>
+          <Button Classes="icon" Classes.active="{Binding SettingsOpen}" Command="{Binding ToggleSettingsCommand}" ToolTip.Tip="{vm:T 'Settings'}" Width="34" Height="34">
+            <Path Classes="ico" Data="{StaticResource IcoGear}" />
+          </Button>
+        </StackPanel>
+        <Panel />
+      </DockPanel>
+    </Border>
+
+    <!-- main page -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,270" ColumnSpacing="14" Margin="16,14,16,14" IsVisible="{Binding MainVisible}">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <!-- mods made for an older version of the game, fixed by themselves (ACR Launcher's mod fixes): while it works, and what came of it -->
+        <Border Classes="glass" Padding="18,16" Margin="0,0,0,14" IsVisible="{Binding Fixes.Visible}" Classes.alert="{Binding Fixes.Alert}">
+          <Border.Styles>
+            <Style Selector="Border.alert"><Setter Property="BorderBrush" Value="#FF0018" /><Setter Property="BorderThickness" Value="2" /></Style>
+          </Border.Styles>
+          <StackPanel Spacing="10" DataContext="{Binding Fixes}" x:DataType="vm:FixesViewModel">
+            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="16" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Progress}" FontSize="13" Classes="dim" TextTrimming="CharacterEllipsis" IsVisible="{Binding Busy}" />
+            <TextBlock Text="{Binding ResultText}" FontSize="13" Classes="dim" TextWrapping="Wrap" IsVisible="{Binding Done}" />
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding Busy}">
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" Height="8" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding PercentText}" FontSize="12.5" FontWeight="SemiBold" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="soft" Content="{vm:T 'Stop'}" Command="{Binding CancelCommand}" Height="40" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Done}">
+              <Button Classes="accent" Content="{vm:T 'Okay'}" Command="{Binding DismissCommand}" />
+              <Button Classes="soft" Content="{vm:T 'Try again'}" Command="{Binding RetryCommand}" Height="40" IsVisible="{Binding CanRetry}" />
+              <Button Classes="soft" Content="{vm:T 'Open the report'}" Command="{Binding OpenReportCommand}" Height="40" IsVisible="{Binding ShowReport}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- the merge: what is needed, progress, the result -->
+        <!-- red frame only when something needs doing before playing; hidden when there is nothing to do -->
+        <Border Grid.Row="1" Classes="glass" Padding="18,16" Margin="0,0,0,14" Classes.alert="{Binding Alert}" IsVisible="{Binding BannerVisible}">
+          <Border.Styles>
+            <Style Selector="Border.alert"><Setter Property="BorderBrush" Value="#FF0018" /><Setter Property="BorderThickness" Value="2" /></Style>
+          </Border.Styles>
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Background="#FF0018" Padding="7,1" VerticalAlignment="Center" IsVisible="{Binding Urgent}">
+                <TextBlock Text="{vm:T 'Before you play'}" FontSize="11" FontWeight="Bold" Foreground="White" />
+              </Border>
+              <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Text="{Binding Text}" FontSize="13" Classes="dim" TextWrapping="Wrap" />
+            <!-- progress -->
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding Busy}">
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" Height="8" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding PercentText}" FontSize="12.5" FontWeight="SemiBold" Width="44" TextAlignment="Right" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="soft" Content="{vm:T 'Stop'}" Command="{Binding StopCommand}" Height="40" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !Busy}">
+              <Button Classes="accent" Content="{Binding MergeLabel}" Command="{Binding MergeCommand}" IsVisible="{Binding Offer}" IsEnabled="{Binding CanMerge}" />
+              <Button Classes="soft" Content="{vm:T 'Merge again'}" Command="{Binding MergeCommand}" Height="40" IsVisible="{Binding CanMergeAgain}" IsEnabled="{Binding CanMerge}" />
+              <Button Classes="accent" Content="{vm:T 'Okay'}" Command="{Binding OkayCommand}" IsVisible="{Binding Done}" />
+              <Button Classes="soft" Content="{vm:T 'Open the report'}" Command="{Binding OpenReportCommand}" Height="40" IsVisible="{Binding ShowReport}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- the pak mods, with their switches -->
+        <Border Grid.Row="2" Classes="glass" Padding="16,14">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <Button DockPanel.Dock="Right" Classes="icon" Width="30" Height="30" Command="{Binding RefreshCommand}" ToolTip.Tip="{vm:T 'Scan the mods again'}">
+                <Path Classes="ico" Data="{StaticResource IcoRefresh}" />
+              </Button>
+              <TextBlock Classes="lbl" Text="{Binding ModsHeader}" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" FontSize="12" Classes="dim" TextTrimming="CharacterEllipsis" Margin="0,8,0,0" />
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding SwitchHint}" FontSize="12" Foreground="#FF6675" Margin="0,8,0,0"
+                       IsVisible="{Binding GameRunning}" />
+            <Panel>
+              <TextBlock Text="{vm:T 'No pak mods in the game folder.'}" Classes="dim" IsVisible="{Binding NoMods}" />
+              <ScrollViewer>
+                <ItemsControl ItemsSource="{Binding Mods}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ModItem">
+                      <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="0,6">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                          <ToggleSwitch IsChecked="{Binding Enabled}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                        IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).CanSwitch}" />
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" Classes.dim="{Binding !Enabled}" />
+                            <TextBlock Text="{Binding Detail}" FontSize="11" Classes="dim" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasDetail}" />
+                          </StackPanel>
+                          <Border Grid.Column="2" Background="#40FF0018" Padding="7,2" VerticalAlignment="Center" IsVisible="{Binding HasTables}">
+                            <TextBlock Text="{Binding TablesText}" FontSize="11" Foreground="#FF8A94" />
+                          </Border>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Panel>
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <!-- side panel -->
+      <Border Grid.Column="1" Classes="glass" Padding="16,14" VerticalAlignment="Top">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="lbl" Text="{vm:T 'MERGED TABLES'}" />
+          <TextBlock Text="{Binding StateText}" FontSize="15" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding StateDetail}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+          <!-- what the hidden merge box offered when nothing needs doing -->
+          <WrapPanel IsVisible="{Binding !BannerVisible}" Margin="0,4,0,0">
+            <Button Classes="soft" Content="{vm:T 'Merge again'}" Command="{Binding MergeCommand}" Height="32" FontSize="12" Margin="0,0,6,6" IsVisible="{Binding CanMergeAgain}" IsEnabled="{Binding CanMerge}" />
+            <Button Classes="soft" Content="{vm:T 'Open the report'}" Command="{Binding OpenReportCommand}" Height="32" FontSize="12" Margin="0,0,6,6" IsVisible="{Binding ShowReport}" />
+          </WrapPanel>
+
+          <TextBlock Classes="lbl" Text="{vm:T 'READING THE GAME'}" Margin="0,14,0,0" />
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{vm:T 'Mappings'}" FontSize="12.5" Classes="dim" />
+            <TextBlock Grid.Column="1" Text="{Binding UsmapText}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="2" Text="✓" Foreground="#5BD17A" IsVisible="{Binding UsmapOk}" />
+            <TextBlock Grid.Column="2" Text="✗" Foreground="#FF6675" IsVisible="{Binding !UsmapOk}" />
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <TextBlock Text="Oodle" FontSize="12.5" Classes="dim" />
+            <TextBlock Grid.Column="1" Text="{Binding OodleText}" FontSize="12.5" />
+            <TextBlock Grid.Column="2" Text="✓" Foreground="#5BD17A" IsVisible="{Binding OodleOk}" />
+            <TextBlock Grid.Column="2" Text="✗" Foreground="#FF6675" IsVisible="{Binding !OodleOk}" />
+          </Grid>
+          <Button Classes="soft" Content="{vm:T 'Make mappings'}" Command="{Binding MakeMappingsCommand}" Margin="0,6,0,0"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsEnabled="{Binding CanMakeMappings}" IsVisible="{Binding !Ready}" />
+          <Button Classes="soft" Content="{vm:T 'Download Oodle'}" Command="{Binding DownloadOodleCommand}"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding ShowOodleDownload}" />
+          <TextBlock Text="{Binding MakeLog}" FontSize="11.5" Classes="dim" TextWrapping="Wrap" IsVisible="{Binding HasMakeLog}" />
+          <TextBlock Text="{Binding OodleLog}" FontSize="11.5" Classes="dim" TextWrapping="Wrap" IsVisible="{Binding HasOodleLog}" />
+
+          <Button Classes="soft" Command="{Binding OpenModsCommand}" Margin="0,14,0,0" HorizontalAlignment="Stretch" IsEnabled="{Binding GameFound}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Classes="ico" Data="{StaticResource IcoFolder}" Width="18" Height="18" RenderTransform="scale(0.7)" />
+              <TextBlock Text="{vm:T 'Open the ~mods folder'}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- settings page -->
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding SettingsOpen}">
+      <StackPanel Margin="16,14" Spacing="14" MaxWidth="760" HorizontalAlignment="Left">
+        <Border Classes="glass" Padding="18,16">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="lbl" Text="{vm:T 'MAPPINGS AND OODLE'}" />
+            <TextBlock Text="{vm:T 'Shared with ACR Launcher: what is set here is set there too.'}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+            <TextBlock Text="{vm:T 'Mappings (.usmap file, or a folder of &lt;build&gt;.usmap files)'}" FontSize="12.5" Margin="0,6,0,0" />
+            <TextBox Classes="field" Text="{Binding UsmapSetting}" />
+            <TextBlock Text="{vm:T 'Oodle runtime (oo2core_9_win64.dll or oodle-data-shared.dll)'}" FontSize="12.5" Margin="0,6,0,0" />
+            <TextBox Classes="field" Text="{Binding OodleSetting}" />
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+              <Button Classes="accent" Content="{vm:T 'Save'}" Command="{Binding SaveSettingsCommand}" />
+              <Button Classes="soft" Content="{vm:T 'Find again'}" Command="{Binding FindAgainCommand}" Height="40" />
+              <Button Classes="soft" Content="{vm:T 'Download Oodle'}" Command="{Binding DownloadOodleCommand}" Height="40" IsVisible="{Binding ShowOodleDownload}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="glass" Padding="18,16">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="lbl" Text="{vm:T 'MAKE MAPPINGS'}" />
+            <TextBlock Text="{vm:T 'acr-mappings starts ACR briefly (about a minute), dumps the mappings of the installed build and closes it again.'}"
+                       FontSize="12" Classes="dim" TextWrapping="Wrap" />
+            <TextBlock Text="{vm:T 'acr-mappings.exe (empty: the copy bundled with the tool)'}" FontSize="12.5" Margin="0,6,0,0" />
+            <TextBox Classes="field" Text="{Binding MappingsToolSetting}" />
+            <TextBlock Text="{Binding ToolFoundText}" FontSize="11.5" Classes="dim" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+              <Button Classes="accent" Content="{vm:T 'Make mappings'}" Command="{Binding MakeMappingsCommand}" IsEnabled="{Binding CanMakeMappings}" />
+              <Button Classes="soft" Content="{vm:T 'Stop'}" Command="{Binding StopMappingsCommand}" Height="40" IsVisible="{Binding MakingMappings}" />
+            </StackPanel>
+            <TextBlock Text="{Binding MakeLog}" FontSize="12" Classes="dim" TextWrapping="Wrap" IsVisible="{Binding HasMakeLog}" />
+          </StackPanel>
+        </Border>
+        <Border Classes="glass" Padding="18,16">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="lbl" Text="{vm:T 'LANGUAGE'}" />
+            <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" MinWidth="200" />
+            <TextBlock Text="{vm:T 'Applies at the next start, to ACR Launcher too.'}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <TextBlock Text="{Binding Status}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- footer: the full launcher -->
+    <Border Grid.Row="2" Background="{StaticResource Rail}" BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="16,10">
+      <DockPanel>
+        <Viewbox DockPanel.Dock="Left" Height="20" Stretch="Uniform" VerticalAlignment="Center">
+          <Canvas Width="2232.4" Height="382.1">
+            <Path Fill="#F50316" Data="{StaticResource LogoFullRed}" />
+            <Path Fill="White" Data="{StaticResource LogoFullWhite}" />
+          </Canvas>
+        </Viewbox>
+        <Button DockPanel.Dock="Right" Classes="soft" Command="{Binding OpenRepoCommand}" IsVisible="{Binding HasRepo}" MinHeight="30" Height="30">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Path Classes="ico" Data="{StaticResource IcoGithub}" Width="18" Height="18" RenderTransform="scale(0.7)" />
+            <TextBlock Text="{vm:T 'ACR Launcher on GitHub'}" FontSize="12" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <TextBlock Text="{vm:T 'Full version coming soon on ACR Launcher'}" FontSize="13" Margin="12,0" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+    <!-- first start: the game isn't mapped yet -->
+    <Border Grid.RowSpan="3" Background="#B3000000" IsVisible="{Binding PromptVisible}">
+      <Border Classes="glass" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="24"
+              Padding="26,22" BorderThickness="2" BorderBrush="#FF0018">
+        <StackPanel Spacing="14">
+          <TextBlock Text="{vm:T 'Map the game first'}" FontWeight="Bold" FontSize="20" />
+          <TextBlock Text="{Binding PromptText}" TextWrapping="Wrap" FontSize="13.5" />
+          <TextBlock Text="{Binding OodleLog}" IsVisible="{Binding HasOodleLog}" TextWrapping="Wrap" FontSize="12" Classes="dim" />
+          <TextBlock Text="{Binding MakeLog}" IsVisible="{Binding HasMakeLog}" TextWrapping="Wrap" FontSize="12" Classes="dim" />
+          <ProgressBar IsIndeterminate="True" Height="6" Foreground="{StaticResource Accent}" IsVisible="{Binding MakingMappings}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="accent" Content="{vm:T 'Download Oodle'}" Command="{Binding DownloadOodleCommand}" IsVisible="{Binding ShowOodleDownload}" />
+            <Button Classes="accent" Content="{vm:T 'Make mappings'}" Command="{Binding MakeMappingsCommand}"
+                    IsEnabled="{Binding CanMakeMappings}" IsVisible="{Binding !MakingMappings}" />
+            <Button Classes="soft" Content="{vm:T 'Stop'}" Command="{Binding StopMappingsCommand}" Height="40" IsVisible="{Binding MakingMappings}" />
+            <Button Classes="soft" Content="{vm:T 'Later'}" Command="{Binding LaterCommand}" Height="40" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
+</Window>

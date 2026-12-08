@@ -128,16 +128,25 @@ public sealed class LauncherSettings
     /// <summary>The launcher's language (see <see cref="L.Languages"/>); null = English. Applies at the next start.</summary>
     public string? Language { get; set; }
 
+    /// <summary>Show the features not yet tried in the game (Rally page, Pacenotes, Devices); off by default in the beta.</summary>
+    public bool ShowExperimental { get; set; }
+
+    /// <summary>Ask GitHub at start whether a newer launcher is out (nothing is downloaded).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>A newer version the player said "not now" to: not shown again until a newer one comes.</summary>
+    public string? SkippedUpdate { get; set; }
+
+    /// <summary>Keep pak mods sorted in ~mods: Cars, Stages, Co-drivers, Misc (<see cref="ModOrganizer"/>).</summary>
+    public bool SortModsIntoFolders { get; set; } = true;
+
+    /// <summary>Saved sets of mods (<see cref="AcrLauncher.Core.ModProfiles"/>), and the one last switched to.</summary>
+    public List<ModProfile> ModProfiles { get; set; } = [];
+    public string? ActiveProfile { get; set; }
+
     [JsonIgnore] public string? FilePath { get; private set; }
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AcrLauncher", "settings.json");
-
-    static readonly JsonSerializerOptions Json = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
-    };
 
     public static LauncherSettings Load(string? path = null)
     {
@@ -146,7 +155,7 @@ public sealed class LauncherSettings
         var noSave = false;
         for (var attempt = 0; s == null; attempt++)
         {
-            try { s = File.Exists(path) ? JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(path), Json) ?? new() : new(); }
+            try { s = File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJson.Default.LauncherSettings) ?? new() : new(); }
             catch (JsonException)
             {
                 // unreadable file: start clean (rewritten on the next save), the broken one kept beside it
@@ -179,7 +188,7 @@ public sealed class LauncherSettings
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var tmp = path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, SettingsJson.Default.LauncherSettings));
             File.Move(tmp, path, overwrite: true);
         }
     }

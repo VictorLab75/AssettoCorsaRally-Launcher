@@ -27,6 +27,11 @@
     <AvaloniaResource Include="Assets/app.ico" />
   </ItemGroup>
   <ItemGroup>
+    <!-- published ReadyToRun (tools/build-installer.ps1) for a faster start; libraries the window doesn't need to open
+         stay IL only, to keep the installer small -->
+    <PublishReadyToRunExclude Include="BouncyCastle.Cryptography.dll;System.Private.Xml.dll;System.Private.Xml.Linq.dll;System.Data.Common.dll;SharpCompress.dll;ZstdSharp.dll;OggVorbisEncoder.dll;Newtonsoft.Json.dll;System.Linq.Expressions.dll;Whisper.net.dll;NAudio.Core.dll;NAudio.Wasapi.dll;NAudio.WinMM.dll;NAudio.dll;BCnEncoder.dll;System.Net.Http.dll;MemoryPack.Core.dll;UE4Config.dll;System.Security.Cryptography.dll" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />
     <ProjectReference Include="..\AcrLauncher.Content\AcrLauncher.Content.csproj" />
   </ItemGroup>

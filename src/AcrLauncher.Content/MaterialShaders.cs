@@ -96,7 +96,7 @@ internal sealed class MaterialShaders
         var dir = Path.Combine(work, "stockmi");
         var path = IndexPath(game.BuildId ?? "");
         Dictionary<string, string?>? index = null;
-        try { if (File.Exists(path)) index = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, string?>>(File.ReadAllText(path)); } catch { }
+        try { if (File.Exists(path)) index = System.Text.Json.JsonSerializer.Deserialize(File.ReadAllText(path), ContentJson.Default.MaterialIndex); } catch { }
         if (index == null)
         {
             say(L.T("Indexing the game's materials (once per game version)…"));
@@ -120,7 +120,7 @@ internal sealed class MaterialShaders
             TableMerge.DeleteDir(all);
             index = groups.ToDictionary(kv => kv.Key, kv => kv.Value.Same ? kv.Value.Rel : null, StringComparer.Ordinal);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, Newtonsoft.Json.JsonConvert.SerializeObject(index));
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(index, ContentJson.Default.MaterialIndex));
         }
         return new MaterialShaders(index, stage, dir, retoc, usmap);
     }

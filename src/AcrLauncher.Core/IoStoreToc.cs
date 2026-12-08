@@ -13,7 +13,8 @@ public static class IoStoreToc
     // EIoContainerFlags: Compressed 1, Encrypted 2, Signed 4, Indexed 8 (a compressed mod is not encrypted).
     const byte FlagEncrypted = 0x2, FlagSigned = 0x4, FlagIndexed = 0x8;
 
-    public sealed record Result(string MountPoint, IReadOnlyList<string> Files, string? Error)
+    /// <param name="Sizes">each file's chunk size, uncompressed (a package: its header and exports, no bulk data).</param>
+    public sealed record Result(string MountPoint, IReadOnlyList<string> Files, string? Error, IReadOnlyList<long>? Sizes = null)
     {
         public static Result Fail(string e) => new("", [], e);
     }
@@ -49,7 +50,10 @@ public static class IoStoreToc
 
             long pos = headerSize;
             pos += entryCount * 12L;            // chunk ids
-            pos += entryCount * 10L;            // offset + length (5 + 5 bytes)
+            if (pos + entryCount * 10L > s.Length) return Result.Fail("chunk list out of range");
+            s.Position = pos;
+            var lengths = r.ReadBytes((int)(entryCount * 10L));
+            pos += entryCount * 10L;            // offset + length (5 + 5 bytes, big-endian)
             if (version >= 4) pos += seedsCount * 4L;   // perfect hash seeds
             if (version >= 5) pos += noHashCount * 4L;  // chunks without perfect hash
             pos += blockCount * (long)blockEntrySize;   // compression blocks
@@ -63,7 +67,7 @@ public static class IoStoreToc
             if (pos + dirIndexSize > s.Length) return Result.Fail("file list out of range");
             s.Position = pos;
             var index = r.ReadBytes((int)dirIndexSize);
-            if (!encrypted) return ReadIndex(new BinaryReader(new MemoryStream(index)));
+            if (!encrypted) return ReadIndex(new BinaryReader(new MemoryStream(index)), lengths);
             // The game's containers use an all-zero AES-256 key (the content reader submits the same); a mod packed
             // with it (e.g. one built with the game's own settings) has its file list encrypted with that key.
             if (index.Length % 16 != 0) return Result.Fail("file list is encrypted");
@@ -72,7 +76,7 @@ public static class IoStoreToc
                 using var aes = System.Security.Cryptography.Aes.Create();
                 aes.Key = new byte[32];
                 var plain = aes.DecryptEcb(index, System.Security.Cryptography.PaddingMode.None);
-                return ReadIndex(new BinaryReader(new MemoryStream(plain)));
+                return ReadIndex(new BinaryReader(new MemoryStream(plain)), lengths);
             }
             catch (Exception ex) when (ex is IOException or EndOfStreamException or ArgumentException or IndexOutOfRangeException)
             {
@@ -85,8 +89,16 @@ public static class IoStoreToc
         }
     }
 
-    static Result ReadIndex(BinaryReader r)
+    static Result ReadIndex(BinaryReader r, byte[] lengths)
     {
+        long Length(uint chunk)
+        {
+            var i = (long)chunk * 10 + 5;
+            if (i + 5 > lengths.Length) return -1;
+            long v = 0;
+            for (var k = 0; k < 5; k++) v = (v << 8) | lengths[i + k];
+            return v;
+        }
         var mount = ReadFString(r);
         var dirs = ReadArray(r, () => (name: r.ReadUInt32(), child: r.ReadUInt32(), sibling: r.ReadUInt32(), file: r.ReadUInt32()));
         var files = ReadArray(r, () => (name: r.ReadUInt32(), next: r.ReadUInt32(), data: r.ReadUInt32()));
@@ -94,17 +106,22 @@ public static class IoStoreToc
         if (dirs.Count == 0) return new Result(mount, [], null);
 
         var outFiles = new List<string>();
+        var sizes = new List<long>();
         var guard = 0;
         void Walk(uint d, string path)
         {
             if (++guard > 1_000_000) throw new IOException("file list loops");
             var e = dirs[(int)d];
             var here = e.name == None ? path : path + strings[(int)e.name] + "/";
-            for (var f = e.file; f != None; f = files[(int)f].next) outFiles.Add(here + strings[(int)files[(int)f].name]);
+            for (var f = e.file; f != None; f = files[(int)f].next)
+            {
+                outFiles.Add(here + strings[(int)files[(int)f].name]);
+                sizes.Add(Length(files[(int)f].data));
+            }
             for (var c = e.child; c != None; c = dirs[(int)c].sibling) Walk(c, here);
         }
         Walk(0, "");
-        return new Result(mount, outFiles, null);
+        return new Result(mount, outFiles, null, sizes);
     }
 
     static List<T> ReadArray<T>(BinaryReader r, Func<T> item)

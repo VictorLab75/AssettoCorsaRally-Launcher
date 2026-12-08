@@ -9,25 +9,31 @@ using Microsoft.Win32;
 namespace AcrLauncher.Setup;
 
 /// <summary>
-/// Installs ACR Launcher for the current user (no admin rights):
+/// Installs ACR Launcher (or, built with TABLE_MERGER, ACR Table Merger) for the current user (no admin rights):
 /// <list type="bullet">
 /// <item>files: %LOCALAPPDATA%\Programs\ACR Launcher (an update replaces the files the last install put there; files
 /// the launcher or the user added are left alone);</item>
 /// <item>Start menu shortcut, desktop shortcut if wanted;</item>
 /// <item>an entry in Windows' installed apps, whose Uninstall runs uninstall.cmd in the install folder.</item>
 /// </list>
-/// The launcher's settings (%APPDATA%\AcrLauncher, %LOCALAPPDATA%\AcrLauncher) and the game are never touched.
+/// The launcher's settings (%APPDATA%\AcrLauncher, %LOCALAPPDATA%\AcrLauncher, shared by both apps) and the game are never touched.
 /// Switches (tests, scripts): /dir &lt;folder&gt; /quiet /noshortcuts /noregistry /nolaunch.
 /// </summary>
 static class Program
 {
+#if TABLE_MERGER
+    const string AppName = "ACR Table Merger";
+    const string ExeName = "AcrTableMerger.exe";
+    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AcrTableMerger";
+#else
     const string AppName = "ACR Launcher";
     const string ExeName = "AcrLauncher.exe";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AcrLauncher";
+#endif
     const string Manifest = "installed-files.txt";
     /// <summary>Marks a folder the installer created (or found empty): the uninstaller removes it whole.</summary>
     const string OwnedMark = "installed-folder.txt";
-    /// <summary>Files the launcher itself writes next to itself (BundledTools, TableMerge.PrepareRetoc).</summary>
+    /// <summary>Files the app itself writes next to itself (BundledTools, TableMerge.PrepareRetoc): the same for both apps.</summary>
     static readonly string[] LauncherWritten =
     [
         @"tools\acr-mappings.exe", @"tools\acr-mappings.bundled.json", @"tools\acr-mappings.LICENSE-MIT.txt",
@@ -57,12 +63,12 @@ static class Program
         try
         {
             using var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.tar.br")
-                                ?? throw new InvalidOperationException("This setup carries no launcher (built without its payload).");
+                                ?? throw new InvalidOperationException($"This setup carries no {AppName} (built without its payload).");
             if (!quiet && Ask(title, $"Install {AppName} {Version}?\n\nFolder: {dir}\n\n" +
-                    "Your launcher settings and the game's files are not changed by the installation.", MB_ICONQUESTION) != IDYES)
+                    "Your settings and the game's files are not changed by the installation.", MB_ICONQUESTION) != IDYES)
                 return 1;
 
-            // the launcher holds its files open while it runs
+            // the app holds its files open while it runs
             while (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExeName)).Length > 0)
             {
                 if (quiet) throw new InvalidOperationException($"{AppName} is running.");
@@ -97,7 +103,7 @@ static class Program
             if (linkErrors.Count > 0)
             {
                 if (quiet) Console.Error.WriteLine(string.Join(Environment.NewLine, linkErrors));
-                else Show(title, "The launcher is installed, but a shortcut could not be made:\n\n" + string.Join("\n", linkErrors) +
+                else Show(title, $"{AppName} is installed, but a shortcut could not be made:\n\n" + string.Join("\n", linkErrors) +
                           $"\n\nStart it from {exe}.", MB_OK | MB_ICONWARNING);
             }
 
@@ -114,7 +120,7 @@ static class Program
         }
     }
 
-    /// <summary>Unpacks the launcher; removes what the previous install put there and this one no longer has.</summary>
+    /// <summary>Unpacks the app; removes what the previous install put there and this one no longer has.</summary>
     static long Install(Stream payload, string dir)
     {
         Directory.CreateDirectory(dir);
@@ -174,7 +180,7 @@ static class Program
         sb.AppendLine($"title Uninstall {AppName}");
         sb.AppendLine($"tasklist /fi \"imagename eq {ExeName}\" | find /i \"{ExeName}\" >nul && (echo Close {AppName} first, then uninstall again. & pause & exit /b 1)");
         sb.AppendLine($"echo This removes {AppName} from \"{Esc(dir)}\".");
-        sb.AppendLine("echo Your launcher settings, the game and its mods are kept.");
+        sb.AppendLine("echo Your settings, the game and its mods are kept.");
         sb.AppendLine("choice /c YN /m \"Uninstall\"");
         sb.AppendLine("if errorlevel 2 exit /b 1");
         foreach (var l in links) sb.AppendLine($"del \"{Esc(l)}\" >nul 2>&1");
@@ -187,7 +193,7 @@ static class Program
         }
         else
         {
-            // installed into a folder that had other things in it: only the launcher's own files go
+            // installed into a folder that had other things in it: only the app's own files go
             var files = File.ReadAllLines(Path.Combine(dir, Manifest)).Where(l => l.Length > 0).ToList();
             files.AddRange(LauncherWritten);
             foreach (var f in files) sb.AppendLine($"del /f /q \"{Esc(Path.Combine(dir, f))}\" >nul 2>&1");

@@ -33,6 +33,7 @@
     <StreamGeometry x:Key="IcoDevices">M3.5 12 A8.5 8.5 0 1 0 20.5 12 A8.5 8.5 0 1 0 3.5 12 M9.5 12 A2.5 2.5 0 1 0 14.5 12 A2.5 2.5 0 1 0 9.5 12 M3.8 10.5 H9.6 M14.4 10.5 H20.2 M12 14.5 V20.5</StreamGeometry>
     <StreamGeometry x:Key="IcoCalendar">M4 6 H20 V20 H4 Z M4 10.5 H20 M8.5 3.5 V7.5 M15.5 3.5 V7.5 M8 14 H10 M14 14 H16 M8 17 H10</StreamGeometry>
     <StreamGeometry x:Key="IcoPlay">M7 4.5 V19.5 L19.5 12 Z</StreamGeometry>
+    <StreamGeometry x:Key="IcoDownload">M12 3.5 V15 M7 10.5 L12 15.5 L17 10.5 M4.5 19.5 H19.5</StreamGeometry>
 
     <!-- the restart key (Rally page, both modes) -->
     <DataTemplate x:Key="RestartKeyPanel" x:DataType="vm:RallyViewModel">
@@ -223,7 +224,7 @@
           <Button Classes="icon" Classes.active="{Binding IsEvents}" Tag="events" Click="OnNav" ToolTip.Tip="{vm:T 'Events and medals'}">
             <Path Classes="ico" Data="{StaticResource IcoTrophy}" />
           </Button>
-          <Button Classes="icon" Classes.active="{Binding IsRally}" Tag="rally" Click="OnNav" ToolTip.Tip="{vm:T 'Rally weekends and time attack'}">
+          <Button Classes="icon" Classes.active="{Binding IsRally}" Tag="rally" Click="OnNav" ToolTip.Tip="{vm:T 'Rally weekends and time attack'}" IsVisible="{Binding ShowExperimental}">
             <Path Classes="ico" Data="{StaticResource IcoCalendar}" />
           </Button>
           <TextBlock Classes="lbl" Text="{vm:T 'LIBRARY', Short=True}" FontSize="9" HorizontalAlignment="Center" Margin="0,12,0,0" />
@@ -240,11 +241,11 @@
           <Button Classes="icon" Classes.active="{Binding IsModsManager}" Tag="mods" Click="OnNav" ToolTip.Tip="{vm:T 'Mods manager'}">
             <Path Classes="ico" Data="{StaticResource IcoBox}" />
           </Button>
-          <Button Classes="icon" Classes.active="{Binding IsPacenotes}" Tag="pacenotes" Click="OnNav" ToolTip.Tip="{vm:T 'Pacenotes'}">
+          <Button Classes="icon" Classes.active="{Binding IsPacenotes}" Tag="pacenotes" Click="OnNav" ToolTip.Tip="{vm:T 'Pacenotes'}" IsVisible="{Binding ShowExperimental}">
             <Path Classes="ico" Data="{StaticResource IcoNotes}" />
           </Button>
           <TextBlock Classes="lbl" Text="{vm:T 'SETTINGS', Short=True}" FontSize="9" HorizontalAlignment="Center" Margin="0,12,0,0" />
-          <Button Classes="icon" Classes.active="{Binding IsDevices}" Tag="devices" Click="OnNav" ToolTip.Tip="{vm:T 'Devices and controls'}">
+          <Button Classes="icon" Classes.active="{Binding IsDevices}" Tag="devices" Click="OnNav" ToolTip.Tip="{vm:T 'Devices and controls'}" IsVisible="{Binding ShowExperimental}">
             <Path Classes="ico" Data="{StaticResource IcoDevices}" />
           </Button>
           <Button Classes="icon" Classes.active="{Binding IsSettings}" Tag="settings" Click="OnNav" ToolTip.Tip="{vm:T 'Settings'}">
@@ -260,6 +261,9 @@
         <TextBlock Text="{vm:T 'Assetto Corsa Rally'}" FontWeight="SemiBold" FontSize="13" />
         <TextBlock Text="{vm:T 'Launcher'}" FontSize="12" Classes="dim" />
         <TextBlock Text="{Binding VersionText}" FontSize="12" Classes="dim" Opacity="0.7" />
+        <Border IsVisible="{Binding IsBeta}" Background="#FF0018" Padding="6,0" VerticalAlignment="Center">
+          <TextBlock Text="BETA" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+        </Border>
         <TextBlock Text="{Binding Status}" FontSize="12" Classes="dim" Opacity="0.8" Margin="14,0,0,0"
                    TextTrimming="CharacterEllipsis" MaxWidth="640" />
       </StackPanel>
@@ -327,6 +331,15 @@
             <Button Classes="accent" Content="{vm:T 'Okay'}" Command="{Binding DismissCommand}" IsVisible="{Binding Done}" />
           </StackPanel>
         </Grid>
+      </Border>
+      <!-- a newer launcher is out (GitHub): see it, or not now (until a newer one) -->
+      <Border Classes="glass" IsVisible="{Binding Update.Available}" HorizontalAlignment="Left" Margin="0,0,0,12" Padding="14,10" BorderBrush="#66FF0018">
+        <StackPanel Orientation="Horizontal" Spacing="12" DataContext="{Binding Update}" x:DataType="vm:UpdateViewModel">
+          <Path Classes="ico" Data="{StaticResource IcoDownload}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding Text}" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Classes="accent" Content="{vm:T 'See the new version'}" Command="{Binding OpenCommand}" />
+          <Button Classes="soft" Content="{vm:T 'Not now'}" Command="{Binding SkipCommand}" Height="40" />
+        </StackPanel>
       </Border>
       <!-- notice over every page: mappings offer / countdown / progress / result -->
       <Border Classes="glass" IsVisible="{Binding Content.NoticeVisible}" HorizontalAlignment="Left"
@@ -2116,7 +2129,7 @@
 
       <!-- ================= MODS MANAGER: pak mods | UE4SS mods ================= -->
       <Grid Grid.Row="2" IsVisible="{Binding IsModsManager}" RowDefinitions="Auto,*" Margin="24,0,24,22">
-      <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="24" Margin="0,0,0,12">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="24" Margin="0,0,0,12">
         <StackPanel VerticalAlignment="Bottom">
           <TextBlock Classes="lbl" Text="{vm:T 'MODS'}" />
           <TextBlock Text="{vm:T 'Mods manager'}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0" />
@@ -2127,9 +2140,20 @@
             <StackPanel Orientation="Horizontal" Spacing="2">
               <ToggleButton Classes="seg" Content="{vm:T 'Pak mods'}" IsChecked="{Binding PakTabOn}" />
               <ToggleButton Classes="seg" Content="{vm:T 'UE4SS mods'}" IsChecked="{Binding Ue4ssTabOn}" />
+              <ToggleButton Classes="seg" Content="{vm:T 'Liveries'}" IsChecked="{Binding LiveriesTabOn}" />
             </StackPanel>
           </Border>
         </Border>
+        <!-- install: pick an archive or folder (or drop it anywhere on the window) -->
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+          <TextBlock Text="{vm:T 'or drop a .zip / .7z / .rar on the window'}" FontSize="12" Classes="dim" VerticalAlignment="Center" />
+          <Button Classes="accent" Click="OnInstallPick" ToolTip.Tip="{vm:T 'Pak mods, UE4SS mods and liveries from an archive or a folder'}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Classes="ico" Data="{StaticResource IcoDownload}" Stroke="White" />
+              <TextBlock Text="{vm:T 'Install mods…'}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
       </Grid>
 
       <!-- pak mods -->
@@ -2137,6 +2161,27 @@
         <Border Classes="glass">
           <DockPanel>
             <StackPanel DockPanel.Dock="Top" Margin="18,16,18,12" Spacing="12">
+              <!-- mod profiles: saved sets of mods, switched in one go -->
+              <Border Background="{StaticResource Fill1}" Padding="12,10" DataContext="{Binding Profiles}" x:DataType="vm:ProfilesViewModel">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
+                  <TextBlock Classes="lbl" Text="{vm:T 'PROFILE'}" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !Editing}">
+                    <ComboBox ItemsSource="{Binding Names}" SelectedItem="{Binding Selected}" MinWidth="200" PlaceholderText="{vm:T 'No profile'}" />
+                    <Button Classes="accent" Content="{vm:T 'Switch to it'}" Command="{Binding ApplyCommand}" IsVisible="{Binding HasSelected}" IsEnabled="{Binding NotBusy}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding Editing}">
+                    <TextBox Classes="field" Text="{Binding NewName}" Watermark="{vm:T 'Profile name'}" Width="200" />
+                    <Button Classes="accent" Content="{vm:T 'Save'}" Command="{Binding SaveCommand}" />
+                    <Button Classes="soft" Content="{vm:T 'Cancel'}" Command="{Binding CancelSave}" Height="40" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !Editing}">
+                    <Button Classes="soft" Content="{vm:T 'Save the mods on now…'}" Command="{Binding StartSave}" Height="40"
+                            ToolTip.Tip="{vm:T 'Saves which pak and UE4SS mods are on now, under a new name or the picked profile\'s'}" />
+                    <Button Classes="soft" Content="{vm:T 'Delete'}" Command="{Binding DeleteCommand}" IsVisible="{Binding HasSelected}" Height="40" />
+                  </StackPanel>
+                  <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Preview}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+                </Grid>
+              </Border>
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel>
                   <TextBlock Classes="lbl" Text="{vm:T 'PAK MODS'}" />
@@ -2272,6 +2317,67 @@
           </ListBox>
         </StackPanel>
       </Border>
+
+      <!-- your liveries (Documents\My Games\acr\Liveries) -->
+      <Border Grid.Row="1" IsVisible="{Binding IsLiveries}" Classes="glass">
+        <DockPanel DataContext="{Binding Liveries}" x:DataType="vm:LiveriesViewModel">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="18,16,18,12">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="lbl" Text="{vm:T 'YOUR LIVERIES'}" />
+              <TextBlock Text="{Binding Summary}" FontSize="20" FontWeight="SemiBold" />
+              <TextBlock Text="{vm:T 'The game reads them from your Documents (up to 25 per car), and picks up new ones when it starts. A livery switched off stays on disk with a _ in front of its name.'}"
+                         FontSize="12" Classes="dim" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button Classes="icon" Command="{Binding ReloadCommand}" Background="{StaticResource Fill1}" Width="36" Height="36" ToolTip.Tip="{vm:T 'Read the folder again'}">
+                <Path Classes="ico" Data="{StaticResource IcoRefresh}" />
+              </Button>
+              <Button Classes="icon" Command="{Binding OpenRoot}" Background="{StaticResource Fill1}" Width="36" Height="36" ToolTip.Tip="{vm:T 'Open the liveries folder'}">
+                <Path Classes="ico" Data="{StaticResource IcoFolder}" />
+              </Button>
+            </StackPanel>
+          </Grid>
+          <Rectangle DockPanel.Dock="Top" Height="1" Fill="#12FFFFFF" />
+          <TextBlock DockPanel.Dock="Top" IsVisible="{Binding NoFolder}" Margin="18,14" Classes="dim" TextWrapping="Wrap"
+                     Text="{vm:T 'The game makes its liveries folder on its first start: start it once, then come back.'}" />
+          <ScrollViewer Margin="8,6,8,10">
+            <ItemsControl ItemsSource="{Binding Cars}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LiveryCar">
+                  <StackPanel Margin="10,12,10,4" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <TextBlock Classes="lbl" Text="{Binding Title}" />
+                      <TextBlock Text="{Binding CountText}" FontSize="11.5" Classes="dim" Opacity="0.75" />
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LiveryRow">
+                          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="12" Margin="0,6">
+                            <ToggleSwitch Classes="small" IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Width="32" Height="32" Background="#1A1B1E">
+                              <Image Source="{Binding Icon}" Stretch="Uniform" />
+                            </Border>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding Detail}" FontSize="11.5" Classes="dim" />
+                            </StackPanel>
+                            <Button Grid.Column="3" Classes="icon" Command="{Binding OpenFolder}" ToolTip.Tip="{vm:T 'Show the files'}">
+                              <Path Classes="ico" Data="{StaticResource IcoFolder}" />
+                            </Button>
+                            <Button Grid.Column="4" Classes="icon" Command="{Binding Delete}" ToolTip.Tip="{vm:T 'Delete (to the Recycle Bin)'}">
+                              <Path Classes="ico" Data="{StaticResource IcoClose}" />
+                            </Button>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
       </Grid>
 
       <!-- ================= SETTINGS ================= -->
@@ -2286,6 +2392,45 @@
               </StackPanel>
               <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
                          Text="{vm:T 'The launcher\'s own text, and the game\'s names (cars, rallies, options, liveries) from the game\'s own translation. Applies when the launcher starts again.'}" />
+              <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
+                         Text="{vm:T 'The game itself has no Polish, Portuguese, Russian or Japanese: in those, its names stay in English.'}" />
+            </StackPanel>
+          </Border>
+          <Border Classes="glass" Padding="18,16">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="lbl" Text="{vm:T 'HELP AND FEEDBACK'}" />
+              <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
+                         Text="{vm:T 'Report a problem makes a zip with the launcher\'s logs and reports, the end of the game\'s and UE4SS\'s logs, and your mod lists (your Windows user name taken out), shows it in Explorer and opens a new issue on GitHub: attach the zip there. Nothing is sent by itself.'}" />
+              <WrapPanel>
+                <Button Classes="accent" Content="{vm:T 'Report a problem'}" Command="{Binding ReportProblemCommand}" Margin="0,0,8,8" />
+                <Button Classes="soft" Content="{vm:T 'Ideas and questions'}" Command="{Binding OpenDiscussionsCommand}" Height="40" Margin="0,0,8,8" />
+                <Button Classes="soft" Content="{vm:T 'ACR Launcher on GitHub'}" Command="{Binding OpenRepoCommand}" Height="40" Margin="0,0,8,8" />
+                <Button Classes="soft" Content="{vm:T 'Reports folder'}" Command="{Binding OpenReportsFolderCommand}" Height="40" Margin="0,0,8,8" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+          <Border Classes="glass" Padding="18,16" DataContext="{Binding Update}" x:DataType="vm:UpdateViewModel">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="lbl" Text="{vm:T 'UPDATES'}" />
+              <CheckBox IsChecked="{Binding CheckAtStart}" FontSize="12.5"
+                        Content="{vm:T 'Ask GitHub at start whether a newer launcher is out (nothing is downloaded)'}" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Classes="soft" Content="{vm:T 'Check now'}" Command="{Binding CheckNowCommand}" Height="40" IsEnabled="{Binding !Checking}" />
+                <TextBlock Text="{Binding Status}" FontSize="12" Classes="dim" VerticalAlignment="Center" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Classes="glass" Padding="18,16">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="lbl" Text="{vm:T 'MODS AND BETA FEATURES'}" />
+              <CheckBox IsChecked="{Binding SortModsIntoFolders}" FontSize="12.5"
+                        Content="{vm:T 'Keep pak mods sorted in ~mods: Cars, Stages, Co-drivers and Misc folders'}" />
+              <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Margin="28,-4,0,0"
+                         Text="{vm:T 'Each mod goes in the folder of its category (the one shown in the list), switched on or off. The game loads mods by their file names, not their folders: sorting changes nothing in game.'}" />
+              <CheckBox IsChecked="{Binding ShowExperimental}" FontSize="12.5"
+                        Content="{vm:T 'Show experimental pages: Rally weekends, Pacenotes, Devices'}" />
+              <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Margin="28,-4,0,0"
+                         Text="{vm:T 'Built, but not yet tried enough in the game. Use them, and report what doesn\'t work.'}" />
             </StackPanel>
           </Border>
           <Border Classes="glass" Padding="18,16">
@@ -2396,6 +2541,46 @@
         </StackPanel>
       </ScrollViewer>
     </Grid>
+
+    <!-- install: what the dropped / picked archive holds, and where each thing goes -->
+    <Border Grid.ColumnSpan="2" Background="#B3000000" IsVisible="{Binding Install.Visible}">
+      <Border Classes="glass" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="760" MinWidth="560" Margin="24"
+              Padding="26,22" BorderThickness="2" BorderBrush="#FF0018">
+        <DockPanel DataContext="{Binding Install}" x:DataType="vm:InstallViewModel">
+          <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,12">
+            <TextBlock Classes="lbl" Text="{vm:T 'INSTALL'}" />
+            <TextBlock Text="{Binding Title}" FontWeight="Bold" FontSize="20" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Spacing="10" Margin="0,12,0,0">
+            <TextBlock Text="{Binding Note}" FontSize="12" Classes="dim" TextWrapping="Wrap" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding Error}" FontSize="12.5" Foreground="#FF5A66" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="accent" Content="{vm:T 'Install'}" Command="{Binding InstallCommand}" IsEnabled="{Binding NotBusy}" />
+              <Button Classes="soft" Content="{vm:T 'Cancel'}" Command="{Binding CancelCommand}" IsEnabled="{Binding NotBusy}" Height="40" />
+            </StackPanel>
+          </StackPanel>
+          <ScrollViewer MaxHeight="420">
+            <ItemsControl ItemsSource="{Binding Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:InstallRow">
+                  <Grid ColumnDefinitions="Auto,110,*,Auto" ColumnSpacing="12" Margin="0,6">
+                    <CheckBox IsChecked="{Binding Selected}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding KindText}" Classes="lbl" FontSize="10" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Spacing="2">
+                      <TextBox Classes="field" Text="{Binding Name}" />
+                      <TextBlock Text="{Binding Detail}" FontSize="11.5" Classes="dim" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="3" IsVisible="{Binding IsLivery}" ItemsSource="{Binding Cars}" SelectedItem="{Binding Car}"
+                              PlaceholderText="{vm:T 'Pick the car'}" MinWidth="200" MaxDropDownHeight="360" VerticalAlignment="Top" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Border>
 
     <!-- over everything while the game can't be read: first launch (no mappings, maybe no Oodle) or a game update -->
     <Border Grid.ColumnSpan="2" Background="#B3000000" IsVisible="{Binding Content.SetupPromptVisible}">

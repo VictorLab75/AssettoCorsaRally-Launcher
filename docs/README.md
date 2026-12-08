@@ -5,7 +5,7 @@
 A Content Manager–style launcher for **Assetto Corsa Rally**: pick your stage, car and conditions, follow your
 medals, edit your setups and manage your mods, all outside the game.
 
-**Version 0.0.8** · Windows 10/11 (64-bit) · English / Français
+**Version 0.0.8** · Windows 10/11 (64-bit) · English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文
 
 > **Not released yet.** This is a preview: there is no download for now. The installer will be posted on this repository's Releases page at release.
 
@@ -26,8 +26,11 @@ medals, edit your setups and manage your mods, all outside the game.
     - [Car setups](#car-setups)
     - [Library](#library)
     - [Pak mods](#pak-mods)
+    - [Install mods](#install-mods)
+    - [Mod profiles](#mod-profiles)
     - [Merged tables](#merged-tables)
     - [UE4SS mods](#ue4ss-mods)
+    - [Liveries](#liveries)
     - [Settings](#settings)
 - [Install](#install)
 - [First start](#first-start)
@@ -145,6 +148,33 @@ A mod that's switched off is moved to `ACR-Disabled-Mods` in the game folder, ke
 it back. Only the mod's pak files move. Nothing is deleted, nothing moves while the game is running, and a move that
 fails halfway is rolled back.
 
+**Kept sorted.** Each mod goes in the folder of its category in `~mods` (and in `ACR-Disabled-Mods` when it's off):
+`Cars`, `Stages`, `Co-drivers` or `Misc`. A new mod is sorted when the launcher starts or when it's installed; changing a
+mod's category moves it to the new folder. The game loads mods by the names of their files, not their folders, so
+sorting changes nothing in game. Your choices (home car and stage, categories, pictures, profiles) follow the mods to
+their new folders. Turn it off in **Settings → Mods and beta features**.
+
+### Install mods
+
+Click **Install mods…** on the mods page, or drop a `.zip`, `.7z` or `.rar` (or a folder) on the window. The launcher
+lists what it found before anything is copied:
+
+- **pak mods** (`.pak` / `.utoc` / `.ucas` sets) go into `~mods`, in a folder of their own, in their category's folder.
+  A newer version of a mod you already have replaces it where it is, switched on or off as it was;
+- **UE4SS mods** (a folder with `Scripts\main.lua` or `dlls\main.dll`) go into `ue4ss\Mods`, switched on;
+- **liveries** go into the game's liveries folder for their car (pick the car if the archive doesn't say).
+
+You can rename each item or leave it out. Readme files and pictures are left out. The archive is unpacked next to the
+game first, and only moved into place once all of it is out, so a broken archive changes nothing. The game must be
+closed.
+
+### Mod profiles
+
+The **Profile** bar above the pak mods saves which pak and UE4SS mods are on now under a name. Pick a profile to see
+what switching to it would change, then **Switch to it**: the mods it has are switched on, the others off, in one go.
+A profile's mod that is no longer installed is listed, and the rest still switches. The launcher's own paks (merged
+tables, mod fixes, pacenotes) follow your mods by themselves and are not part of profiles.
+
 ### Merged tables
 
 Some mods ship whole copies of the game's data tables (the car list, setup presets and so on). Such a copy replaces the
@@ -168,11 +198,26 @@ The banner comes back when the game is updated or when you switch a table mod on
 
 The Lua mods run by UE4SS, with a toggle each. The toggles edit UE4SS's `mods.txt`.
 
+### Liveries
+
+The **Liveries** tab of the mods page lists your own liveries, car by car, from
+`Documents\My Games\acr\Liveries\<car>`, the folder the game reads them from (the game makes it on its first start).
+
+- **Switch a livery on or off**: a livery that's off stays on disk with a `_` in front of its folder name, which the
+  game skips.
+- The game reads at most **25 liveries per car**; the launcher won't switch on a 26th.
+- **Delete** sends a livery to the Recycle Bin.
+- The game only picks up new liveries when it starts, so liveries are switched on and installed with the game closed.
+
+To make one, see the game's own `acr\Content\LiveryTemplates\README.pdf`.
+
 ### Settings
 
 ![Settings page](images/settings.png)
 
-- **Language**: English or French. The game's names (cars, rallies, options, liveries) come from the game's own
+- **Language**: English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文. The game itself is translated in English, French, German, Spanish, Italian and
+Simplified Chinese; in Polish, Portuguese, Russian and Japanese its names stay in English. The game's names (cars,
+rallies, options, liveries) come from the game's own
 translation.
 
 - **Game**: where the game is and its build.
@@ -185,6 +230,19 @@ Both are normally found by themselves.
 - **Make mappings**: after a game update, makes a new mappings file. ACR starts briefly (about a minute), is read from
 the outside without changing anything, and closes again. The launcher can do this by itself when the game closes after
 an update, after a 20-second countdown you can stop.
+
+- **Help and feedback**: **Report a problem** makes a zip with the launcher's logs and reports, the end of the game's and
+UE4SS's logs and your mod lists, with your Windows user name taken out. It shows the zip in Explorer and opens a new
+issue on GitHub for you to attach it to. Nothing is sent by itself. Links to the project page and to Discussions
+(questions and ideas).
+
+- **Updates**: at start the launcher asks GitHub whether a newer version is out, and shows a banner if so (**See the
+new version** opens the release page; **Not now** skips that version). Nothing is downloaded. Turn the check off here,
+or **Check now**. A beta version also hears of newer betas; a release version only of releases.
+
+- **Mods and beta features**: keep pak mods sorted into folders (see [Pak mods](#pak-mods)), and show the experimental
+pages (Rally weekends, Pacenotes, Devices). These are built but not yet tried enough in the game; they are hidden
+unless you turn them on.
 
 ## Install
 
@@ -227,7 +285,8 @@ that show the game's content, the setup editor and Merge tables wait for them.
 
 ## Update
 
-Run the newer `AcrLauncher-Setup-<version>.exe` over the old install (close the launcher first; the installer asks if
+The launcher tells you when a new version is out (see [Settings](#settings)). Run the newer
+`AcrLauncher-Setup-<version>.exe` over the old install (close the launcher first; the installer asks if
 it's still open). It replaces the launcher's files and removes the ones the new version no longer has. Your settings,
 setups, mods and the game are kept.
 
@@ -253,7 +312,11 @@ game and its mods are kept. To remove the settings too, delete `%APPDATA%\AcrLau
 | `<game>\acr\Content\Paks\~mods\AcrLauncher Merged Tables` | the merged tables pak | on **Merge tables**, game closed |
 | `CarSetupsDataSaveSlot.sav` (the game's setups) | your setup edits (`.launcher.bak` / `.launcher.prev` kept) | on **Save**, game closed |
 | `GameUserSettings.ini` (the game's display settings) | resolution, window, frame limit, V-sync, HDR (`.launcher.bak` kept) | on **Save**, game closed |
-| `<game>\…\ue4ss\Mods` | UE4SS `mods.txt` toggles; the `AcrQuickLaunch` mod | on your click / Quick launch |
+| `<game>\…\ue4ss\Mods` | UE4SS `mods.txt` toggles; the `AcrQuickLaunch` mod; UE4SS mods you install | on your click / Quick launch |
+| `<game>\acr\Content\Paks\~mods\Cars`, `Stages`, `Co-drivers`, `Misc` | pak mods sorted by category (same in `ACR-Disabled-Mods`) | at start and on install, game closed (can be turned off) |
+| `<game>\AcrLauncher-install` | archives unpacked while installing, removed after | on **Install** |
+| `Documents\My Games\acr\Liveries` | liveries installed, switched on/off (`_` prefix) or sent to the Recycle Bin | on your click, game closed |
+| `%LOCALAPPDATA%\AcrLauncher\reports` | problem-report zips (the last 10) | on **Report a problem** |
 
 Your game progress (`PlayerDataSaveSlot.sav`) is only read.
 
@@ -267,6 +330,7 @@ use **Settings → Make mappings**.
 
 - **Red "Before you play" banner**: a switched-on mod ships game tables. Click **Merge tables** before playing.
 - **A mod won't switch on or off**: close the game first; files can't be moved while it runs.
+- **Anything else**: **Settings → Help and feedback → Report a problem**, and attach the zip to the issue it opens.
 - **Quick launch stopped halfway**: the launcher shows the last step it reached when the game closes. Use **Launch**
 meanwhile.
 

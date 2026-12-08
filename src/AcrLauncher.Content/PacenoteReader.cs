@@ -141,7 +141,7 @@ public sealed partial class ContentReader
         var cacheFile = Path.Combine(PacenoteCacheDir(_game.BuildId), (mod == null ? "" : ModStamp(mod) + "_") + variant + ".json");
         try
         {
-            if (File.Exists(cacheFile) && JsonSerializer.Deserialize<StagePacenoteSource>(File.ReadAllText(cacheFile)) is { } cached &&
+            if (File.Exists(cacheFile) && JsonSerializer.Deserialize(File.ReadAllText(cacheFile), ContentJson.Default.StagePacenoteSource) is { } cached &&
                 !string.IsNullOrEmpty(cached.Table))
                 return cached;
         }
@@ -153,7 +153,7 @@ public sealed partial class ContentReader
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(cacheFile)!);
-                File.WriteAllText(cacheFile, JsonSerializer.Serialize(src));
+                File.WriteAllText(cacheFile, JsonSerializer.Serialize(src, ContentJson.Default.StagePacenoteSource));
             }
             catch (IOException) { }
         return src;

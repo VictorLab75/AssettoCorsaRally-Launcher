@@ -134,7 +134,7 @@ public static partial class TableMods
     {
         try
         {
-            if (!File.Exists(StatePath) || JsonSerializer.Deserialize<State>(File.ReadAllText(StatePath)) is not { } s) return null;
+            if (!File.Exists(StatePath) || JsonSerializer.Deserialize(File.ReadAllText(StatePath), CoreJson.Default.TableModsState) is not { } s) return null;
             s.Mods = new(s.Mods, StringComparer.OrdinalIgnoreCase); // the reader makes a plain dictionary
             return s;
         }
@@ -144,7 +144,7 @@ public static partial class TableMods
     public static void SaveState(State s)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
-        File.WriteAllText(StatePath, JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(StatePath, JsonSerializer.Serialize(s, CoreJson.Default.TableModsState));
     }
 
     public enum Need { None, NotMerged, GameUpdated, ModsChanged, OwnPakLeft, LauncherUpdated }

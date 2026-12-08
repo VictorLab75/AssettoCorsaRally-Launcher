@@ -66,6 +66,14 @@ public static partial class ModFixes
         public string? Fix { get; set; }
         /// <summary>Packages rewritten (<see cref="Verdict.Fixed"/>).</summary>
         public List<string> Packages { get; set; } = [];
+        /// <summary>
+        /// <see cref="Verdict.Current"/>: the classes the mod's packages are made of, and a hash of their whole layout in
+        /// this build's mappings (with every struct and enum they hold). After a game update whose mappings give the
+        /// same hash, the mod reads as it did: its result carries over without reading it again. Null when a class
+        /// comes from a game blueprint (not in the mappings) or the mod has material instances with their own shaders.
+        /// </summary>
+        public List<string>? Classes { get; set; }
+        public string? Layout { get; set; }
     }
 
     public sealed class State
@@ -86,7 +94,7 @@ public static partial class ModFixes
     {
         try
         {
-            if (!File.Exists(StatePath) || JsonSerializer.Deserialize<State>(File.ReadAllText(StatePath)) is not { } s) return null;
+            if (!File.Exists(StatePath) || JsonSerializer.Deserialize(File.ReadAllText(StatePath), CoreJson.Default.ModFixesState) is not { } s) return null;
             s.Mods = new(s.Mods, StringComparer.OrdinalIgnoreCase);
             return s;
         }
@@ -96,7 +104,7 @@ public static partial class ModFixes
     public static void SaveState(State s)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
-        File.WriteAllText(StatePath, JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(StatePath, JsonSerializer.Serialize(s, CoreJson.Default.ModFixesState));
     }
 
     public enum Need { None, Unchecked, StaleFix }

@@ -30,8 +30,11 @@ powershell -ExecutionPolicy Bypass -File tools\build-installer.ps1
 
 Writes `dist\AcrLauncher-Setup-<version>.exe` (+ `.sha256`); the version is `<Version>` in `Directory.Build.props`.
 The launcher is published self-contained for win-x64 (the other PC needs no .NET), trimmed (`TrimMode=partial`: only
-the framework is cut down; the launcher's and NuGet assemblies stay whole for their reflection, and System.Text.Json's
-reflection serializer is switched back on), with `THIRD_PARTY_NOTICES.txt`
+the framework is cut down; the launcher's and NuGet assemblies stay whole for their reflection; System.Text.Json runs on
+generated code, `Core/JsonContexts.cs` and `Content/ContentJson.cs`, so its reflection serializer stays off and
+the publish has no JSON trim warnings) and ReadyToRun (the window opens in ~0.85 s instead of ~1.55 s warm; the
+libraries the start doesn't need are left as IL by `PublishReadyToRunExclude` in the App project, ~10 MB more
+installer instead of ~19), with `THIRD_PARTY_NOTICES.txt`
 (licences as each NuGet package declares them, plus retoc, acr-mappings, Simple Icons, .NET), packed by `tools\pack` into one solid
 tar compressed with Brotli (quality 11, 16 MB window; built into .NET, so the setup needs no other decompressor) and
 embedded in `src\AcrLauncher.Setup` (one exe, trimmed single-file). The setup installs per user, no admin rights:
@@ -72,8 +75,8 @@ hide each other's rows. The launcher merges them into one pak of its own.
 - **Output**: `~mods\AcrLauncher Merged Tables\AcrLauncherTables_9_P.*` (no `zz_`: the order comes from `_9_P`). The `_9_P` name gives pak order 1003
   (UE: `_P` +100, `_n_P` +100×(n+1)), above ordinary `_P` mods (103), so it loads after them and wins. A mod whose
   name gives it the same or a higher order is flagged in the report.
-- **Safety**: refused while the game runs; work in `<game>\AcrLauncher-work` (hard links to the containers, deleted
-  afterwards); the pak is built, `retoc verify`-ed and read back (row counts) before anything goes into `~mods`.
+- **Safety**: refused while the game runs (a `--out` test build may run with it); work in `<game>\AcrLauncher-work`
+  (a test build's: `<out>\work` on the game's drive; hard links to the containers, deleted afterwards); the pak is built, `retoc verify`-ed and read back (row counts) before anything goes into `~mods`.
   State `%LOCALAPPDATA%\AcrLauncher\tables_merge.json`, report `tables_merge_report.txt` next to it ("Open the report").
 - **Tools**: bundled `tools\retoc\retoc.exe` (v0.1.5, zen ↔ legacy) and UAssetAPI 1.1.0 (rows ↔ JSON through the build's
   usmap). A mod's tables are read with the game's containers and the other switched-on mods staged next to it (those
@@ -81,6 +84,11 @@ hide each other's rows. The launcher merges them into one pak of its own.
   point at something missing (a mod they need is off) are left out and listed. A mod copy that doesn't round-trip
   byte-identically under the current usmap (row layout changed) is skipped and listed.
 - Needs mappings for the current build (made after an update from Settings → Make mappings).
+- **Speed**: one retoc run per source (the game, each mod) for all its tables. `ACRL_TIMING=1` prints how long each
+  step of a merge or a mod check took to stderr (`acrl tables merge --out …`, `acrl fixes run --out … --mod …`).
+  2026-12-08 on the dev PC: merge 33 → 10 s; Tossa stage check 220–350 → 95–125 s (slowest packages read first:
+  the world partition maps take up to a minute each; packages clearly over 128 MB not unpacked; parent lookup on
+  several threads).
 
 ## Content (cars, stages, menu images)
 
@@ -274,19 +282,72 @@ in mods.txt.
 
 ## Language
 
-Settings → Language switches the launcher between English and French (`settings.json` "Language"; restart to apply, the
+Settings → Language picks one of `L.Languages`: en, fr, de, es, it, pl, pt-BR, ru, ja, zh-Hans (`settings.json`
+"Language", shared with ACR Table Merger; restart to apply, the
 Restart button does it). `--lang <code>` sets it for one run without touching the settings (the CLI takes it too).
 
 - The launcher's own text is written in English and looked up by that text: `L.T/L.F/L.N` in code, `{vm:T '…'}` in
-  XAML (`Short=True` for a tight-space form keyed "<English> (short)"). French is `AcrLauncher.Core/Strings.fr.cs`;
-  `LocTests` fails when a used text has no French or a translation loses a `{n}` placeholder.
-- The game's own text (cars, stages, liveries, options, surfaces, location blurbs) comes from the game's translation:
+  XAML (`Short=True` for a tight-space form keyed "<English> (short)"). Each language is `AcrLauncher.Core/Strings.<code>.cs`;
+  `LocTests` fails when a used text is missing in any of them or a translation loses a `{n}` placeholder. French is
+  reviewed; the others were machine-made from it (2026-12-04) and want a native speaker's check. `L.N` only has a
+  one/other form, so Polish and Russian use count-neutral phrasing ("Mody: {0}").
+- The game's own text (cars, stages, liveries, options, surfaces, location blurbs) comes from the game's translation
+  (`L.GameLanguages`: en fr de es it zh-Hans; other languages keep the game's English):
   `Localization/Game/<code>/Game.locres` in `pakchunk0-Windows.pak`, which must be registered *before* `PostMount`,
   then `LoadLocalization`. String tables go through `GetLocalizedString`.
 - Matching stays on English: option defaults compare the FText source (`FTextHistory` Base / StringTableEntry),
   surfaces stay row keys (Tarmac, Gravel…) and are only shown translated.
 - Still English: crew countries (from the save), mod texts with no stock key, setup names written into the game.
   The launcher's French follows the game's terms (Étape, Livrée, Réglages, Aides à la conduite…).
+
+## Public beta features (2026-12-04)
+
+- **Beta flag**: a version with a `-` (`0.1.0-beta.1` in `Directory.Build.props`) shows a BETA chip next to the
+  version and makes the update check include pre-releases. Rally weekends, Pacenotes and Devices are hidden unless
+  `ShowExperimental` is on (Settings → Mods and beta features); `Go()` sends those pages home when it's off.
+- **Update check** (`Core/UpdateCheck.cs`): GitHub API `/releases?per_page=30`, 10 s timeout, User-Agent
+  `AcrLauncher/<version>`. Drafts are skipped; tags not starting with a digit (`tablemerger-…`) are other tools';
+  semver order with pre-releases. `CheckForUpdates` (default on) and `SkippedUpdate` in settings.
+- **Report a problem** (`Core/ProblemReport.cs`): zip in `%LOCALAPPDATA%\AcrLauncher\reports` (last 10 kept) with
+  `summary.txt`, the launcher's logs and reports, `settings.json`, the tail of `acr.log` (2 MB) and `UE4SS.log` (1 MB),
+  the UE4SS mod list. `Anonymize` swaps the profile path for `%USERPROFILE%` and the user name for `<user>`. Opens
+  `issues/new/choose` (templates in `.github/ISSUE_TEMPLATE`).
+- **Sorting** (`Core/ModOrganizer.cs`): `Plan` (entries = top folders / loose sets, or the 2nd level inside a category
+  folder; the launcher's own folders and `[Paks]` skipped; category = the player's override for the path, the
+  pre-sort path or a member id, else the majority detected), `Apply` (both roots, skip when the target is taken,
+  rollback), then `Remap` (settings: categories, `group:` fold keys, home car/stage, recent stages, car images,
+  profiles) and `RemapRecords` (mod-fix and merged-table state keyed by id, so nothing is checked again). Runs in the
+  view model's constructor before content opens a file, and after a category change (files released first).
+  `ModTree.Build(mods, IsCategoryFolder)` shows a category folder's children as top entries.
+- **Install** (`Core/ModInstaller.cs`, SharpCompress): `Plan` lists an archive without unpacking (UE4SS = the folder
+  above `Scripts/main.lua` or `dlls/main.dll`; pak sets by folder, `Updates` = an installed mod with the same container
+  names; liveries = folders with livery files, car = the nearest folder named like a game car folder). `Install`
+  unpacks to `<game>\AcrLauncher-install` (same drive: moves are renames), refuses `../` entries, sets replaced files
+  aside as `.acrl-old` and puts them back on failure. Solid archives and 7z are read with the forward reader, others
+  entry by entry (`ExtractAllEntries` refuses non-solid zips).
+- **Profiles** (`Core/ModProfiles.cs`): pak ids + UE4SS names; `Diff` → on/off/missing; `Apply` switches off first,
+  then on, back as it was if the second step fails. The launcher's own paks and the quick-launch mod are left out.
+- **Liveries** (`Core/Liveries.cs`): the game's custom liveries (`acr\Content\LiveryTemplates\README.pdf`):
+  `Documents\My Games\acr\Liveries\<car>\<name>\` with `icon.png`, `body_livery_*.dds`,
+  `window_livery_albedo.dds`, `livery.json`; 25 per car; folders starting with `_` are skipped (the launcher's off
+  switch); new ones only picked up at game start. Car folders don't always match the template names
+  (`Hyundaii20NRally2`): matching is case-blind on the game's own folders.
+- **Mod check across game updates** (`Content/UsmapLayouts.cs`): for a mod found Current, the check records the
+  classes its packages use and a hash of their layout in the mappings (properties, types, parents, structs and enums
+  all the way down, plus the mappings' package versions). After a game update the same files whose hash is the same
+  under the new mappings are carried over without being read again. Not for mods with material instances or
+  blueprint classes (their layout lives in the game's packages).
+- **Per-package layout record** (`Content/ModLayouts.cs`, 2026-12-08), for every other mod (fixed ones, stages):
+  each package that reads exactly gets a layout set: the natives it's made of, blueprints followed down to them
+  (UAssetAPI's blueprint layouts come from the blueprint packages beside it), hashed with the mappings. The game
+  blueprints unpacked beside the mod are hashed byte for byte. At the next check of the same mod file only these are
+  unpacked and read: material instances with their own shaders, packages that didn't read exactly, packages in a set
+  whose hash changed, and (when a game blueprint changed) packages made of blueprints; the mod packages they import
+  come out with them. Kept in `%LOCALAPPDATA%\AcrLauncher\fix_layouts\<id hash>.json` (a test build's in
+  `<out>\layouts`). Tossa: no layout change 98 → 13 s; build 25170642 → 26756580 (4 natives changed, 14 packages
+  incl. the variant maps) 98 → 53 s; same report each time.
+- **Startup log** (`Core/StartupLog.cs`): `%LOCALAPPDATA%\AcrLauncher\startup.log`, each step's time since the
+  process started, written once the first content read ends; part of the problem report.
 
 ## Categories
 

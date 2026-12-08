@@ -106,6 +106,18 @@ and arrows, event rows with trophy (event record + stage times) and assists icon
   - Not yet checked with the wheel plugged in: whether the HID order matches the game's AxisN / ButtonN numbers.
 - Next: editing bindings and wheel settings (needs the save writers and the numbering check above).
 
+## M8 - Public beta (built 2026-12-04)
+
+- Beta flag (BETA chip, pre-release updates for betas), experimental pages hidden by default.
+- Update check against GitHub Releases; Report a problem (anonymized zip + new issue); issue templates, Discussions.
+- Source-available licence.
+- Install by dropping a `.zip` / `.7z` / `.rar` (pak mods, UE4SS mods, liveries); mod profiles; pak mods kept sorted
+  into Cars / Stages / Co-drivers / Misc folders.
+- Liveries tab: the game's custom liveries per car, on/off, 25 per car.
+- Mod check carried over a game update when the mod's classes are laid out the same.
+- JSON by generated code (no trim warnings); ReadyToRun start; startup log.
+- 10 languages: the game's six plus Polish, Brazilian Portuguese, Russian and Japanese (machine-made, to be checked).
+
 ## Later
 
-Settings editor (`%LOCALAPPDATA%\acr\Saved\Config\Windows`), ReShade / DLSS toggles, livery install, Linux build.
+Settings editor (`%LOCALAPPDATA%\acr\Saved\Config\Windows`), ReShade / DLSS toggles, Linux build.

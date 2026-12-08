@@ -165,6 +165,7 @@ public sealed class ModRowItem : Observable
 
 public sealed class Ue4ssItem(MainViewModel owner, Ue4ssMod mod) : Observable
 {
+    public Ue4ssMod Mod => mod;
     bool _enabled = mod.Enabled;
     public string Name => mod.Name;
     public string Note => (mod.InModsTxt ? "" : L.T("not in mods.txt") + " ") + (mod.HasEnabledTxt ? "(enabled.txt)" : "");
@@ -203,7 +204,7 @@ public sealed class MainViewModel : Observable
         set
         {
             field = value;
-            foreach (var p in new[] { nameof(IsHome), nameof(IsEvents), nameof(IsRally), nameof(IsPacenotes), nameof(IsDevices), nameof(IsSetups), nameof(IsLibrary), nameof(IsMods), nameof(IsUe4ss), nameof(IsModsManager), nameof(PakTabOn), nameof(Ue4ssTabOn), nameof(IsSettings), nameof(NotHome), nameof(IsLibCars), nameof(IsLibStages) })
+            foreach (var p in new[] { nameof(IsHome), nameof(IsEvents), nameof(IsRally), nameof(IsPacenotes), nameof(IsDevices), nameof(IsSetups), nameof(IsLibrary), nameof(IsMods), nameof(IsUe4ss), nameof(IsLiveries), nameof(IsModsManager), nameof(PakTabOn), nameof(Ue4ssTabOn), nameof(LiveriesTabOn), nameof(IsSettings), nameof(NotHome), nameof(IsLibCars), nameof(IsLibStages) })
                 Raise(p);
             if (Devices != null) Devices.Active = value == "devices";
             if (Pacenotes != null) Pacenotes.Voice.PageActive = value == "pacenotes";
@@ -221,10 +222,12 @@ public sealed class MainViewModel : Observable
     public bool IsSetups => Page == "setups";
     public bool IsMods => Page == "mods";
     public bool IsUe4ss => Page == "ue4ss";
-    /// <summary>Mods manager: pak mods and UE4SS mods, a tab each.</summary>
-    public bool IsModsManager => IsMods || IsUe4ss;
+    public bool IsLiveries => Page == "liveries";
+    /// <summary>Mods manager: pak mods, UE4SS mods and your liveries, a tab each.</summary>
+    public bool IsModsManager => IsMods || IsUe4ss || IsLiveries;
     public bool PakTabOn { get => IsMods; set { if (value) Go("mods"); else Raise(); } }
     public bool Ue4ssTabOn { get => IsUe4ss; set { if (value) Go("ue4ss"); else Raise(); } }
+    public bool LiveriesTabOn { get => IsLiveries; set { if (value) Go("liveries"); else Raise(); } }
     public bool IsSettings => Page == "settings";
 
     public void Go(string page)
@@ -235,6 +238,8 @@ public sealed class MainViewModel : Observable
             case "stages": Content.SetKind(false); Page = "library"; break;
             case "events": Events.ReloadSave(); Page = page; break; // a session may have added medals
             case "setups": Setups.ReloadSave(); Page = page; break;
+            case "liveries": Liveries.Reload(); Page = page; break;
+            case "rally" or "pacenotes" or "devices" when !ShowExperimental: Page = "home"; break;
             default: Page = page; break;
         }
     }
@@ -299,7 +304,7 @@ public sealed class MainViewModel : Observable
         }
     }
     /// <summary>The picked language differs from the one this run shows.</summary>
-    public bool LanguageRestartNeeded => (_settings.Language ?? "en") != L.Language;
+    public bool LanguageRestartNeeded => L.Resolve(_settings.Language) != L.Language; // ACR Table Merger may save one the launcher lacks
 
     /// <summary>Starts the launcher again (same arguments, but no one-off --lang) and closes this one.</summary>
     public void RestartLauncher()
@@ -378,6 +383,119 @@ public sealed class MainViewModel : Observable
     public SetupsViewModel Setups { get; }
     public TablesViewModel Tables { get; }
     public ModFixesViewModel Fixes { get; }
+    public InstallViewModel Install { get; }
+    public ProfilesViewModel Profiles { get; }
+    public LiveriesViewModel Liveries { get; }
+    public UpdateViewModel Update { get; }
+
+    // --- beta ---
+
+    /// <summary>A pre-release build ("0.1.0-beta.1"): the title bar says BETA.</summary>
+    public bool IsBeta { get; } = UpdateCheck.IsPrerelease(UpdateCheck.Current);
+
+    /// <summary>The pages not yet tried in the game (Rally, Pacenotes, Devices): hidden unless switched on in Settings.</summary>
+    public bool ShowExperimental
+    {
+        get => _settings.ShowExperimental;
+        set
+        {
+            _settings.ShowExperimental = value;
+            SaveSettings();
+            Raise();
+            if (!value && Page is "rally" or "pacenotes" or "devices") Page = "home";
+        }
+    }
+
+    /// <summary>Keep pak mods sorted into Cars / Stages / Co-drivers / Misc folders in ~mods.</summary>
+    public bool SortModsIntoFolders
+    {
+        get => _settings.SortModsIntoFolders;
+        set { _settings.SortModsIntoFolders = value; SaveSettings(); Raise(); if (value) _ = OrganizeAsync(); }
+    }
+
+    public ICommand ReportProblemCommand => new Command(() => _ = ReportProblemAsync());
+    public ICommand OpenRepoCommand => new Command(() => Shell.Open(UpdateCheck.RepoPage));
+    public ICommand OpenDiscussionsCommand => new Command(() => Shell.Open(UpdateCheck.DiscussionsPage));
+    public ICommand OpenReportsFolderCommand => new Command(() => { System.IO.Directory.CreateDirectory(ProblemReport.Dir); Shell.Open(ProblemReport.Dir); });
+
+    /// <summary>The report zip (logs, mod lists, versions; user name taken out), shown in Explorer, and GitHub's new-issue page opened.</summary>
+    async Task ReportProblemAsync()
+    {
+        Status = L.T("Making the report…");
+        try
+        {
+            var game = _game;
+            var zip = await Task.Run(() => ProblemReport.Make(game, _settings));
+            Shell.Reveal(zip);
+            Shell.Open(UpdateCheck.NewIssuePage);
+            Status = L.F("Report made: {0}. Attach it to the issue page that opened in your browser.", Path.GetFileName(zip));
+        }
+        catch (Exception ex) { Status = L.F("The report couldn't be made: {0}", ex.Message); }
+    }
+
+    // --- sorting ~mods ---
+
+    /// <summary>Moves that failed this session (a file in use…): not tried again until the launcher starts again.</summary>
+    readonly HashSet<string> _sortFailed = new(StringComparer.OrdinalIgnoreCase);
+    bool _sorting;
+
+    List<ModOrganizer.Move> SortPlan()
+    {
+        if (!_settings.SortModsIntoFolders || _game == null || _sorting || ModsBusy || GameProcess.IsRunning()) return [];
+        try { return ModOrganizer.Plan(ModScanner.ScanAll(_game), _settings.Categories).Where(m => !_sortFailed.Contains(m.From)).ToList(); }
+        catch { return []; }
+    }
+
+    /// <summary>Sorts ~mods now (the content reader must hold no file); true when something moved.</summary>
+    bool SortNow(List<ModOrganizer.Move> moves)
+    {
+        if (moves.Count == 0 || _game == null) return false;
+        _sorting = true;
+        try
+        {
+            var (done, skipped) = ModOrganizer.Apply(_game, moves);
+            foreach (var m in moves.Where(m => !done.Contains(m))) _sortFailed.Add(m.From);
+            if (done.Count > 0)
+            {
+                ModOrganizer.Remap(_settings, done);
+                SaveSettings();
+                try { ModOrganizer.RemapRecords(done); } catch { }
+            }
+            Status = L.N(done.Count, "{0} mod sorted into its category folder.", "{0} mods sorted into their category folders.") +
+                     (skipped.Count > 0 ? " " + L.F("Left where they are: {0}", string.Join("; ", skipped)) : "");
+            return done.Count > 0;
+        }
+        finally { _sorting = false; }
+    }
+
+    /// <summary>Sorts ~mods if anything is out of place: the content reader lets go of the files first, then reloads.</summary>
+    async Task OrganizeAsync()
+    {
+        if (SortPlan() is not { Count: > 0 }) return;
+        await Content.ReleaseFilesAsync();
+        var moves = SortPlan(); // read again: it may have changed meanwhile
+        if (SortNow(moves)) { var keep = Status; Refresh(); Status = keep; }
+        _ = Content.LoadAsync();
+    }
+
+    /// <summary>Car titles for livery folders: the game's name of the car whose row is the folder's name.</summary>
+    string? CarTitle(string folder) =>
+        Content.AllCars.FirstOrDefault(c => c.Source.IsStock && c.Row.Equals(folder, StringComparison.OrdinalIgnoreCase))?.Title
+        ?? Content.AllCars.FirstOrDefault(c => c.Row.Equals(folder, StringComparison.OrdinalIgnoreCase))?.Title;
+
+    void AfterInstall(InstallResult r)
+    {
+        var text = r.Installed.Count > 0 ? L.F("Installed: {0}.", string.Join(", ", r.Installed)) : "";
+        if (r.Problems.Count > 0) text += (text.Length > 0 ? " " : "") + L.F("Not installed: {0}", string.Join("; ", r.Problems));
+        if (r.LiveriesChanged) Liveries.Reload();
+        if (r.PaksChanged || r.Ue4ssChanged)
+        {
+            Refresh();
+            _ = OrganizeAsync();
+            _ = Content.LoadAsync();
+        }
+        Status = text;
+    }
 
     public MainViewModel(string? gameArg = null)
     {
@@ -412,10 +530,21 @@ public sealed class MainViewModel : Observable
         Fixes.PropertyChanged += OnModsJob;
         Tables.PropertyChanged += OnModsJob;
         Pacenotes.PropertyChanged += OnModsJob;
+        Install = new InstallViewModel(() => _game, () => GameRunning, () => ModsBusy, _settings, Content.ReleaseFilesAsync,
+            () => _allMods, CarTitle, AfterInstall);
+        Profiles = new ProfilesViewModel(() => _game, () => GameRunning, () => ModsBusy, _settings, Content.ReleaseFilesAsync,
+            () => _allMods, () => _game == null ? [] : Ue4ssMods.List(_game), s => { var keep = s; Refresh(); _ = Content.LoadAsync(); Status = keep; });
+        Liveries = new LiveriesViewModel(() => GameRunning, CarTitle, s => Status = s);
+        Update = new UpdateViewModel(_settings);
         Filters.Add(new FilterPill(this, null, L.T("All")));
         foreach (var c in Enum.GetValues<ModCategory>()) Filters.Add(new FilterPill(this, c, ModRowItem.PillLabel(c)));
-        Refresh();
+        // ~mods sorted before anything opens its files
+        StartupLog.Mark("pages set up");
+        _game = StartupLog.Time("game found", () => GameLocator.Find(_gameArg));
+        StartupLog.Time("mods sorted into folders", () => SortNow(SortPlan()));
+        StartupLog.Time("mod list", () => { Refresh(); return 0; });
         _ = Content.LoadAsync();
+        if (_settings.CheckForUpdates) _ = Update.CheckAsync(byHand: false);
         DispatcherTimer.Run(() => { GameRunning = GameProcess.IsRunning(); return true; }, TimeSpan.FromSeconds(2));
     }
 
@@ -430,7 +559,8 @@ public sealed class MainViewModel : Observable
 
         _allMods = ModScanner.ScanAll(_game);
         var overrides = _settings.Categories;
-        var top = ModTree.Build(_allMods).Select(n => (node: n, cat: ModCategories.Of(n, overrides))).ToList();
+        // a sorted category folder ("Stages") isn't an entry of its own: its mods are
+        var top = ModTree.Build(_allMods, ModOrganizer.IsCategoryFolder).Select(n => (node: n, cat: ModCategories.Of(n, overrides))).ToList();
         foreach (var cat in Enum.GetValues<ModCategory>())
         {
             var inCat = top.Where(t => t.cat == cat).Select(t => t.node).ToList();
@@ -448,6 +578,7 @@ public sealed class MainViewModel : Observable
         GameRunning = GameProcess.IsRunning();
         Raise(nameof(PakSummary)); Raise(nameof(ModsOnText)); Raise(nameof(ModsTitle)); Raise(nameof(ModsSubtitle));
         Status = L.F("Loaded {0} pak mods, {1} UE4SS mods.", _allMods.Count, Ue4ss.Count);
+        Profiles?.RaisePreview();
         _ = Tables.CheckAsync(_allMods);
         _ = Fixes.CheckAsync(_allMods);
 
@@ -518,10 +649,13 @@ public sealed class MainViewModel : Observable
         _settings.Categories[path] = cat;
         SaveSettings();
         // Called from the ComboBox binding; rebuild the list after the binding has finished.
-        Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(async () =>
         {
             Refresh();
-            Status = L.F("{0} → {1} (your choice, saved)", path, ModRowItem.CategoryTitle(cat));
+            var said = L.F("{0} → {1} (your choice, saved)", path, ModRowItem.CategoryTitle(cat));
+            Status = said;
+            await OrganizeAsync(); // into the new category's folder
+            if (!Status.Contains(said)) Status = said + " " + Status;
         });
     }
 

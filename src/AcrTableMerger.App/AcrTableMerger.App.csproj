@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ACR Table Merger: the launcher's "Merge tables" as a small app of its own (same look, same merge, shared settings) -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>AcrTableMerger</AssemblyName>
+    <RootNamespace>AcrTableMerger.App</RootNamespace>
+    <Version>0.1.2</Version>
+    <Product>ACR Table Merger</Product>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../AcrLauncher.App/Assets/app.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- retoc (MIT, github.com/trumank/retoc v0.1.5): IoStore <-> legacy assets for the merged tables pak; never Oodle -->
+    <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*.dll;../../tools/retoc/oodle*.dll" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
+    <AvaloniaResource Include="../AcrLauncher.App/Assets/app.ico" Link="Assets/app.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />
+    <ProjectReference Include="..\AcrLauncher.Content\AcrLauncher.Content.csproj" />
+  </ItemGroup>
+</Project>

@@ -12,14 +12,16 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            AcrLauncher.Core.StartupLog.Mark("Avalonia ready");
             string? game = null;
             var a = desktop.Args ?? [];
             var lang = Array.IndexOf(a, "--lang");
             AcrLauncher.Core.L.Set(lang >= 0 && lang + 1 < a.Length ? a[lang + 1] : AcrLauncher.Core.LauncherSettings.Load().Language);
             var i = Array.IndexOf(a, "--game");
             if (i >= 0 && i + 1 < a.Length) game = a[i + 1];
-            var vm = new MainViewModel(game);
-            var window = new MainWindow { DataContext = vm };
+            var vm = AcrLauncher.Core.StartupLog.Time("main view model", () => new MainViewModel(game));
+            var window = AcrLauncher.Core.StartupLog.Time("window built", () => new MainWindow { DataContext = vm });
+            window.Opened += (_, _) => AcrLauncher.Core.StartupLog.Mark("window shown");
             // a failing command (file in use, odd data) must not close the launcher: say it and keep going
             Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
             {

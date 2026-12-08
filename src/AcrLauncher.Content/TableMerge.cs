@@ -67,10 +67,23 @@ public static class TableMerge
         string? testOut = null, Action<double>? fraction = null)
     {
         var report = new Report();
+        // a test build only reads the game's containers: it may run while the game does
+        if (testOut == null && GameProcess.IsRunning()) { report.Summary = L.T("Close the game first: the merged pak is written into its mods folder."); return report; }
+        // ACR Launcher and ACR Table Merger share the merged pak, its work folder and its record: one merge at a time
+        using var one = new Mutex(false, @"Local\AcrLauncher.TableMerge");
+        var mine = false;
+        try { mine = one.WaitOne(0); } catch (AbandonedMutexException) { mine = true; }
+        if (!mine) { report.Summary = L.T("The tables are being merged already (by ACR Launcher or ACR Table Merger): wait for it to finish."); return report; }
+        try { return RunOne(game, usmapPath, retoc, progress, ct, testOut, fraction, report); }
+        finally { one.ReleaseMutex(); }
+    }
+
+    static Report RunOne(GameInstall game, string usmapPath, string retoc, Action<string>? progress, CancellationToken ct,
+        string? testOut, Action<double>? fraction, Report report)
+    {
         void Say(string s) => progress?.Invoke(s);
         int steps = 1, done = 0;
         void Step() => fraction?.Invoke(Math.Min(1.0, (double)++done / steps));
-        if (GameProcess.IsRunning()) { report.Summary = L.T("Close the game first: the merged pak is written into its mods folder."); return report; }
 
         var mods = ModScanner.ScanAll(game);
         var tableMods = TableMods.Find(game, mods.Where(m => m.Enabled));
@@ -91,7 +104,10 @@ public static class TableMerge
             report.Problem(L.F("{0} loads after the merged pak (its name gives it a higher priority): its tables still win in game.", t.Mod.Name));
 
         var usmap = new Usmap(usmapPath);
-        var work = Path.Combine(game.Root, "AcrLauncher-work");
+        // on the game's drive (hard links to its containers); a test build's beside its output when that's on the same drive
+        var work = testOut != null && string.Equals(Path.GetPathRoot(Path.GetFullPath(testOut)), Path.GetPathRoot(Path.GetFullPath(game.Root)), StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(testOut, "work")
+            : Path.Combine(game.Root, testOut != null ? "AcrLauncher-work-test" : "AcrLauncher-work");
         try
         {
             DeleteDir(work);
@@ -105,7 +121,9 @@ public static class TableMerge
             Say(L.T("Reading the game's tables…"));
             var stockIn = StockInput(game, mods, work);
             var stockDir = Path.Combine(work, "stock");
-            foreach (var t in tables) { ct.ThrowIfCancellationRequested(); Extract(retoc, stockIn, stockDir, t); Step(); }
+            ExtractAll(retoc, stockIn, stockDir, tables, ct);
+            foreach (var _ in tables) Step();
+            ModConvert.Mark($"stock tables ({tables.Count})");
 
             // 2. each mod's copies
             var modDirs = new List<(TableMods.TableMod Mod, string Dir)>();
@@ -115,16 +133,16 @@ public static class TableMerge
                 Say(L.F("Reading {0}…", tm.Mod.Name));
                 var stage = ModStage(game, mods, tableMods, tm, Path.Combine(work, "stage" + i));
                 var dir = Path.Combine(work, "mod" + i);
+                ExtractAll(retoc, stage, dir, tm.Tables, ct);
                 foreach (var t in tm.Tables)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    Extract(retoc, stage, dir, t);
                     if (SameFile(Path.Combine(dir, t + ".uasset"), Path.Combine(stockDir, t + ".uasset")) &&
                         SameFile(Path.Combine(dir, t + ".uexp"), Path.Combine(stockDir, t + ".uexp")))
                         report.Line($"{Name(t)} ← {tm.Mod.Name}: same as the game's");
                     Step();
                 }
                 modDirs.Add((tm, dir));
+                ModConvert.Mark($"{tm.Mod.Name} ({tm.Tables.Count} tables)");
                 DeleteDir(stage);
             }
 
@@ -132,6 +150,7 @@ public static class TableMerge
             var outLegacy = Path.Combine(work, "out");
             var written = new List<(string Table, int Rows)>();
             var known = KnownRows(tables, stockDir, modDirs, usmap);
+            ModConvert.Mark("known rows");
             foreach (var t in tables)
             {
                 ct.ThrowIfCancellationRequested();
@@ -140,6 +159,7 @@ public static class TableMerge
                     .Select(m => (m.Mod.Mod.Name, Path.Combine(m.Dir, t + ".uasset"))).ToList();
                 var rows = MergeTable(Path.Combine(stockDir, t + ".uasset"), sources, Path.Combine(outLegacy, t + ".uasset"), usmap, report, known);
                 written.Add((t, rows));
+                ModConvert.Mark($"merge {Name(t)} ({rows} rows)");
                 Step();
             }
 
@@ -151,6 +171,7 @@ public static class TableMerge
             Run(retoc, "to-zen", outLegacy, utoc, "--version", UeVersion);
             Step();
             Run(retoc, "verify", utoc);
+            ModConvert.Mark("to-zen + verify");
             Step();
             Say(L.T("Checking the merged pak…"));
             var check = Path.Combine(work, "check");
@@ -169,6 +190,7 @@ public static class TableMerge
                 if (n != rows) throw new InvalidDataException(L.F("{0} reads back with {1} rows instead of {2}.", Name(t), n?.ToString() ?? "?", rows));
             }
 
+            ModConvert.Mark("read back");
             if (testOut != null)
             {
                 Directory.CreateDirectory(testOut);
@@ -302,6 +324,7 @@ public static class TableMerge
                 continue;
             }
             var src = JObject.Parse(asset.SerializeJson(false));
+            ShortEnumNames(src, EnumNames(usmap));
             var srcMain = MainExport(src);
             int own = 0, kept = 0, replaced = 0;
             var renamed = new List<string>();
@@ -356,6 +379,33 @@ public static class TableMerge
         merged.Mappings = usmap;
         merged.Write(outFile);
         return targetRows.Count;
+    }
+
+    /// <summary>The value names the mappings list for an enum (EWeatherType → WT_CLEAR, …), null for one they don't know.</summary>
+    static Func<string, ICollection<string>?> EnumNames(Usmap usmap) =>
+        e => usmap.EnumMap != null && usmap.EnumMap.TryGetValue(e, out var en) ? en.Values.Values : null;
+
+    /// <summary>
+    /// A copy saved in UE's versioned layout names its enum values in full ("EWeatherType::WT_CLEAR") where the game's
+    /// mappings list them short ("WT_CLEAR"). The game's unversioned table only takes a name the mappings list, so such a
+    /// row stopped the whole merge ("Could not serialize EnumProperty value …"), and every row holding one looked changed.
+    /// Shortened here, only for a property that names its enum (written as the value's index in the game's layout) and
+    /// only where the mappings list the short name and not the full one. An element of a map or an array names no enum:
+    /// UAssetAPI writes it as a name, full in the game's own tables too (DT_Cars: EUICarPerspective::Top), so it stays.
+    /// </summary>
+    internal static void ShortEnumNames(JToken asset, Func<string, ICollection<string>?> enumNames)
+    {
+        if (asset is not JContainer all) return;
+        foreach (var o in all.DescendantsAndSelf().OfType<JObject>().ToList())
+        {
+            if (o["$type"]?.ToString().Contains("EnumPropertyData") != true || o["Value"] is not JValue { Type: JTokenType.String } v) continue;
+            if (o["EnumType"] is not JValue { Type: JTokenType.String } et || et.ToString() is not { Length: > 0 } enumType) continue;
+            var full = v.ToString();
+            if (!full.StartsWith(enumType + "::", StringComparison.Ordinal)) continue;
+            var shortName = full[(enumType.Length + 2)..];
+            var names = enumNames(enumType);
+            if (names != null && names.Contains(shortName) && !names.Contains(full)) o["Value"] = shortName;
+        }
     }
 
     static bool RoundTrips(UAsset asset, string file)
@@ -625,6 +675,27 @@ public static class TableMerge
     }
 
     // --- retoc and files ---
+
+    /// <summary>
+    /// The tables in one retoc run (each run mounts every container: ~0.4 s, so one per table was most of a merge,
+    /// 2026-12-08: 117 runs, 24 of 33 s). A table that run didn't bring out (retoc stopped on a package) gets one of
+    /// its own, which says what's wrong.
+    /// </summary>
+    static void ExtractAll(string retoc, string input, string outDir, IReadOnlyCollection<string> tables, CancellationToken ct)
+    {
+        if (tables.Count > 1)
+        {
+            var args = new List<string> { "to-legacy", input, outDir };
+            foreach (var n in tables.Select(t => Name(t) + ".uasset").Distinct(StringComparer.OrdinalIgnoreCase)) { args.Add("--filter"); args.Add(n); }
+            args.AddRange(["--no-shaders", "--version", UeVersion]);
+            try { Run(retoc, [.. args]); } catch (InvalidOperationException) { }
+        }
+        foreach (var t in tables)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!File.Exists(Path.Combine(outDir, t + ".uasset"))) Extract(retoc, input, outDir, t);
+        }
+    }
 
     static void Extract(string retoc, string input, string outDir, string table)
     {

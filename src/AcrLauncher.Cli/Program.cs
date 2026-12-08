@@ -78,7 +78,7 @@ try
         case "mods":
         {
             var overrides = LauncherSettings.Load().Categories;
-            var tops = ModTree.Build(ModScanner.ScanAll(game)).Select(n => (n, cat: ModCategories.Of(n, overrides))).ToList();
+            var tops = ModTree.Build(ModScanner.ScanAll(game), ModOrganizer.IsCategoryFolder).Select(n => (n, cat: ModCategories.Of(n, overrides))).ToList();
             foreach (var cat in Enum.GetValues<ModCategory>())
             {
                 var inCat = tops.Where(t => t.cat == cat).ToList();

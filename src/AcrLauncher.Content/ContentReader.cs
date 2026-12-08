@@ -203,13 +203,13 @@ public sealed partial class ContentReader : IDisposable
     void AddLanguagePak(DefaultFileProvider p)
     {
         var pak = Path.Combine(_game.PaksDir, LocalizationPak);
-        if (L.Language != "en" && File.Exists(pak)) p.RegisterVfs(pak);
+        if (L.Language != "en" && L.GameLanguages.Contains(L.Language) && File.Exists(pak)) p.RegisterVfs(pak);
     }
 
     /// <summary>After mounting (with <see cref="AddLanguagePak"/> registered before).</summary>
     void LoadLanguage(DefaultFileProvider p)
     {
-        if (L.Language == "en") return;
+        if (L.Language == "en" || !L.GameLanguages.Contains(L.Language)) return; // a language the game lacks: its English
         try { p.LoadLocalization(L.Language); }
         catch { /* the game's English text stays */ }
     }

@@ -34,7 +34,7 @@ public static class StockCars
         try
         {
             if (!File.Exists(PathFor(build))) return null;
-            return Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, Dictionary<string, string>>>(File.ReadAllText(PathFor(build)));
+            return System.Text.Json.JsonSerializer.Deserialize(File.ReadAllText(PathFor(build)), ContentJson.Default.StockCarsFile);
         }
         catch { return null; }
     }
@@ -43,7 +43,7 @@ public static class StockCars
     {
         Directory.CreateDirectory(Dir);
         var tmp = PathFor(build) + ".tmp";
-        File.WriteAllText(tmp, Newtonsoft.Json.JsonConvert.SerializeObject(cars, Newtonsoft.Json.Formatting.Indented));
+        File.WriteAllText(tmp, System.Text.Json.JsonSerializer.Serialize(cars, ContentJsonIndented.Default.StockCarsFile));
         File.Move(tmp, PathFor(build), true);
     }
 
@@ -60,6 +60,9 @@ public static class StockCars
         return true;
     }
 
+    // CUE4Parse writes its exports through Newtonsoft and its own converters; neither assembly is trimmed
+    // (TrimMode=partial trims only assemblies marked trimmable)
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json and CUE4Parse are kept whole (partial trimming)")]
     static Dictionary<string, Dictionary<string, string>> Read(GameInstall game, string usmap)
     {
         var p = new DefaultFileProvider(game.PaksDir, SearchOption.TopDirectoryOnly, new VersionContainer(EGame.GAME_UE5_6), StringComparer.OrdinalIgnoreCase);

@@ -76,7 +76,7 @@ public static class BundledTools
             var tmp = target + ".new";
             File.WriteAllBytes(tmp, exe);
             File.Move(tmp, target, overwrite: true);
-            File.WriteAllText(state, JsonSerializer.Serialize(new { sha256 = bundled, writtenAt = DateTime.UtcNow }));
+            File.WriteAllText(state, AcrLauncher.Core.JsonFiles.Object([("sha256", bundled), ("writtenAt", DateTime.UtcNow.ToString("O"))], indented: false));
             foreach (var (name, bytes) in extras ?? new Dictionary<string, byte[]>())
             {
                 var p = Path.Combine(dir, name);

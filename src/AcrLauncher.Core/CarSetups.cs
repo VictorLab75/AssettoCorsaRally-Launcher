@@ -199,20 +199,18 @@ public sealed class CarSetupFile
     public const string ShareExtension = ".acrsetup";
     const string ShareFormat = "acr-launcher-setup";
 
-    sealed class Share
+    internal sealed class Share
     {
         public string Format { get; set; } = ShareFormat;
         public int FormatVersion { get; set; } = 1;
         public CarSetup Setup { get; set; } = new();
     }
 
-    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
-
-    public static string ToShareJson(CarSetup s) => JsonSerializer.Serialize(new Share { Setup = s }, Json);
+    public static string ToShareJson(CarSetup s) => JsonSerializer.Serialize(new Share { Setup = s }, CoreJson.Default.Share);
 
     public static CarSetup FromShareJson(string json)
     {
-        var sh = JsonSerializer.Deserialize<Share>(json, Json) ?? throw new InvalidDataException("Empty setup file.");
+        var sh = JsonSerializer.Deserialize(json, CoreJson.Default.Share) ?? throw new InvalidDataException("Empty setup file.");
         if (sh.Format != ShareFormat) throw new InvalidDataException("Not a setup file from this launcher.");
         if (sh.FormatVersion > 1) throw new InvalidDataException("This setup file was made by a newer launcher.");
         var s = sh.Setup;

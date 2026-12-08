@@ -56,7 +56,6 @@ public static class PacenoteEdits
     public static string ModDir(GameInstall game) => Path.Combine(game.ModsDir, Folder);
     public static bool IsOwn(PakMod m) => m.Name.Equals(Stem, StringComparison.OrdinalIgnoreCase);
 
-    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     /// <summary>DT_PacenoteBolleneCut1Forward (the file name of the table's path).</summary>
     public static string TableName(string table) => table.Split('/')[^1].Split('.')[0];
@@ -74,7 +73,7 @@ public static class PacenoteEdits
     public static PacenoteEdit? Load(string table, string name, string? dir = null)
     {
         var f = FileFor(table, name, dir);
-        try { return File.Exists(f) ? JsonSerializer.Deserialize<PacenoteEdit>(File.ReadAllText(f)) : null; }
+        try { return File.Exists(f) ? JsonSerializer.Deserialize(File.ReadAllText(f), CoreJson.Default.PacenoteEdit) : null; }
         catch (Exception ex) when (ex is IOException or JsonException) { return null; }
     }
 
@@ -104,7 +103,7 @@ public static class PacenoteEdits
         var list = new List<PacenoteEdit>();
         if (!Directory.Exists(dir)) return list;
         foreach (var f in Directory.EnumerateFiles(dir, "DT_*.json"))
-            try { if (JsonSerializer.Deserialize<PacenoteEdit>(File.ReadAllText(f)) is { } e) list.Add(e); }
+            try { if (JsonSerializer.Deserialize(File.ReadAllText(f), CoreJson.Default.PacenoteEdit) is { } e) list.Add(e); }
             catch (Exception ex) when (ex is IOException or JsonException) { }
         return list.OrderBy(e => TableName(e.Table), StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -122,7 +121,7 @@ public static class PacenoteEdits
         Directory.CreateDirectory(dir);
         var f = FileFor(e.Table, e.Name, dir);
         var tmp = f + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(e, Json));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(e, CoreJson.Default.PacenoteEdit));
         File.Move(tmp, f, true);
     }
 

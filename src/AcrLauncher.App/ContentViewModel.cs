@@ -530,8 +530,10 @@ public sealed class ContentViewModel : Observable
             OodleMissing = false;
             _loadedBuild = game.BuildId;
             _reader = reader;
+            StartupLog.Mark("mappings checked");
             var mods = ModScanner.ScanAll(game);
             var cat = await Task.Run(() => reader.Read(mods, Report));
+            StartupLog.Mark("cars and stages read");
             _surfaceNames = new Dictionary<string, string>(cat.SurfaceNames, StringComparer.OrdinalIgnoreCase);
 
             _cars = cat.Cars.Select(c => Card(true, c.Row, c.Name,
@@ -553,6 +555,7 @@ public sealed class ContentViewModel : Observable
             Status = L.F("{0} cars ({1} from mods), {2} stages ({3} from mods).", _cars.Count, _cars.Count(c => c.IsMod), _stages.Count, _stages.Count(c => c.IsMod)) +
                      (notes.Count > 0 ? "  ! " + string.Join("; ", notes) : "");
             Loaded?.Invoke();
+            StartupLog.Mark("cars and stages shown");
 
             // The pictures, Home's first (from the small copies once cached: no wait for the reads below, which share
             // the reader's lock with a picture decoded the first time).
@@ -578,7 +581,12 @@ public sealed class ContentViewModel : Observable
 
         }
         catch (Exception ex) { Status = L.F("Could not read content: {0}", ex.Message); }
-        finally { Loading = false; done.TrySetResult(); }
+        finally
+        {
+            Loading = false; done.TrySetResult();
+            StartupLog.Mark("content read");
+            StartupLog.Save();
+        }
     }
 
     ContentCard Card(bool isCar, string row, string title, string sub, string meta, string details, ContentSource src,

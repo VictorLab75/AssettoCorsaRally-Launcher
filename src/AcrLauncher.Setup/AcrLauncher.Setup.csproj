@@ -3,6 +3,7 @@
     The shareable installer: one exe carrying the published launcher (payload.tar.br: one solid tar, Brotli-compressed,
     made by tools/build-installer.ps1 with tools/pack). Not in the solution: it only builds with a payload.
     Per-user install, no admin rights.
+    -p:SetupProduct=TableMerger builds ACR Table Merger's setup instead (same code, TABLE_MERGER).
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -18,6 +19,11 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <InvariantGlobalization>true</InvariantGlobalization>
     <DebugType>none</DebugType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(SetupProduct)' == 'TableMerger'">
+    <AssemblyName>AcrTableMerger-Setup</AssemblyName>
+    <DefineConstants>$(DefineConstants);TABLE_MERGER</DefineConstants>
+    <Product>ACR Table Merger</Product>
   </PropertyGroup>
   <ItemGroup Condition="'$(Payload)' != ''">
     <EmbeddedResource Include="$(Payload)" LogicalName="payload.tar.br" />

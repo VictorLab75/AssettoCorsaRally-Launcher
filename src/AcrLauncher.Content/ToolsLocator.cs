@@ -160,10 +160,7 @@ public static class ToolsLocator
         var kept = Keep(usmap, MappingsStore, (game.BuildId ?? "unknown") + ".usmap");
         try
         {
-            File.WriteAllText(Path.ChangeExtension(kept, ".json"), JsonSerializer.Serialize(new
-            {
-                buildId = game.BuildId, source, checkedAt = DateTime.UtcNow,
-            }, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(Path.ChangeExtension(kept, ".json"), JsonFiles.Object([("buildId", game.BuildId), ("source", source), ("checkedAt", DateTime.UtcNow.ToString("O"))]));
         }
         catch (IOException) { /* the sidecar is only a note */ }
         settings.Usmap = MappingsStore;

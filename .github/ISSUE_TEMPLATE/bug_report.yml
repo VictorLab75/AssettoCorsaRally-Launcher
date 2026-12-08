@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in the launcher doesn't work, or the game misbehaves after using it.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing the launcher. The fastest way to a fix is a report zip:
+        **Settings → Help and feedback → Report a problem** makes one (your Windows user name taken out)
+        and opens this page. Drag the zip into the box at the bottom.
+  - type: input
+    id: version
+    attributes:
+      label: Launcher version
+      description: Shown at the top left of the launcher, e.g. 0.1.0-beta.1.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open Mods → Pak mods
+        2. Switch on ...
+        3. ...
+  - type: dropdown
+    id: area
+    attributes:
+      label: Part of the launcher
+      options:
+        - Starting the game / quick launch
+        - Cars and stages
+        - Pak mods / mod fixes / merged tables
+        - UE4SS mods
+        - Installing mods (drop a zip)
+        - Mod profiles / sorting into folders
+        - Liveries
+        - Car setups
+        - Pacenotes / rally weekends / devices (experimental)
+        - Settings / update check
+        - Installer
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report zip and screenshots
+      description: Attach the zip from "Report a problem" and any screenshots.

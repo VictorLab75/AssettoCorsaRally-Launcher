@@ -82,7 +82,8 @@ public static class ModTree
         public List<PakMod> Mods = [];
     }
 
-    public static List<ModNode> Build(IEnumerable<PakMod> mods)
+    /// <param name="flatten">top folders whose contents show as top entries themselves (the sorted category folders).</param>
+    public static List<ModNode> Build(IEnumerable<PakMod> mods, Func<string, bool>? flatten = null)
     {
         var root = new Folder("", "");
         foreach (var m in mods)
@@ -98,11 +99,11 @@ public static class ModTree
             f.Mods.Add(m);
         }
         // Top level: every folder and loose set is its own entry (~mods itself is not a group).
-        return Children(root).OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        return Children(root, flatten).OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    static IEnumerable<ModNode> Children(Folder f) =>
-        f.Subs.Values.Select(Collapse)
+    static IEnumerable<ModNode> Children(Folder f, Func<string, bool>? flatten = null) =>
+        f.Subs.Values.SelectMany(s => flatten?.Invoke(s.Name) == true ? Children(s) : [Collapse(s)])
             .Concat(f.Mods.OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(m => new ModNode { Path = m.Id, Name = m.Name, Mod = m }));
 

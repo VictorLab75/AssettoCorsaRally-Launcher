@@ -9,7 +9,7 @@ A launcher and mod manager for <b>Assetto Corsa Rally</b>.<br>
 Pick your stage, car and weather, chase medals, tune your setups and manage your mods, all before the game starts.
 </p>
 
-<p align="center"><b>Version 0.0.8</b> · Windows 10/11 (64-bit) · English / Français</p>
+<p align="center"><b>Version 0.0.8</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
 > **Not released yet.** This is a preview: there is no download for now. The installer will be posted on this repository's Releases page at release.
 
@@ -26,7 +26,13 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 - **Library**: every car and stage in the game, stock and modded, with pictures.
 - **All your mods together**: car and stage mods that would hide each other are merged, so every one of them shows
   up in the game.
-- **Mods**: switch pak and UE4SS mods on and off with one click.
+- **10 languages**: English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文.
+- **Mods**: switch pak and UE4SS mods on and off with one click, kept sorted in Cars, Stages, Co-drivers and Misc
+  folders.
+- **Install by dropping a file**: drop a `.zip`, `.7z` or `.rar` on the window; pak mods, UE4SS mods and liveries
+  each go where the game reads them.
+- **Mod profiles**: save the mods you have on as a profile, switch back to it in one click.
+- **Liveries**: your own liveries for every car, switched on and off, up to the game's 25 per car.
 
 ## All your mods, side by side
 
@@ -89,9 +95,22 @@ Switching mods and launching the game work without them.
 - Your game progress is only read, never written. Setups and display settings are written only while the game is
   closed, and a backup of the original is kept.
 - Switched-off mods are moved to `ACR-Disabled-Mods` in the game folder, never deleted.
+- Pak mods are kept sorted into `Cars`, `Stages`, `Co-drivers` and `Misc` folders in `~mods` (you can turn this off
+  in Settings). The game loads mods by file name, so this changes nothing in game.
+- At start the launcher asks GitHub whether a newer version is out. Nothing is downloaded, and you can turn the
+  check off in Settings.
+- Something wrong? **Settings → Help and feedback → Report a problem** makes a zip of the logs (your Windows user
+  name taken out) and opens a new issue here, for you to attach it.
 
 ## More
 
 - [Full user guide](docs/README.md): every feature, what the launcher changes on your PC, troubleshooting.
 - [Developer notes](docs/DEVELOPMENT.md): building, the installer, and how each part works.
 - [Roadmap](docs/ROADMAP.md).
+- Questions and ideas: [Discussions](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/discussions). Bugs:
+  [Issues](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/issues).
+
+## Licence
+
+Source-available, not open source: you can read the code here, but not copy, reuse or redistribute it without
+permission. See [LICENSE](LICENSE). Third-party components keep their own licences.

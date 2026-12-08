@@ -37,6 +37,39 @@ public partial class MainWindow : Window
         LocationScroll.AddHandler(PointerWheelChangedEvent, OnLocationWheel, RoutingStrategies.Tunnel);
         // setups: Tab goes value box → value box, or slider → slider, instead of through every control of a row
         SetupScroll.AddHandler(KeyDownEvent, OnSetupTab, RoutingStrategies.Tunnel);
+        // an archive or folder dropped anywhere: what it holds is offered for install
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DropEvent, OnDrop);
+    }
+
+#pragma warning disable CS0618 // IDataObject: Avalonia 11's drop data (DataTransfer comes with 12)
+    static List<string> DroppedPaths(DragEventArgs e) =>
+        e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().ToList() ?? [];
+#pragma warning restore CS0618
+
+    void OnDragOver(object? s, DragEventArgs e) => e.DragEffects = DroppedPaths(e).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+
+    void OnDrop(object? s, DragEventArgs e)
+    {
+        var paths = DroppedPaths(e);
+        if (paths.Count == 0) return;
+        Vm.Home.CloseAll.Execute(null);
+        _ = Vm.Install.OpenAsync(paths);
+        e.Handled = true;
+    }
+
+    static readonly FilePickerFileType ModArchives = new(L.T("Mod archives"))
+        { Patterns = AcrLauncher.Core.ModInstaller.ArchiveExtensions.Select(x => "*" + x).Concat(["*.pak", "*.utoc"]).ToList() };
+
+    async void OnInstallPick(object? s, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = L.T("Install mods"), AllowMultiple = true, FileTypeFilter = [ModArchives],
+        });
+        var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        if (paths.Count > 0) await Vm.Install.OpenAsync(paths);
     }
 
     void OnLocationWheel(object? s, PointerWheelEventArgs e)
