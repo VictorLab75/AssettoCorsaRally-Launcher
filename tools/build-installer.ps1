@@ -24,7 +24,10 @@ if ($Product -eq "TableMerger") {
   $appName = "ACR Launcher"; $appProj = "src\AcrLauncher.App\AcrLauncher.App.csproj"; $setupName = "AcrLauncher-Setup"
   [xml]$props = Get-Content (Join-Path $root "Directory.Build.props")
 }
-$version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+$groups = $props.Project.PropertyGroup | Where-Object { $_.Version }
+# the prototype has its own <Version> in the Flavor=Prototype group
+if ($Product -eq "Prototype") { $own = $groups | Where-Object { $_.Condition -match "Prototype" }; if ($own) { $groups = $own } }
+$version = ($groups | Select-Object -First 1).Version
 if (-not $version) { throw "No <Version> for $appName" }
 Write-Host "$appName $version"
 
