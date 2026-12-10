@@ -100,7 +100,7 @@ hide each other's rows. The launcher merges them into one pak of its own.
 - Mods ship a full copy of those tables (stock rows + theirs). Each mod that ships one is opened on its own
   (its `.utoc` + the engine's `global.utoc`), enabled or disabled, and its entries are the rows stock lacks.
   A row added by two mods is reported (only one copy of a table reaches the game).
-- Images are decoded on demand (BC1/3/4/5/7, BGRA8) and cached as PNG in `%LOCALAPPDATA%\AcrLauncher\cache\images`, named `slot_version.png`: the slot is the picture (stock or mod id + asset path), the version its container (stock: game build; mod: .utoc size and time). A new version deletes the slot's older file. The sizes the launcher shows (cards 360 px, Home 1000/1920 px, …) are cached the same way in `cache\images\w<width>`, so a start decodes small PNGs instead of the game's full-size pictures (stage backdrops are 7680 px wide). Files of the old naming are deleted at start.
+- Images are decoded on demand (BC1/3/4/5/7, BGRA8) and cached as PNG in `%LOCALAPPDATA%\AcrLauncher\cache\images`, named `slot_version.png`: the slot is the picture (stock or mod id + asset path), the version its container (stock: game build; mod: .utoc size and time). A new version deletes the slot's older file. The sizes the launcher shows (cards 360 px, Home 1000/1920 px, …) are cached the same way in `cache\images\w<width>`, so a start decodes small PNGs instead of the game's full-size pictures (stage backdrops are 7680 px wide). Files of the old naming are deleted at start. A picture is read from the entry's own mod, else from another mod whose container holds the package (enabled first; e.g. a registry pak like `zz_acrxs_lousa_registry_99_P` adds the menu rows of several stages whose textures ship in each stage's own pak), else stock.
 - Needs the build's usmap and the Oodle runtime. Both are found on this PC by themselves (`acrl config auto`): each
   usmap is proven on the stock tables, and the winners are copied to `%LOCALAPPDATA%\AcrLauncher`. Set them by hand
   with `acrl config usmap|oodle <path>` or in Settings. Oodle is searched for in FModel's folder and in every
@@ -303,8 +303,10 @@ Restart button does it). `--lang <code>` sets it for one run without touching th
 ## Public beta features (2026-12-04)
 
 - **Beta flag**: a version with a `-` (`0.1.0-beta.1` in `Directory.Build.props`) shows a BETA chip next to the
-  version and makes the update check include pre-releases. Rally weekends, Pacenotes and Devices are hidden unless
-  `ShowExperimental` is on (Settings → Mods and beta features); `Go()` sends those pages home when it's off.
+  version and makes the update check include pre-releases. Rally weekends, Pacenotes and Devices show while
+  `ShowExperimental` is on (default; Settings → Mods and beta features); `Go()` sends those pages home when it's off.
+  It is saved as `ShowExperimentalPages`: the old `ShowExperimental` key (default off until 2026-12-08) is ignored, so
+  every existing settings file starts with the pages shown.
 - **Update check** (`Core/UpdateCheck.cs`): GitHub API `/releases?per_page=30`, 10 s timeout, User-Agent
   `AcrLauncher/<version>`. Drafts are skipped; tags not starting with a digit (`tablemerger-…`) are other tools';
   semver order with pre-releases. `CheckForUpdates` (default on) and `SkippedUpdate` in settings.
@@ -348,6 +350,96 @@ Restart button does it). `--lang <code>` sets it for one run without touching th
   incl. the variant maps) 98 → 53 s; same report each time.
 - **Startup log** (`Core/StartupLog.cs`): `%LOCALAPPDATA%\AcrLauncher\startup.log`, each step's time since the
   process started, written once the first content read ends; part of the problem report.
+
+## UE4SS mod keys (2026-12-09)
+
+Probe mods (AcrProbeHub, AcrSoundMixer, AcrCarFxProbe, AcrReplayCamTool, FreeCam) carry the **AcrKeys** block (source
+`EAWRC_2_ACR_Stages/eawrc-acr/ue4ss/AcrKeys/AcrKeys.lua`, pasted into each `main.lua`; `make_keys_txt.py` writes a
+mod's `keys.txt` from its table for a fresh install). Each mod lists its actions in a `keys_setup(name, {{id, default
+keys, description}, ...}, kind)` table and binds with `keys_bind(id, fn)`; on-screen texts use `keys_label(id)`.
+
+- `keys.txt` (next to `Scripts/`, rewritten by the mod at every game start, read only by the launcher): `# kind: core |
+  hub | yields | plain`, then `id | default keys | description`.
+- `keys-user.txt` (written by the launcher, `Core/Ue4ssKeys.cs` `ModKeys.SaveUser`): `id = keys`, only the changed
+  actions; no change left = file removed. The mod reads it at load; a bad name keeps that action's default.
+- Keys syntax: UE4SS `Key.*` names, modifiers `CONTROL` / `SHIFT` / `ALT` joined with `+`, several keys split by `,`,
+  `NONE` = unbound. `SHIFT` / `CONTROL` / `ALT` alone are bound by Windows key code (UE4SS has them only as modifiers;
+  `Key.SHIFT` is nil and a nil key stops the script), alone and with that modifier held. Names checked against the Key
+  table in `UE4SS.dll` (`Ue4ssKeys.Names`). UE4SS can't unbind: keys change at the next game start.
+- Kinds: `core` = the hub (always on), `hub` = a probe of the hub cycle (acts only while active; publishes its keys as the
+  shared variable `AcrProbeHub_Keys_<mod>`), `yields` = always on but quiet on a key the active hub probe uses (FreeCam;
+  replaces its old numpad-while-ReplayCamTool rule).
+- Clash check (`Ue4ssKeys.Clashes`): against the mod's own actions, the other **enabled** mods with a keys.txt, Steam's
+  F12 and the quick launch restart key (when AcrQuickLaunch is on). Two hub probes, or a hub probe and a `yields` mod,
+  only warn (yellow); the rest is red.
+- Folders (`Ue4ssMods.SetFolder` / `ReadFolders`): `Modscrlauncher-folders.txt`, `Name = Debug/Probes` per line, launcher
+  list only (UE4SS loads mods only directly in `Mods\`, so nothing moves). `Ue4ssRows` holds folder headers
+  (`Ue4ssFolderRow`, fold state in settings `Expanded["ue4ss:<path>"]`, open by default) and the mods under open ones.
+- App: UE4SS page, a mod with a keys.txt shows a **Keys** tag; selecting it opens `Ue4ssKeysViewModel` on the right.
+  Capture runs in a tunnel KeyDown/KeyUp handler on the window (Esc cancels; a modifier pressed and released alone is
+  the key itself).
+
+## ACR Launcher Prototype (2026-12-10)
+
+A second build of the launcher with test versions of future features. Not the experimental pages (Rally, Pacenotes,
+Devices), which every build has behind Settings.
+
+- **Build**: `dotnet build src/AcrLauncher.App -p:Flavor=Prototype` (own `bin-prototype` / `obj-prototype`, so it never
+  replaces `bin\Debug`; `PROTOTYPE` constant, `Flavor.IsPrototype`). Installer:
+  `tools\build-installer.ps1 -Product Prototype` → `dist\AcrLauncher-Prototype-Setup-<version>.exe`, which installs to
+  `%LOCALAPPDATA%\Programs\ACR Launcher Prototype` with its own shortcuts and Windows entry (`AcrLauncherPrototype`).
+  It shares the standard launcher's settings. The title bar shows PROTOTYPE, and it doesn't check for launcher updates.
+  Its icon (exe, window, setup) is `Assets/app-prototype.ico`: the launcher icon with a red outline.
+- **Car Tuner** (rail, between Mods manager and Pacenotes): the Car Tuner (`Cars\CarTuner`) ported to C#
+  (`src/AcrLauncher.Content/Tuner`), so it runs on any PC with the game, its mappings and retoc. Python, Car Studio
+  and Ollama are not used.
+  - Its web page `tuner-web/index.html` is the tuner's own page, with Car Studio, picture import, Apply and Pack taken
+    out.
+  - Sound lab (2026-12-10, Sound tab, `Tuner/Lab`, page `tuner-web/lab.html`): port of `AC_to_ACR/sound_lab` minus the
+    recorded engines and the browser audio stream. `Fmod.cs` calls the game's own `Engine/Plugins/fmod/.../fmod.dll` +
+    `fmodstudio.dll` (2.03) through function pointers; banks are read from `acr/Content/FMod/Desktop` (mods install
+    their car bank there). `LabCars.Build` makes the lab car from the car's data each start (lab_create + lab_physics:
+    BC events/levels, the mod's own events by the `AssetGuid` of its `Events/FME_*` packages, now unpacked with the
+    car; fingerprint v2), tuned or as built. Mixer control names are found in the bank's globals (acMix*, else a global
+    ending like the line, e.g. acMixFocusWRC01Engine). Views/globals use the AcrSoundProbe calibration (constants in
+    `LabAudio.cs`). Mixes save to `cartuner\lab\mixes`; the in-game mixer-values.txt is only read. Output goes to the PC
+    speakers; the lab goes silent 2.5 s after the page stops polling (view closed, page hidden).
+    `acrl tuner lab <car> [--as-built] [--seconds N] [--sound]` prints the lab car and runs it muted: Focus lap 63.2 s,
+    same as the Python sim. It is shown in WebView2, using the Edge runtime that Windows ships (`Prototype/WebPageHost.cs`,
+    a NativeControlHost). Every request of the page (`https://cartuner.acrlauncher/...`) is answered in-process by
+    `TunerApi`; no port is opened.
+  - Cars (`TunerSource`): stock cars come from the game's paks. retoc → legacy → UAssetAPI JSON, cached per build in
+    `%LOCALAPPDATA%\AcrLauncher\cartuner\stock\<build>`; the first read takes about 5 s. Modded cars are read from each
+    pak mod that is switched on and adds `Data/Vehicles/<Id>/DA_<Id>`. Each is unpacked from its own mod and then its
+    launcher fix is laid over it (a stage with only stock + fix, which retoc reads cleanly). The cache is fingerprinted
+    by mod, fix and build.
+  - Tunes are saved as `%LOCALAPPDATA%\AcrLauncher\cartuner\tunes\<car>.json`, the same format as the Python tuner.
+  - **Install in game** (`TunerService.Install`):
+    1. Writes the tune into copies of the car's packages. As in `apply_tune`, a value the car leaves at its class
+       default is copied in from a stock car that sets it.
+    2. Writes only packages that read and write back byte for byte, and reads every edited value back.
+    3. Packs with retoc to-zen + verify, then reads the container back through retoc.
+    4. Installs it as `~mods\AcrLauncher Tunes\<car>\AcrLauncherTune-<car>_10_P` (loaded after the mod and its `_9_P`
+       fix). Remove deletes that folder.
+
+    The DT_Cars menu card is shown but not written: the merged tables pak owns it. The game's own packages are not
+    written either (a car that uses a stock suspension, for example); the report lists them. A new mod, fix or game
+    build marks the installed tune as stale.
+  - CLI for tests: `acrl tuner cars | car <id> [stock] [--all] | setup <id> | install <id> [--pack-only] | uninstall <id> [--store <dir>]`.
+    Checked 2026-12-10: the field lists match the Python tuner on 4 stock cars (465–765 fields). Pack-only tunes of the
+    Focus (DA, torque curve, presets) and the Ypsilon (DA + a BC with raw exports, and a class-default value added) read
+    back ok.
+  - The page and the tuner's messages are in English only, like the original; the launcher strings around it are
+    translated.
+- **UE4SS probes** (`ue4ss/probes`, `Core/ProbeMods.cs`): AcrProbeHub, AcrCarFxProbe, AcrDamageProbe, AcrStickerProbe,
+  AcrSoundMixer and FreeCam, plus a description of each (AcrQuickLaunch is described too; every build installs it).
+  - At start, a probe the game doesn't have is installed switched off, under Debug/Probes.
+  - Selecting a probe in the UE4SS tab shows what it does. When its script differs from the bundled copy, it offers
+    "Use the copy in the launcher".
+  - Only `Scripts\main.lua` (and a README) is ever written. keys.txt, keys-user.txt, hub-state.txt, mixer-values.txt and
+    logs are the probe's own.
+  - The bundled scripts are copies of the working probes (identical to the installed ones on 2026-12-10). When a probe
+    changes, copy its main.lua again and run luacheck.
 
 ## Categories
 

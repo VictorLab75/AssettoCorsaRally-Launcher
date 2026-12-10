@@ -65,6 +65,25 @@ public class CategoryTests
         }
         finally { try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch { } }
     }
+
+    [Fact]
+    public void Experimental_pages_are_on_by_default_even_where_the_old_default_was_saved()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "acrl-settings-" + Guid.NewGuid().ToString("N"), "settings.json");
+        try
+        {
+            Assert.True(LauncherSettings.Load(path).ShowExperimental);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{ \"ShowExperimental\": false }"); // a file the off-by-default build saved
+            var s = LauncherSettings.Load(path);
+            Assert.True(s.ShowExperimental);
+
+            s.ShowExperimental = false; // switched off by the player: stays off
+            s.Save();
+            Assert.False(LauncherSettings.Load(path).ShowExperimental);
+        }
+        finally { try { Directory.Delete(Path.GetDirectoryName(path)!, true); } catch { } }
+    }
 }
 
 public class IoStoreTocTests

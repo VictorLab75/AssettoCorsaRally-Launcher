@@ -108,7 +108,7 @@ and arrows, event rows with trophy (event record + stage times) and assists icon
 
 ## M8 - Public beta (built 2026-12-04)
 
-- Beta flag (BETA chip, pre-release updates for betas), experimental pages hidden by default.
+- Beta flag (BETA chip, pre-release updates for betas), experimental pages (shown by default, can be hidden).
 - Update check against GitHub Releases; Report a problem (anonymized zip + new issue); issue templates, Discussions.
 - Source-available licence.
 - Install by dropping a `.zip` / `.7z` / `.rar` (pak mods, UE4SS mods, liveries); mod profiles; pak mods kept sorted

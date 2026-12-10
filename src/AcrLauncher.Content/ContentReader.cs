@@ -110,6 +110,9 @@ public sealed partial class ContentReader : IDisposable
     readonly Dictionary<string, PakMod> _modsById = new(StringComparer.OrdinalIgnoreCase);
     readonly object _lock = new();
     static bool _oodleReady;
+    /// <summary>Every mod the last <see cref="Read"/> was given, and (built on first need) the packages each holds.</summary>
+    List<PakMod> _allMods = [];
+    Dictionary<string, HashSet<string>>? _modPaths;
 
     public ContentReader(GameInstall game, string usmap, string oodleDll, string imageCacheDir)
     {
@@ -321,6 +324,9 @@ public sealed partial class ContentReader : IDisposable
     public ContentCatalog Read(IEnumerable<PakMod> mods, Action<string>? progress = null)
     {
         var cat = new ContentCatalog();
+        var list = mods.ToList();
+        lock (_lock) { _allMods = list; _modPaths = null; }
+        mods = list;
         progress?.Invoke("Reading stock tables…");
         var stock = ReadTables(_stock.Value, null);
         AddEntries(cat, stock, stock, ContentSource.Stock, onlyNew: false);
@@ -496,11 +502,13 @@ public sealed partial class ContentReader : IDisposable
     /// PNG of an image, decoded on first use and cached as "slot_version.png": the slot is the picture (where it
     /// comes from + asset path), the version its container's size and time (stock: the game build). A new version
     /// replaces the slot's earlier file. Looks in the entry's own container first, then stock (mods may point at
-    /// stock images).
+    /// stock images). A picture the entry's mod doesn't hold is read from the mod that does: a registry pak (one mod
+    /// adding the menu rows of several stages) points at textures shipped in each stage's own container.
     /// </summary>
     public string? GetPng(ContentImage img, out string? error)
     {
         error = null;
+        img = Holder(img);
         var (slot, version) = CacheKey(img);
         var file = Path.Combine(_imageCache, slot + "_" + version + ".png");
         if (File.Exists(file)) return file;
@@ -538,6 +546,7 @@ public sealed partial class ContentReader : IDisposable
     /// </summary>
     public (string Slot, string Version) CacheKey(ContentImage img)
     {
+        img = Holder(img);
         string basis;
         if (img.Source.IsStock) basis = _game.BuildId ?? "nobuild";
         else
@@ -548,6 +557,37 @@ public sealed partial class ContentReader : IDisposable
             basis = fi.Exists ? $"{fi.Name}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}" : img.Source.ModId!;
         }
         return (ImageCacheFiles.Hash((img.Source.IsStock ? "stock" : img.Source.ModId!) + "|" + img.AssetPath), ImageCacheFiles.Hash(basis));
+    }
+
+    /// <summary>
+    /// The image with its source set to the container that holds the texture: the entry's own mod when it has it,
+    /// else another mod that does (enabled ones first), else unchanged (stock, or missing everywhere).
+    /// </summary>
+    ContentImage Holder(ContentImage img)
+    {
+        if (img.Source.IsStock) return img;
+        var pkg = img.AssetPath.Contains('.') ? img.AssetPath[..img.AssetPath.LastIndexOf('.')] : img.AssetPath;
+        if (!pkg.StartsWith("/Game/", StringComparison.OrdinalIgnoreCase)) return img;
+        var file = "acr/Content/" + pkg["/Game/".Length..] + ".uasset";
+        PakMod? owner;
+        lock (_lock)
+        {
+            if (_modPaths == null)
+            {
+                _modPaths = new(StringComparer.OrdinalIgnoreCase);
+                foreach (var m in _allMods)
+                {
+                    try { _modPaths[m.Id] = new(IoStoreToc.PathsOf(m.Set).Select(p => p.Replace("../../../", "")), StringComparer.OrdinalIgnoreCase); }
+                    catch { _modPaths[m.Id] = []; }
+                }
+            }
+            if (_modPaths.TryGetValue(img.Source.ModId!, out var own) && own.Contains(file)) return img;
+            owner = _allMods.Where(m => !TableMods.IsOwn(m)).OrderBy(m => !m.Enabled)
+                .FirstOrDefault(m => _modPaths.TryGetValue(m.Id, out var s) && s.Contains(file));
+            if (owner == null) return img;
+            _modsById.TryAdd(owner.Id, owner);
+        }
+        return img with { Source = new ContentSource(owner.Id, owner.Enabled) };
     }
 
     static (byte[] rgba, int w, int h) Decode(UTexture2D tex)

@@ -10,6 +10,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- made from work/logo_v1.svg (logo on a dark square), 16-256 px -->
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
+    <!-- ACR Launcher Prototype: the same icon with a red outline, to tell the two apart -->
+    <ApplicationIcon Condition="'$(Flavor)' == 'Prototype'">Assets/app-prototype.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
@@ -25,11 +27,26 @@
     <!-- brand logos the game lacks (Simple Icons, CC0; Assets/BrandLogos/SOURCE.txt) -->
     <AvaloniaResource Include="Assets/BrandLogos/*.svg" />
     <AvaloniaResource Include="Assets/app.ico" />
+    <AvaloniaResource Include="Assets/app-prototype.ico" Condition="'$(Flavor)' == 'Prototype'" />
   </ItemGroup>
   <ItemGroup>
     <!-- published ReadyToRun (tools/build-installer.ps1) for a faster start; libraries the window doesn't need to open
          stay IL only, to keep the installer small -->
     <PublishReadyToRunExclude Include="BouncyCastle.Cryptography.dll;System.Private.Xml.dll;System.Private.Xml.Linq.dll;System.Data.Common.dll;SharpCompress.dll;ZstdSharp.dll;OggVorbisEncoder.dll;Newtonsoft.Json.dll;System.Linq.Expressions.dll;Whisper.net.dll;NAudio.Core.dll;NAudio.Wasapi.dll;NAudio.WinMM.dll;NAudio.dll;BCnEncoder.dll;System.Net.Http.dll;MemoryPack.Core.dll;UE4Config.dll;System.Security.Cryptography.dll" />
+  </ItemGroup>
+  <!-- ACR Launcher Prototype only (-p:Flavor=Prototype): the Car Tuner page (its web page in WebView2, the Edge runtime
+       Windows ships) and the UE4SS probes it installs -->
+  <ItemGroup Condition="'$(Flavor)' == 'Prototype'">
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3485.44" />
+    <None Include="../../tuner-web/**/*" LinkBase="tuner-web" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../ue4ss/probes/**/*" LinkBase="ue4ss/probes" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(Flavor)' == 'Prototype'">
+    <!-- WebView2's .NET wrapper talks COM: kept on in the trimmed publish -->
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Flavor)' != 'Prototype'">
+    <Compile Remove="Prototype/**" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />

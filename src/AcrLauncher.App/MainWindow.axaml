@@ -146,7 +146,7 @@
           <StackPanel Margin="14,10,14,13" Spacing="2">
             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
             <TextBlock Text="{Binding Subtitle}" Classes="dim" FontSize="12" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding Tile.LiveryText, FallbackValue=''}" IsVisible="{Binding HasTile}" Classes="dim" FontSize="11.5"
+            <TextBlock Text="{Binding Tile.LiveryText}" IsVisible="{Binding HasTile}" Classes="dim" FontSize="11.5"
                        TextTrimming="CharacterEllipsis" Margin="0,0,76,0" />
           </StackPanel>
         </StackPanel>
@@ -241,6 +241,9 @@
           <Button Classes="icon" Classes.active="{Binding IsModsManager}" Tag="mods" Click="OnNav" ToolTip.Tip="{vm:T 'Mods manager'}">
             <Path Classes="ico" Data="{StaticResource IcoBox}" />
           </Button>
+          <Button Classes="icon" Classes.active="{Binding IsTuner}" Tag="tuner" Click="OnNav" ToolTip.Tip="{vm:T 'Car Tuner (prototype)'}" IsVisible="{Binding IsPrototype}">
+            <Path Classes="ico" Data="{StaticResource IcoSliders}" />
+          </Button>
           <Button Classes="icon" Classes.active="{Binding IsPacenotes}" Tag="pacenotes" Click="OnNav" ToolTip.Tip="{vm:T 'Pacenotes'}" IsVisible="{Binding ShowExperimental}">
             <Path Classes="ico" Data="{StaticResource IcoNotes}" />
           </Button>
@@ -263,6 +266,9 @@
         <TextBlock Text="{Binding VersionText}" FontSize="12" Classes="dim" Opacity="0.7" />
         <Border IsVisible="{Binding IsBeta}" Background="#FF0018" Padding="6,0" VerticalAlignment="Center">
           <TextBlock Text="BETA" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+        </Border>
+        <Border IsVisible="{Binding IsPrototype}" Background="#F5C46A" Padding="6,0" VerticalAlignment="Center">
+          <TextBlock Text="PROTOTYPE" FontSize="10.5" FontWeight="Bold" Foreground="#0B0C0E" />
         </Border>
         <TextBlock Text="{Binding Status}" FontSize="12" Classes="dim" Opacity="0.8" Margin="14,0,0,0"
                    TextTrimming="CharacterEllipsis" MaxWidth="640" />
@@ -407,7 +413,7 @@
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <TextBlock Text="{Binding Home.StageMeta}" FontSize="13" Foreground="#D4D6DA" VerticalAlignment="Center" />
                 <Border CornerRadius="0" Padding="8,1" Background="#33FFFFFF" IsVisible="{Binding Content.HasHomeStage}">
-                  <TextBlock Text="{Binding Content.HomeStage.SourceText, FallbackValue=''}" FontSize="11" />
+                  <TextBlock Text="{Binding Content.HomeStage.SourceText}" FontSize="11" />
                 </Border>
               </StackPanel>
               <TextBlock Text="{Binding Content.Status}" IsVisible="{Binding Content.NoHomeStage}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
@@ -707,7 +713,7 @@
                   <Path Classes="ico" Data="{StaticResource IcoLeft}" />
                 </Button>
                 <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
-                  <TextBlock Text="{Binding Variant.Title, FallbackValue=''}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                  <TextBlock Text="{Binding Variant.Title}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
                   <TextBlock Text="{Binding VariantCounter}" FontSize="12" Classes="dim" HorizontalAlignment="Center" />
                 </StackPanel>
                 <Button Grid.Column="2" Classes="icon" Command="{Binding NextVariant}" ToolTip.Tip="{vm:T 'Next variant'}">
@@ -985,8 +991,8 @@
             <Grid RowDefinitions="Auto,Auto,*">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <StackPanel Spacing="6">
-                  <TextBlock Text="{Binding Selected.LongName, FallbackValue=''}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Selected.Description, FallbackValue=''}" Classes="dim" FontSize="12.5" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left" />
+                  <TextBlock Text="{Binding Selected.LongName}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Selected.Description}" Classes="dim" FontSize="12.5" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="3" IsVisible="{Binding HasCrew}" HorizontalAlignment="Right">
                   <TextBlock Classes="lbl" Text="{vm:T 'CREW'}" FontSize="9.5" HorizontalAlignment="Right" />
@@ -1231,6 +1237,16 @@
         </StackPanel>
       </Grid>
       </Panel>
+
+      <!-- ================= CAR TUNER (prototype) ================= -->
+      <ContentControl Grid.Row="2" Content="{Binding TunerView}">
+        <ContentControl.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="IsTuner" />
+            <Binding Path="!Home.IsOverlay" />
+          </MultiBinding>
+        </ContentControl.IsVisible>
+      </ContentControl>
 
       <!-- ================= PACENOTES ================= -->
       <Panel Grid.Row="2">
@@ -2298,25 +2314,109 @@
         </Border>
       </Grid>
 
-      <!-- UE4SS mods -->
-      <Border Grid.Row="1" IsVisible="{Binding IsUe4ss}" Classes="glass" MaxWidth="720"
+      <!-- UE4SS mods; a mod with a keys.txt (the probes) opens its Keys panel on the right -->
+      <Grid Grid.Row="1" IsVisible="{Binding IsUe4ss}" ColumnDefinitions="Auto,*">
+      <Border Classes="glass" MaxWidth="720"
               HorizontalAlignment="Left" VerticalAlignment="Top" MinWidth="520">
         <StackPanel Margin="18,16,18,14" Spacing="10">
           <TextBlock Classes="lbl" Text="{vm:T 'UE4SS MODS'}" />
           <TextBlock Text="{vm:T 'Lua mods run by UE4SS; switches edit mods.txt'}" FontSize="12" Classes="dim" />
-          <ListBox Classes="plain" ItemsSource="{Binding Ue4ss}">
-            <ListBox.ItemTemplate>
+          <TextBlock Text="{vm:T 'Click a mod to put it in a folder; one marked Keys also lets you change its keys.'}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+          <ListBox Classes="plain" ItemsSource="{Binding Ue4ssRows}" SelectedItem="{Binding SelectedUe4ssRow}">
+            <ListBox.DataTemplates>
+              <DataTemplate x:DataType="vm:Ue4ssFolderRow">
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="{Binding Indent}">
+                  <Button Content="{Binding FoldGlyph}" Command="{Binding Fold}" Classes="icon" Width="22" Height="22" FontSize="11" Foreground="#C4C7CC" />
+                  <Path Classes="ico" Data="{StaticResource IcoFolder}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Detail}" FontSize="12" Classes="dim" VerticalAlignment="Center" />
+                </StackPanel>
+              </DataTemplate>
               <DataTemplate x:DataType="vm:Ue4ssItem">
-                <StackPanel Orientation="Horizontal" Spacing="12" Margin="6,6">
+                <StackPanel Orientation="Horizontal" Spacing="12" Margin="{Binding Indent}">
                   <ToggleSwitch Classes="small" IsChecked="{Binding Enabled}" />
                   <TextBlock Text="{Binding Name}" FontWeight="Medium" VerticalAlignment="Center" />
+                  <Border IsVisible="{Binding HasKeys}" Background="{StaticResource Fill1}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                    <TextBlock Text="{vm:T 'Keys'}" FontSize="11" Classes="dim" />
+                  </Border>
                   <TextBlock Text="{Binding Note}" FontSize="12" Classes="dim" VerticalAlignment="Center" />
                 </StackPanel>
               </DataTemplate>
-            </ListBox.ItemTemplate>
+            </ListBox.DataTemplates>
           </ListBox>
         </StackPanel>
       </Border>
+
+      <Border Grid.Column="1" Classes="glass" Margin="14,0,0,0" VerticalAlignment="Top" MinWidth="460" MaxWidth="760"
+              HorizontalAlignment="Left" IsVisible="{Binding HasUe4ssSelection}">
+        <DockPanel Margin="18,16,18,14">
+          <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,14">
+            <TextBlock Classes="lbl" Text="{vm:T 'UE4SS MOD'}" />
+            <TextBlock Text="{Binding SelectedUe4ss.Name}" FontSize="20" FontWeight="SemiBold" />
+            <!-- a probe ACR Launcher Prototype ships: what it does, and an update when the installed script differs -->
+            <StackPanel Spacing="6" IsVisible="{Binding SelectedUe4ss.IsProbe, FallbackValue=False}" MaxWidth="700" HorizontalAlignment="Left">
+              <TextBlock Text="{Binding SelectedUe4ss.ProbeSummary}" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding SelectedUe4ss.ProbeDescription}" TextWrapping="Wrap" FontSize="12" Classes="dim" />
+              <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding SelectedUe4ss.ProbeDiffers, FallbackValue=False}">
+                <TextBlock Text="{vm:T 'The installed script differs from the copy in the launcher.'}" FontSize="12" Foreground="#F5C46A" VerticalAlignment="Center" />
+                <Button Classes="soft" Command="{Binding SelectedUe4ss.UpdateProbe}" Content="{vm:T 'Use the copy in the launcher'}" />
+              </StackPanel>
+            </StackPanel>
+            <TextBlock Classes="lbl" Text="{vm:T 'FOLDER'}" FontSize="9.5" Margin="0,8,0,0" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <AutoCompleteBox Text="{Binding Ue4ssFolderText}" ItemsSource="{Binding Ue4ssFolders}" FilterMode="StartsWith" MinimumPrefixLength="0"
+                               Watermark="{vm:T 'No folder (e.g. Debug/Probes; / makes a sub-folder)'}" />
+              <Button Grid.Column="1" Classes="soft" Command="{Binding ApplyUe4ssFolder}" Content="{vm:T 'Move'}"
+                      ToolTip.Tip="{vm:T 'Only in the launcher\'s list: UE4SS still loads the mod from its own folder'}" />
+            </Grid>
+            <TextBlock Text="{vm:T 'This mod has no keys the launcher can change.'}" IsVisible="{Binding !HasUe4ssKeys}" FontSize="12" Classes="dim" Margin="0,8,0,0" />
+          </StackPanel>
+        <Panel IsVisible="{Binding HasUe4ssKeys}">
+        <DockPanel DataContext="{Binding Ue4ssKeys}" x:DataType="vm:Ue4ssKeysViewModel">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+            <StackPanel Spacing="4" VerticalAlignment="Center">
+              <TextBlock Classes="lbl" Text="{vm:T 'KEYS'}" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="soft" Command="{Binding ResetAll}" IsVisible="{Binding AnyChanged}" VerticalAlignment="Center"
+                    Content="{vm:T 'Reset all'}" ToolTip.Tip="{vm:T 'Every key of this mod back to its default'}" />
+          </Grid>
+          <TextBlock DockPanel.Dock="Top" Text="{Binding KindNote}" IsVisible="{Binding HasKindNote}" FontSize="12" Classes="dim" TextWrapping="Wrap" Margin="0,0,0,10" />
+          <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" FontSize="12" Classes="dim" TextWrapping="Wrap" Margin="0,10,0,0" />
+          <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Rows}" Margin="0,0,10,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:KeyRowItem">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                  <StackPanel Spacing="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Clash}" IsVisible="{Binding ClashIsError}" FontSize="12" Foreground="#FF8C92" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Clash}" FontSize="12" Foreground="#F5C46A" TextWrapping="Wrap">
+                      <TextBlock.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="HasClash" />
+                          <Binding Path="!ClashIsError" />
+                        </MultiBinding>
+                      </TextBlock.IsVisible>
+                    </TextBlock>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Classes="soft" Command="{Binding Change}" MinWidth="140" HorizontalContentAlignment="Center"
+                            Classes.accent="{Binding IsCapturing}" Content="{Binding Keys}"
+                            ToolTip.Tip="{vm:T 'Click, then press the new key'}" />
+                    <Button Classes="soft" Command="{Binding AddKey}" Content="+" ToolTip.Tip="{vm:T 'Add another key for this'}" />
+                    <Button Classes="soft" Command="{Binding ClearKey}" Content="&#x2715;" ToolTip.Tip="{vm:T 'No key for this'}" />
+                    <Button Classes="soft" Command="{Binding Reset}" Content="&#x21BA;" IsEnabled="{Binding !IsDefault}" ToolTip.Tip="{Binding DefaultTip}" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+        </Panel>
+        </DockPanel>
+      </Border>
+      </Grid>
 
       <!-- your liveries (Documents\My Games\acr\Liveries) -->
       <Border Grid.Row="1" IsVisible="{Binding IsLiveries}" Classes="glass">

@@ -25,6 +25,11 @@ static class Program
     const string AppName = "ACR Table Merger";
     const string ExeName = "AcrTableMerger.exe";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AcrTableMerger";
+#elif PROTOTYPE
+    // ACR Launcher Prototype: its own folder, shortcuts and Windows entry, next to the standard launcher
+    const string AppName = "ACR Launcher Prototype";
+    const string ExeName = "AcrLauncher.exe";
+    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AcrLauncherPrototype";
 #else
     const string AppName = "ACR Launcher";
     const string ExeName = "AcrLauncher.exe";

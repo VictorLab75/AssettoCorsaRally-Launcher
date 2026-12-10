@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Car Tuner · ACR Launcher Prototype</title>
+<style>
+:root {
+  --bg:#0b0c0e; --glass:rgba(16,17,20,.78); --glass2:rgba(24,26,30,.86); --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
+  --text:#ECEEF0; --muted:#9aa0a8; --dim:#62676f; --accent:#FF0018; --accent2:#FF3347; --gold:#F5C46A; --blue:#2f6fd6;
+  --ok:#7bd88f; --bad:#ff6b6b;
+  --cond:"Bahnschrift SemiBold Condensed","Bahnschrift Condensed","Bahnschrift","Arial Narrow",sans-serif;
+  --ui:"Bahnschrift","Segoe UI",system-ui,sans-serif;
+}
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px var(--ui); overflow:hidden; }
+#bg { position:fixed; inset:-60px; background-size:cover; background-position:center 40%; filter:blur(38px) saturate(1.1); opacity:.42; z-index:0; transition:background-image .4s; }
+#bgshade { position:fixed; inset:0; z-index:0; background:radial-gradient(ellipse at 30% 0%, rgba(0,0,0,.15), rgba(0,0,0,.75) 70%), linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.7)); }
+#app { position:relative; z-index:1; display:grid; grid-template-rows:auto auto 1fr auto; height:100vh; }
+
+/* header */
+#hdr { display:flex; align-items:center; gap:22px; padding:14px 26px 10px; }
+.brand { font:700 15px var(--cond); letter-spacing:3px; color:#fff; padding-right:22px; border-right:1px solid var(--line2); }
+.brand b { color:var(--accent); }
+#carbtn { cursor:pointer; display:flex; align-items:baseline; gap:12px; }
+#carbtn h1 { margin:0; font:700 34px/1 var(--cond); text-transform:uppercase; letter-spacing:.5px; }
+#carbtn .chev { color:var(--muted); font-size:13px; }
+#carbtn .sub { color:var(--muted); font-size:12px; letter-spacing:.5px; }
+.grow { flex:1; }
+#cmp { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+#cmp .lab { font:600 12px var(--cond); letter-spacing:2px; color:var(--muted); text-transform:uppercase; margin-right:4px; }
+.chip { display:inline-flex; align-items:center; gap:7px; height:28px; padding:0 4px 0 10px; background:var(--glass2); border:1px solid var(--line); font:600 13px var(--cond); letter-spacing:.5px; text-transform:uppercase; }
+.chip i { width:10px; height:10px; display:inline-block; }
+.chip b { cursor:pointer; color:var(--dim); padding:0 6px; font-weight:400; }
+.chip b:hover { color:#fff; }
+#addcmp { height:28px; font:600 12px var(--cond); letter-spacing:1px; text-transform:uppercase; }
+
+/* tabs */
+#tabs { display:flex; gap:2px; padding:0 26px; border-bottom:1px solid var(--line); align-items:flex-end; }
+.tab { padding:10px 14px 9px; cursor:pointer; font:600 15px var(--cond); letter-spacing:1.2px; text-transform:uppercase; color:#aeb3ba; border-bottom:3px solid transparent; position:relative; white-space:nowrap; }
+.tab:hover { color:#fff; }
+.tab.on { color:#fff; border-bottom-color:var(--accent); }
+.tab .n { position:absolute; top:3px; right:2px; font:600 10px var(--ui); color:var(--gold); }
+#search { margin-left:auto; margin-bottom:6px; width:220px; height:30px; padding:0 10px; background:rgba(0,0,0,.35); border:1px solid var(--line2); color:var(--text); font:13px var(--ui); }
+
+/* body */
+#body { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:18px; padding:16px 26px 0; overflow:hidden; }
+#content { overflow:auto; padding-right:6px; padding-bottom:40px; }
+#detail { overflow:auto; padding-bottom:40px; }
+.panel { background:var(--glass); border:1px solid var(--line); backdrop-filter:blur(6px); margin-bottom:14px; }
+.panel > h2, .ph { margin:0; padding:11px 16px 9px; font:700 16px var(--cond); letter-spacing:1.5px; text-transform:uppercase; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
+.ph .grow { flex:1; }
+.ph small { font:12px var(--ui); color:var(--muted); letter-spacing:0; text-transform:none; }
+.pb { padding:14px 16px; }
+.note { color:var(--muted); font-size:13px; line-height:1.5; }
+.note code, code { color:#d7dade; font:12px Consolas, monospace; }
+.ok { color:var(--ok); } .bad { color:var(--bad); } .subtle { color:var(--muted); }
+
+/* field list */
+.grp { display:flex; align-items:center; gap:10px; padding:16px 16px 6px; font:700 13px var(--cond); letter-spacing:2px; color:var(--accent2); text-transform:uppercase; }
+.grp .grow { flex:1; height:1px; background:var(--line); }
+.grp select { font:600 11px var(--cond); letter-spacing:1px; text-transform:uppercase; height:24px; }
+.row { display:grid; grid-template-columns:minmax(180px,1.15fr) minmax(210px,auto) minmax(0,1.3fr); gap:14px; align-items:center; min-height:44px; padding:5px 16px; border-left:3px solid transparent; position:relative; }
+.row:nth-child(even) { background:rgba(255,255,255,.018); }
+.row:hover, .row.focus { background:linear-gradient(90deg, rgba(255,0,24,.20), rgba(255,0,24,.04) 60%, transparent); border-left-color:var(--accent); }
+.row .nm { font:600 15px var(--cond); letter-spacing:.4px; line-height:1.15; }
+.row .nm .p { display:block; font:11px var(--ui); color:var(--dim); letter-spacing:0; margin-top:2px; word-break:break-all; }
+.row .me { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.row .me.edited input, .row .me.edited select, .row .me.edited textarea { border-color:var(--gold); background:rgba(245,196,106,.12); }
+.row .was { font-size:11px; color:var(--gold); }
+.row .x { cursor:pointer; color:var(--muted); }
+.row .x:hover { color:#fff; }
+.cvs { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.cv { font:600 14px var(--cond); letter-spacing:.3px; cursor:pointer; white-space:nowrap; padding:1px 3px; }
+.cv:hover { background:rgba(255,255,255,.08); }
+.cv.na { font-style:italic; font-weight:400; color:var(--dim) !important; cursor:default; }
+.cv .r { font:11px var(--ui); color:var(--muted); margin-left:3px; }
+.track { position:relative; width:110px; height:14px; flex:none; }
+.track::before { content:''; position:absolute; left:0; right:0; top:6px; height:2px; background:rgba(255,255,255,.12); }
+.track i { position:absolute; top:3px; width:8px; height:8px; margin-left:-4px; border-radius:50%; }
+.track i.me { width:4px; height:14px; top:0; margin-left:-2px; border-radius:0; background:var(--accent); }
+.dflt { color:var(--dim); font-style:italic; }
+.tagx { font:600 11px var(--cond); letter-spacing:1px; padding:1px 5px; }
+.tagx.hi { color:#ff8a80; background:rgba(255,138,128,.1); } .tagx.lo { color:#80d8ff; background:rgba(128,216,255,.1); }
+.tagx.badrow { color:#fff; background:#a3141f; }
+.ratio { color:var(--muted); font-size:12px; }
+button, select, input, textarea { font:inherit; color:var(--text); background:rgba(0,0,0,.35); border:1px solid var(--line2); border-radius:0; }
+input[type=number], input[type=text] { height:30px; padding:0 8px; width:130px; font:600 15px var(--cond); letter-spacing:.3px; }
+input[type=text].wide { width:240px; }
+select { height:30px; padding:0 6px; font:600 14px var(--cond); }
+textarea { width:100%; min-height:150px; padding:10px; font:14px/1.5 var(--ui); resize:vertical; }
+input:focus, select:focus, textarea:focus { outline:none; border-color:var(--accent); }
+button { height:30px; padding:0 14px; cursor:pointer; font:600 13px var(--cond); letter-spacing:1px; text-transform:uppercase; background:rgba(255,255,255,.06); }
+button:hover { border-color:rgba(255,255,255,.35); background:rgba(255,255,255,.1); }
+button.red { background:var(--accent); border-color:var(--accent); color:#fff; }
+button.red:hover { background:var(--accent2); }
+button.small { height:24px; padding:0 9px; font-size:12px; }
+button:disabled { opacity:.4; cursor:default; }
+.btnrow { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+/* detail panel (ACR description panel) */
+#detail .panel { border-top:3px solid var(--accent); }
+.dg { font:600 12px var(--cond); letter-spacing:2px; color:var(--accent2); text-transform:uppercase; }
+.dt { font:700 26px/1.05 var(--cond); text-transform:uppercase; margin:4px 0 10px; }
+.dd { font-size:14px; line-height:1.55; color:#d5d9de; }
+.pill { display:inline-block; margin-top:10px; font:600 11px var(--cond); letter-spacing:1.5px; text-transform:uppercase; padding:2px 7px; border:1px solid currentColor; }
+.pill.stock { color:#7bd88f; } .pill.inferred { color:var(--gold); } .pill.name { color:#9aa0a8; } .pill.unknown { color:#ff8a80; }
+.dvals { margin-top:16px; }
+.dv { display:grid; grid-template-columns:120px 1fr auto; gap:10px; align-items:center; padding:5px 0; border-bottom:1px solid var(--line); font:600 14px var(--cond); }
+.dv .bar { height:8px; background:rgba(255,255,255,.06); position:relative; }
+.dv .bar span { position:absolute; left:0; top:0; bottom:0; }
+.dv .nmx { text-transform:uppercase; letter-spacing:.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dpath { margin-top:14px; font:11px Consolas, monospace; color:var(--dim); word-break:break-all; }
+
+/* overview */
+.hero { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:0; }
+.hero .img { min-height:250px; background:center/contain no-repeat; position:relative; }
+.hero .img .ph2 { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); font:600 14px var(--cond); letter-spacing:2px; text-transform:uppercase; }
+.stats { display:grid; grid-template-columns:1fr 1fr; border-left:1px solid var(--line); }
+.stat { padding:12px 16px; border-bottom:1px solid var(--line); border-right:1px solid var(--line); }
+.stat .k { font:600 11px var(--cond); letter-spacing:2px; color:var(--muted); text-transform:uppercase; }
+.stat .v { font:700 26px/1.1 var(--cond); margin-top:2px; }
+.stat .v small { font-size:14px; color:var(--muted); margin-left:3px; }
+.stat .c { display:flex; gap:10px; flex-wrap:wrap; font:600 13px var(--cond); margin-top:2px; }
+.form { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); gap:12px 18px; }
+.fld label { display:block; font:600 11px var(--cond); letter-spacing:1.8px; color:var(--muted); text-transform:uppercase; margin-bottom:4px; }
+.fld input[type=text], .fld input[type=number], .fld select { width:100%; }
+.fld.edited input, .fld.edited select, .fld.edited textarea { border-color:var(--gold); background:rgba(245,196,106,.12); }
+.fld .cvs { margin-top:3px; gap:8px; }
+.fld .cvs .cv { font-size:12px; }
+.imgs { display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:12px; }
+.slot { background:rgba(0,0,0,.3); border:1px solid var(--line); display:flex; flex-direction:column; }
+.slot .pic { flex:1; min-height:150px; background:center/contain no-repeat; position:relative; }
+.slot .pic .ph2 { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); font:600 12px var(--cond); letter-spacing:1.5px; text-transform:uppercase; text-align:center; padding:8px; }
+.slot .cap { padding:8px 10px; border-top:1px solid var(--line); }
+.slot .cap b { font:700 13px var(--cond); letter-spacing:1.5px; text-transform:uppercase; }
+.slot .cap .subtle { font-size:11px; }
+.slot .btnrow { margin-top:6px; gap:5px; }
+
+/* charts */
+.cbox { position:relative; }
+canvas { display:block; width:100%; }
+.legend { display:flex; gap:6px 16px; flex-wrap:wrap; padding:10px 16px 12px; border-top:1px solid var(--line); }
+.legend span { cursor:pointer; font:600 13px var(--cond); letter-spacing:.3px; display:inline-flex; align-items:center; gap:7px; user-select:none; }
+.legend span i { width:20px; height:3px; display:inline-block; }
+.legend span.off { opacity:.35; text-decoration:line-through; }
+.legend span small { font:12px var(--ui); color:var(--muted); }
+.tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 16px; border-top:1px solid var(--line); }
+.tools input { width:80px; }
+.pts { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px,1fr)); gap:6px; padding:0 16px 14px; }
+.pts label { display:flex; flex-direction:column; font:11px var(--ui); color:var(--muted); gap:2px; }
+.pts input { width:100%; }
+.pts .chg input { border-color:var(--gold); background:rgba(245,196,106,.12); }
+.vizgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px,1fr)); gap:14px; }
+svg text { font-family:var(--cond); }
+.gtable { width:100%; border-collapse:collapse; font:600 14px var(--cond); }
+.gtable th { text-align:left; font:600 11px var(--cond); letter-spacing:1.8px; color:var(--muted); text-transform:uppercase; padding:6px 8px; border-bottom:1px solid var(--line); }
+.gtable td { padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+.gtable td.sub { font:12px var(--ui); color:var(--muted); }
+
+/* setup table */
+table.st { border-collapse:collapse; width:100%; }
+table.st th { text-align:left; font:600 11px var(--cond); letter-spacing:1.8px; color:var(--muted); text-transform:uppercase; padding:8px; border-bottom:1px solid var(--line2); position:sticky; top:0; background:rgba(14,15,18,.96); z-index:2; }
+table.st td { padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+table.st tr:hover td { background:rgba(255,0,24,.08); }
+table.st td.lbl { font:600 14px var(--cond); } table.st td.lbl .p { display:block; font:11px var(--ui); color:var(--dim); }
+table.st tr.g td { font:700 13px var(--cond); letter-spacing:2px; color:var(--accent2); text-transform:uppercase; padding-top:16px; background:transparent !important; }
+table.st input[type=number], table.st input[type=text] { width:110px; height:28px; font-size:14px; }
+
+/* footer (key hint boxes) */
+#foot { display:flex; align-items:center; gap:18px; padding:10px 26px; border-top:1px solid var(--line); background:rgba(8,9,10,.75); }
+.kh { display:inline-flex; align-items:center; gap:8px; cursor:pointer; font:600 14px var(--cond); letter-spacing:1.2px; text-transform:uppercase; color:#d7dade; background:none; border:none; height:auto; padding:0; }
+.kh kbd { display:inline-flex; align-items:center; justify-content:center; min-width:26px; height:24px; padding:0 5px; border:1px solid rgba(255,255,255,.45); font:600 12px var(--ui); color:#fff; background:rgba(255,255,255,.06); }
+.kh:hover { color:#fff; background:none; }
+.kh.primary kbd { background:var(--accent); border-color:var(--accent); }
+.kh:disabled { opacity:.35; }
+#status { font:600 13px var(--cond); letter-spacing:1px; text-transform:uppercase; color:var(--muted); }
+#status.dirty { color:var(--gold); }
+
+/* car picker + modal */
+#picker { position:fixed; inset:0; background:rgba(0,0,0,.72); z-index:40; display:none; padding:80px 26px; overflow:auto; }
+#picker .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px,1fr)); gap:14px; }
+.pc { cursor:pointer; background:var(--glass2); border:1px solid var(--line); border-bottom:3px solid transparent; }
+.pc:hover, .pc.on { border-bottom-color:var(--accent); }
+.pc .pic { height:150px; background:center/cover no-repeat; }
+.pc .t { padding:10px 12px; font:700 18px var(--cond); text-transform:uppercase; }
+.pc .t small { display:block; font:12px var(--ui); color:var(--muted); text-transform:none; margin-top:2px; }
+#modal { position:fixed; inset:0; background:rgba(0,0,0,.65); display:none; align-items:center; justify-content:center; z-index:50; }
+#modal .in { background:#15161a; border:1px solid var(--line2); border-top:3px solid var(--accent); width:min(900px,92vw); max-height:84vh; overflow:auto; padding:20px; }
+#modal h2 { font:700 22px var(--cond); text-transform:uppercase; margin:0 0 12px; }
+#modal pre { white-space:pre-wrap; font:12px Consolas, monospace; color:#cfd3d9; }
+/* sound lab, full screen layer */
+#labfs { position:fixed; inset:0; z-index:30; display:none; grid-template-rows:auto 1fr; background:var(--bg); }
+#labfs.on { display:grid; }
+#labfs .lfh { display:flex; align-items:center; gap:22px; padding:10px 26px; border-bottom:1px solid var(--line); background:rgba(8,9,10,.92); }
+#labfs h1 { margin:0; font:700 26px/1 var(--cond); text-transform:uppercase; letter-spacing:.5px; }
+#labfs .sub { color:var(--muted); font-size:12px; margin-left:10px; }
+#labfsHost { position:relative; min-height:0; }
+#labfsHost iframe { width:100%; height:100%; border:0; background:#000; display:block; }
+#labfsHost pre { margin:0; padding:20px 26px; white-space:pre-wrap; font:12px Consolas, monospace; color:#cfd3d9; }
+.labcard { display:flex; align-items:center; gap:18px; padding:16px; border-top:1px solid var(--line); }
+.labcard .big { font:700 22px var(--cond); text-transform:uppercase; letter-spacing:.5px; }
+::-webkit-scrollbar { width:8px; height:8px; } ::-webkit-scrollbar-thumb { background:rgba(255,255,255,.15); } ::-webkit-scrollbar-track { background:transparent; }
+</style>
+</head>
+<body>
+<div id="bg"></div><div id="bgshade"></div>
+<div id="app">
+  <div id="hdr">
+    <div class="brand">ACR <b>/</b> CAR TUNER</div>
+    <div id="carbtn" title="Pick another modded car"><h1 id="title">…</h1><span class="chev">▼</span><span class="sub" id="subtitle"></span></div>
+    <div class="grow"></div>
+    <div id="cmp"><span class="lab">Compare</span><span id="chips"></span><select id="addcmp"></select></div>
+  </div>
+  <div id="tabs"></div>
+  <div id="body"><div id="content"></div><div id="detail"></div></div>
+  <div id="foot">
+    <span id="status"></span><span class="grow"></span>
+    <button class="kh" id="btnReset" title="Drop every unsaved change"><kbd>Esc</kbd>Discard</button>
+    <button class="kh" id="btnSave" title="Save the tune (tunes/&lt;car&gt;.json)"><kbd>Ctrl S</kbd>Save tune</button>
+    <button class="kh primary" id="btnApply" title="Save the tune and install it in the game as this car's tune pak (Game install tab)"><kbd>Ctrl ⏎</kbd>Install in game</button>
+  </div>
+</div>
+<div id="labfs">
+  <div class="lfh">
+    <div class="brand">ACR <b>/</b> SOUND LAB</div>
+    <div><h1 id="labfsCar" style="display:inline"></h1><span class="sub" id="labfsSub"></span></div>
+    <span class="grow"></span>
+    <button class="kh" id="labfsTune" title="Restart the lab with the current tune (saves it first)"><kbd>F5</kbd>Restart with tune</button>
+    <button class="kh" id="labfsStop" title="Stop the lab"><kbd>F8</kbd>Stop lab</button>
+    <button class="kh primary" id="labfsBack" title="Back to the tuner; the lab keeps running, silent until you open it again"><kbd>Esc</kbd>Back to tuner</button>
+  </div>
+  <div id="labfsHost"></div>
+</div>
+<div id="picker"><div class="grid" id="pickgrid"></div></div>
+<div id="modal"><div class="in"><div id="modalBody"></div><div style="text-align:right;margin-top:14px"><button onclick="closeModal()">Close</button></div></div></div>
+<script>
+const COLORS = ['#4FC3F7', '#F5C46A', '#8BC34A', '#C77DFF', '#FF9E57', '#4DD0E1'];
+const ME = '#FF2A3D';
+const S = { cars:null, car:null, carId:null, stock:{}, compare:[], edits:{}, curves:{}, saved:'', section:'overview', search:'',
+            gears:{}, desc:{}, extras:null, tyres:{}, hidden:new Set(JSON.parse(localStorage.getItem('tuner.hidden') || '[]')), focus:null };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {});
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j;
+}
+function fmt(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'number') { if (Number.isInteger(v)) return String(v); const a = Math.abs(v);
+    return (a >= 1000 ? v.toFixed(1) : a >= 1 ? +v.toFixed(4) : +v.toPrecision(4)).toString(); }
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (isST(v)) return '⟨' + String(v).split(': ').pop() + '⟩';
+  return String(v);
+}
+const isST = v => typeof v === 'string' && v.startsWith('string table ');
+const ccol = cid => COLORS[S.compare.indexOf(cid) % COLORS.length];
+const cname = cid => S.stock[cid]?.name || cid;
+
+// ------------------------------------------------------------- sections
+const P = id => id.split('|')[2];
+const R = id => id.split('|')[0];
+const da = re => id => R(id) === 'DA' && re.test(P(id));
+const SECTIONS = [
+  {key:'overview', title:'Overview'},
+  {key:'chassis', title:'Chassis', m: da(/^(MassKG|Inertia|Torsional|EngineAxis|TopArea|AxleTorqueReaction|ReactionTorque|Suspensions\.(Wheelbase|CgLocation|BaseY|Track)|FuelData|DownForce|Aero|Drag)/)},
+  {key:'engine', title:'Engine', m: id => R(id) === 'DA' && /^EngineData\./.test(P(id)) && !/^EngineData\.(Turbo|TurboData|TurboControl)/.test(P(id))},
+  {key:'turbo', title:'Turbo', m: da(/^EngineData\.(Turbo|TurboData|TurboControl)/)},
+  {key:'drivetrain', title:'Gearbox & diffs', m: id => /^GearSet_/.test(R(id)) || (R(id) === 'DA' && /^(Drivetrain|CentreDiff|FrontDiff|RearDiff|DefaultGearsSet|SupportedGearsSets)/.test(P(id)))},
+  {key:'suspension', title:'Suspension', m: id => /^Suspension_/.test(R(id)) || (R(id) === 'DA' && /^(Suspensions\.Hub|Suspensions\.(?!Wheelbase|CgLocation|BaseY|Track)|ARB)/.test(P(id)))},
+  {key:'brakes', title:'Brakes', m: da(/^(BrakesData|DefaultMasterCylinders)/)},
+  {key:'steering', title:'Steering', m: da(/^SteerData/)},
+  {key:'electronics', title:'TC / ABS', m: da(/^(TractionControl|abs|ABS)/)},
+  {key:'tyres', title:'Tyres', m: id => R(id) === 'WheelConfigurations' || (R(id) === 'DA' && /^(DefaultCompound|SupportedWheels|Wheels|Tyre|Tire)/.test(P(id)))},
+  {key:'setup', title:'Default setup'},
+  {key:'sound', title:'Sound', m: id => R(id) === 'BC' || R(id) === 'PhysicsFX'},
+  {key:'other', title:'Other'},
+  {key:'install', title:'Game install'},
+];
+const claimed = id => SECTIONS.some(s => s.m && s.key !== 'other' && s.m(id));
+SECTIONS.find(s => s.key === 'other').m = id =>  !['Presets', 'DT_Cars'].includes(R(id)) && id !== 'DA|main|ScreenName' && !claimed(id);
+
+// ------------------------------------------------------------- values
+const fmap = v => v._map || (v._map = Object.fromEntries(v.fields.map(f => [f.id, f])));
+function cur(fid) { return fid in S.edits ? S.edits[fid].value : fmap(S.car)[fid]?.value; }
+function stockVal(cid, fid) { const v = S.stock[cid]; return v ? fmap(v)[fid]?.value : undefined; }
+function valOf(key, fid) { return key === 'me' ? cur(fid) : stockVal(key, fid); }
+function curveOf(key, name) { if (key === 'me') return S.curves[name]?.points || S.car.curves[name]; const c = S.stock[key]?.curves?.[name]; return Array.isArray(c) ? c : null; }
+function isDirty() { return JSON.stringify({e:S.edits, c:S.curves}) !== S.saved; }
+function editCount() { return Object.keys(S.edits).length + Object.keys(S.curves).length; }
+function setEdit(fid, value) {
+  const f = fmap(S.car)[fid];
+  if (f && value === f.value) delete S.edits[fid];
+  else S.edits[fid] = {value, was: f ? f.value : (S.edits[fid]?.was ?? null), ...(f ? {} : {added:true})};
+  refreshStatus();
+}
+function copyValue(cid, fid) {
+  const v = stockVal(cid, fid);
+  if (v === undefined || isST(v)) return false;
+  if (fid.endsWith('.Row') && v === 'None' && !fmap(S.car)[fid]) return false;
+  setEdit(fid, v); return true;
+}
+function refreshStatus() {
+  const d = isDirty(), n = editCount();
+  $('status').textContent = (n ? n + ' change' + (n > 1 ? 's' : '') : 'No changes') + (d ? ' · not saved' : ' · saved');
+  $('status').className = d ? 'dirty' : '';
+  renderTabs();
+}
+
+// ------------------------------------------------------------- descriptions
+function descOf(fid) {
+  const role = R(fid);
+  let p = P(fid).split('#')[0].replace(/\[\d+\]/g, '');
+  const segs = p.split('.').filter((x, i, a) => !(i > 0 && x === a[i - 1]));
+  const leaf = segs[segs.length - 1], par = segs[segs.length - 2];
+  const D = S.desc, tries = [];
+  if (role === 'DT_Cars') tries.push('DT_Cars.' + segs[0], 'DT_Cars.' + leaf);
+  if (par) {
+    tries.push(par + '.' + leaf);
+    const gen = par.replace(/^(Hub|ARB)(Front|Rear)$/, '$1').replace(/^(Front|Rear|Centre)Diff$/, 'Diff');
+    if (gen !== par) tries.push(gen + '.' + leaf);
+    if (/Diff$/.test(par) && leaf === 'Type') tries.push('Diff.Type');
+    if (segs[0] === 'EngineData' && leaf === 'Inertia') tries.push('EngineData.Inertia');
+    if (role === 'DA' && segs[0] === 'Drivetrain' && (leaf === 'Stiffness' || leaf === 'DampingRatio')) tries.push('Drivetrain.' + leaf);
+  }
+  if (/^Suspension_/.test(role) && /^Joints/.test(P(fid)) && leaf === 'Type') tries.push('Joints.Type');
+  if (/^Suspension_/.test(role) && /^Bodies/.test(P(fid))) tries.push('Bodies.' + leaf);
+  tries.push(leaf);
+  for (const t of tries) if (D[t]) return {text: D[t][0], tag: D[t][1]};
+  return null;
+}
+const TAGNAME = {stock:'Stock data', inferred:'Inferred', name:'Field name only', unknown:'Unknown in game'};
+
+// ------------------------------------------------------------- loading
+async function init() {
+  $('content').innerHTML = '<div class="panel pb note">Reading the cars… <span id="loadsay" class="subtle"></span></div>';
+  const prog = setInterval(async () => { try { const p = await api('/api/progress'); const el = $('loadsay'); if (el) el.textContent = p.progress || ''; } catch (e) {} }, 700);
+  try { [S.cars, S.gears, S.desc] = await Promise.all([api('/api/cars'), api('/api/gears'), api('/api/descriptions')]); } finally { clearInterval(prog); }
+  S.gears = await api('/api/gears');
+  const gl = document.createElement('datalist'); gl.id = 'gearrows';
+  gl.innerHTML = Object.entries(S.gears).sort((a, b) => a[1] - b[1]).map(([k, v]) => `<option value="${esc(k)}">${v.toFixed(4)}</option>`).join('');
+  document.body.appendChild(gl);
+  $('addcmp').innerHTML = '<option value="">+ Add stock car</option>' + S.cars.stock.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  $('addcmp').onchange = async e => { const v = e.target.value; e.target.value = ''; if (v && !S.compare.includes(v)) { S.compare.push(v); await loadStock(); render(); } };
+  $('btnSave').onclick = save; $('btnApply').onclick = apply; $('btnReset').onclick = discard;
+  $('carbtn').onclick = openPicker;
+  $('picker').onclick = e => { const it = e.target.closest('.pc'); $('picker').style.display = 'none'; if (it) selectCar(it.dataset.id); };
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); apply(); }
+    else if (labfsOpen() && ['Escape', 'F5', 'F8'].includes(e.key)) { e.preventDefault(); labKey(e.key); }
+    else if (e.key === 'Escape') { if ($('modal').style.display === 'flex') closeModal(); else if ($('picker').style.display === 'block') $('picker').style.display = 'none'; }
+  });
+  window.addEventListener('message', e => { if (e.data?.labKey && labfsOpen()) labKey(e.data.labKey); });
+  $('labfsBack').onclick = () => labKey('Escape'); $('labfsStop').onclick = () => labKey('F8'); $('labfsTune').onclick = () => labKey('F5');
+  setInterval(() => { if ($('labState') || labfsOpen()) labStatus(); }, 2000);
+  setInterval(() => { if (PK.s?.state === 'running' || $('packLog')) packStatus(); }, 1000);
+  window.addEventListener('resize', () => drawAll());
+  const last = localStorage.getItem('tuner.car');
+  selectCar(S.cars.mods.find(c => c.id === last) ? last : S.cars.mods[0]?.id);
+}
+function imgUrl(kind, id) { return `/img?kind=${kind}&id=${encodeURIComponent(id)}`; }
+function openPicker() {
+  $('pickgrid').innerHTML = S.cars.mods.map(c => `<div class="pc ${c.id === S.carId ? 'on' : ''}" data-id="${esc(c.id)}">
+    <div class="pic" style="background-image:url('${imgUrl('mod', c.id)}')"></div>
+    <div class="t">${esc(c.name)}<small>${esc(c.id)} · ${esc(c.workspace)}${c.error ? ' · <span class="bad">' + esc(c.error) + '</span>' : ''}</small></div></div>`).join('');
+  $('picker').style.display = 'block';
+}
+function nearest(n) {
+  const me = S.cars.mods.find(c => c.id === S.carId)?.metrics || {};
+  const sc = c => { const m = c.metrics || {}; let d = 0;
+    if (me.mass && m.mass) d += Math.abs(Math.log(m.mass / me.mass)) * 2;
+    if (me.power_kw && m.power_kw) d += Math.abs(Math.log(m.power_kw / me.power_kw)) * 2;
+    if (me.traction && m.traction && me.traction !== m.traction) d += 1; return d; };
+  return [...S.cars.stock].sort((a, b) => sc(a) - sc(b)).slice(0, n).map(c => c.id);
+}
+async function selectCar(id) {
+  if (!id) { $('content').innerHTML = '<div class="panel pb note">No modded car found. The Car Tuner reads the cars of the pak mods that are switched on (Mods manager): a mod adding a car folder Data/Vehicles/&lt;ID&gt; with its DA_&lt;ID&gt;.</div>'; return; }
+  if (S.car && isDirty() && !confirm('Unsaved changes on ' + S.car.name + ' will be lost. Switch car?')) return;
+  S.carId = id; localStorage.setItem('tuner.car', id);
+  $('content').innerHTML = '<div class="panel pb note">Loading… <span id="loadsay" class="subtle"></span></div>';
+  const [car, ex] = await Promise.all([api('/api/car?kind=mod&id=' + encodeURIComponent(id)), api('/api/extras?kind=mod&id=' + encodeURIComponent(id))]);
+  S.car = car; S.extras = ex; S.tyres = {};
+  S.edits = JSON.parse(JSON.stringify(S.car.tune.edits || {}));
+  S.curves = JSON.parse(JSON.stringify(S.car.tune.curves || {}));
+  S.saved = JSON.stringify({e:S.edits, c:S.curves});
+  const keep = JSON.parse(localStorage.getItem('tuner.cmp.' + id) || 'null');
+  S.compare = keep && keep.length ? keep : nearest(2);
+  await loadStock();
+  $('title').textContent = cur('DA|main|ScreenName') || S.car.name; $('subtitle').textContent = S.car.id;
+  $('bg').style.backgroundImage = `url('${imgUrl('mod', id)}')`;
+  S.focus = null; refreshStatus(); render(); packStatus();
+}
+async function loadStock() {
+  localStorage.setItem('tuner.cmp.' + S.carId, JSON.stringify(S.compare));
+  await Promise.all(S.compare.filter(c => !S.stock[c]).map(async c => { S.stock[c] = await api('/api/car?kind=stock&id=' + encodeURIComponent(c)); }));
+  $('chips').innerHTML = S.compare.map(c => `<span class="chip"><i style="background:${ccol(c)}"></i>${esc(cname(c))}<b data-c="${esc(c)}" title="Remove">✕</b></span>`).join('');
+  $('chips').onclick = e => { const b = e.target.closest('b'); if (b) { S.compare = S.compare.filter(x => x !== b.dataset.c); loadStock().then(render); } };
+}
+async function tyresOf(key) {
+  const row = valOf(key, 'DA|main|SupportedWheels.Row');
+  const ck = key + '|' + row;
+  if (!row) return null;
+  if (!S.tyres[ck]) S.tyres[ck] = api(`/api/tyres?kind=${key === 'me' ? 'mod' : 'stock'}&id=${encodeURIComponent(key === 'me' ? S.carId : key)}&row=${encodeURIComponent(row)}`).catch(e => ({error: e.message, compounds: []}));
+  return S.tyres[ck];
+}
+async function tyreSummary(key) {
+  const t = await tyresOf(key); if (!t || !t.compounds) return null;
+  const dc = valOf(key, 'DA|main|DefaultCompound.Row') || 'TarmacSoft';
+  return t.compounds.find(c => c.compound === dc) || t.compounds[0] || null;
+}
+
+// ------------------------------------------------------------- tabs / layout
+function renderTabs() {
+  if (!S.car) return;
+  $('tabs').innerHTML = SECTIONS.map(s => {
+    let n = 0;
+    if (s.m) n = Object.keys(S.edits).filter(f => s.m(f)).length;
+    if (s.key === 'setup') n = Object.keys(S.edits).filter(f => R(f) === 'Presets').length;
+    if (s.key === 'overview') n = Object.keys(S.edits).filter(f => R(f) === 'DT_Cars' || f === 'DA|main|ScreenName').length;
+    if (s.key === 'engine') n += Object.keys(S.curves).length;
+    return `<div class="tab ${S.section === s.key && !S.search ? 'on' : ''}" data-k="${s.key}">${s.title}<span class="n">${n || ''}</span></div>`;
+  }).join('') + `<input type="text" id="search" placeholder="Search every setting…" value="${esc(S.search)}">`;
+  $('tabs').onclick = e => { const it = e.target.closest('.tab'); if (it) { S.section = it.dataset.k; S.search = ''; S.focus = null; renderTabs(); render(); $('content').scrollTop = 0; } };
+  const sr = $('search'); sr.oninput = e => { S.search = e.target.value.toLowerCase(); render(); const s2 = $('search'); s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); };
+}
+function series(keysFn) {   // [{key, name, color}] me first, then compares
+  return [{key:'me', name: S.car.name, color: ME}, ...S.compare.map(c => ({key:c, name: cname(c), color: ccol(c)}))].filter(keysFn || (() => true));
+}
+function render() {
+  if (!S.car) return;
+  const sec = SECTIONS.find(s => s.key === S.section);
+  let h = '';
+  if (S.search) h += fieldsPanel(id => !['Presets'].includes(R(id)), 'Search · ' + S.search);
+  else if (sec.key === 'overview') h += renderOverview();
+  else if (sec.key === 'setup') h += renderSetup();
+  else if (sec.key === 'install') h += renderPack();
+  else {
+    h += (VIZ[sec.key] || (() => ''))();
+    if (sec.key === 'sound') h += renderLab();
+    h += fieldsPanel(sec.m, sec.title);
+  }
+  const keep = $('content').scrollTop;
+  $('content').innerHTML = h;
+  $('content').scrollTop = keep;
+  wire();
+  renderDetail();
+  drawAll();
+  (ASYNC[sec.key] || (() => {}))();
+}
+
+// ------------------------------------------------------------- field list
+function label(fid) {
+  let p = P(fid), comp = '';
+  if (p.includes('#')) { [p, comp] = p.split('#'); }
+  let parts = p.split('.').filter((x, i, a) => !(i > 0 && x === a[i - 1]));
+  if (['DA', 'Presets'].includes(R(fid)) && parts.length > 1) parts = parts.slice(1);
+  if (parts.length > 1 && parts[parts.length - 1] === 'Row') parts.pop();
+  const nice = parts.map(x => x.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/\[(\d+)\]/, ' $1'));
+  return nice.slice(-2).join(' · ') + (comp ? ' ' + comp : '');
+}
+function groupOf(fid) {
+  const r = R(fid), p = P(fid).split(/[.#\[]/)[0];
+  if (r === 'DA') { const sub = P(fid).split('.'); const g = sub.length > 2 && /^(Suspensions|Drivetrain|EngineData)$/.test(sub[0]) && !/#/.test(sub[1]) ? sub[0] + ' ' + sub[1].replace(/\[\d+\]/, '') : p;
+    return g.replace(/([a-z0-9])([A-Z])/g, '$1 $2'); }
+  if (/^Suspension_/.test(r)) return r.replace('_', ' ') + ' · ' + (/^Joints/.test(P(fid)) ? 'joints' : /^Bodies/.test(P(fid)) ? 'bodies' : 'mounts & stops');
+  if (/^GearSet_/.test(r)) return 'Gear set ' + r.split('_')[1];
+  return r.replace(/_/g, ' ') + (r === 'BC' ? ' · car audio' : '');
+}
+function refOf(fid) { return S.extras?.rows?.refs?.[fid]; }
+function refOk(fid, v) { const r = refOf(fid); if (!r || v === undefined || v === null || v === 'None') return true; return (S.extras.rows.options[r.table] || []).includes(v); }
+function gearsRow(fid) { return refOf(fid)?.table === 'DT_Gears'; }
+function rowsFor(match) {
+  const ids = S.car.fields.filter(f => match(f.id)).map(f => f.id);
+  const have = new Set(ids);
+  for (const c of S.compare) for (const f of (S.stock[c]?.fields || [])) if (match(f.id) && !have.has(f.id)) { have.add(f.id); ids.push(f.id); }
+  for (const f of Object.keys(S.edits)) if (match(f) && !have.has(f)) { have.add(f); ids.push(f); }
+  return ids.filter(id => !/\.Table$/.test(P(id)) && !(fmap(S.car)[id]?.type === 'Map'));
+}
+function fieldOf(fid) {
+  const mine = fmap(S.car)[fid];
+  if (mine) return mine;
+  for (const c of S.compare) { const f = S.stock[c] && fmap(S.stock[c])[fid]; if (f) return {...f, missing:true}; }
+  return {id:fid, type:'Str', missing:true};
+}
+function fieldsPanel(match, title) {
+  let ids = rowsFor(match);
+  if (S.search) ids = ids.filter(id => (label(id) + ' ' + id + ' ' + (descOf(id)?.text || '')).toLowerCase().includes(S.search));
+  if (!ids.length) return `<div class="panel pb note">${S.search ? 'Nothing matches.' : 'No values in this section.'}</div>`;
+  let h = `<div class="panel"><div class="ph">${esc(title)}<span class="grow"></span><small>click a coloured value to copy it · hover for what it does</small></div>`;
+  let g = null;
+  for (const id of ids) {
+    const gg = groupOf(id);
+    if (gg !== g) { g = gg; h += `<div class="grp">${esc(g)}<span class="grow"></span>${S.compare.length ? `<select data-cg="${esc(g)}"><option value="">Copy group from…</option>${S.compare.map(c => `<option value="${esc(c)}">${esc(cname(c))}</option>`).join('')}</select>` : ''}</div>`; }
+    h += fieldRow(id);
+  }
+  return h + '</div>';
+}
+function gearTxt(v) { return S.gears[v] !== undefined ? `<span class="r">${S.gears[v].toFixed(3)}</span>` : ''; }
+function fieldRow(fid) {
+  const f = fieldOf(fid);
+  const edited = fid in S.edits;
+  const v = cur(fid);
+  const sv = S.compare.map(c => [c, stockVal(c, fid)]);
+  let me;
+  if (f.missing && !edited) {
+    const first = sv.find(x => x[1] !== undefined);
+    me = `<span class="dflt">class default</span>` + (first ? ` <button class="small setdef" data-f="${esc(fid)}" data-c="${esc(first[0])}" title="Store a value for this car (copied from ${esc(cname(first[0]))}), then edit it">Set</button>` : '');
+  } else me = inputFor(fid, f, v);
+  if (gearsRow(fid)) me += gearTxt(v);
+  if (!refOk(fid, v)) me += `<span class="tagx badrow" title="The game looks this row up in ${esc(refOf(fid).table)}; it does not exist there">not in ${esc(refOf(fid).table)}</span>`;
+  if (edited) me += `<span class="x" data-x="${esc(fid)}" title="Back to the built value">↺</span><span class="was">built ${f.missing ? 'class default' : esc(fmt(S.edits[fid].was))}</span>`;
+  const nums = sv.map(x => x[1]).filter(x => typeof x === 'number');
+  if (typeof v === 'number' && nums.length >= 2 && !f.missing) {
+    if (v > Math.max(...nums) * 1.0001) me += '<span class="tagx hi">▲ above all</span>';
+    else if (v < Math.min(...nums) * 0.9999) me += '<span class="tagx lo">▼ below all</span>';
+  }
+  let cv = sv.map(([c, x]) => isST(x) ? `<span class="cv na" style="color:${ccol(c)}" title="${esc(cname(c))}: localized text, not copied">${esc(fmt(x))}</span>` : x === undefined ? `<span class="cv na" style="color:${ccol(c)}" title="${esc(cname(c))}: class default">default</span>`
+    : `<span class="cv" data-copy="${esc(c)}" data-f="${esc(fid)}" style="color:${ccol(c)}" title="${esc(cname(c))} · click to copy">${esc(fmt(x))}${gearsRow(fid) ? gearTxt(x) : ''}</span>`).join('');
+  if (typeof v === 'number' && nums.length) {
+    const all = [v, ...nums], lo = Math.min(...all), hi = Math.max(...all), sp = hi - lo || 1;
+    const pos = x => (8 + 84 * (x - lo) / sp).toFixed(1);
+    cv = `<span class="track">${sv.filter(x => typeof x[1] === 'number').map(([c, x]) => `<i style="left:${pos(x)}%;background:${ccol(c)}"></i>`).join('')}<i class="me" style="left:${pos(v)}%"></i></span>` + cv;
+  }
+  const d = descOf(fid);
+  return `<div class="row ${S.focus === fid ? 'focus' : ''}" data-row="${esc(fid)}"><div class="nm" title="${esc(d ? d.text + '  [' + (TAGNAME[d.tag] || d.tag) + ']' : '')}">${esc(label(fid))}<span class="p">${esc(R(fid))} · ${esc(P(fid))}</span></div><div class="me ${edited ? 'edited' : ''}">${me}</div><div class="cvs">${cv}</div></div>`;
+}
+function enumOptions(fid, v) {
+  const s = new Set([v]);
+  for (const c of Object.values(S.stock)) { const x = fmap(c)[fid]; if (x) s.add(x.value); }
+  return [...s].filter(x => x !== undefined && x !== null);
+}
+function inputFor(fid, f, v, cls) {
+  const d = `data-f="${esc(fid)}" data-t="${f.type}"`;
+  if (f.type === 'Bool') return `<input type="checkbox" ${d} ${v ? 'checked' : ''}>`;
+  if (f.type === 'Float' || f.type === 'Int') return `<input type="number" step="any" ${d} value="${esc(fmt(v))}" class="${cls || ''}">`;
+  if (f.type === 'Enum') return `<select ${d}>` + enumOptions(fid, v).map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('') + '</select>';
+  if (f.type === 'Object' || f.type === 'Map') return `<span class="subtle" title="References are not edited here">${esc(fmt(v))}</span>`;
+  const ref = refOf(fid);
+  if (ref && ref.table !== 'DT_Gears') {
+    const opts = S.extras.rows.options[ref.table] || [];
+    return `<select ${d}>` + (opts.includes(v) ? '' : `<option selected>${esc(v)}</option>`) + opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('') + '</select>';
+  }
+  return `<input type="text" ${d} value="${esc(v)}" ${gearsRow(fid) ? 'list="gearrows"' : ''} class="${cls || ''}">`;
+}
+function readInput(el) {
+  const t = el.dataset.t;
+  return t === 'Bool' ? el.checked : t === 'Float' ? parseFloat(el.value) : t === 'Int' ? parseInt(el.value, 10) : el.value;
+}
+function wire() {
+  document.querySelectorAll('#content [data-f][data-t]').forEach(el => {
+    el.onchange = () => {
+      const t = el.dataset.t, fid = el.dataset.f, v = readInput(el);
+      if ((t === 'Float' || t === 'Int') && !Number.isFinite(v)) { el.value = fmt(cur(fid)); return; }
+      if (gearsRow(fid) && !(v in S.gears) && !confirm(`"${v}" is not a DT_Gears row (stock or this car's table). The game would not find it. Keep it anyway?`)) { el.value = cur(fid); return; }
+      setEdit(fid, v);
+      if (fid === 'DA|main|SupportedWheels.Row' || fid === 'DA|main|DefaultCompound.Row') S.tyres = Object.fromEntries(Object.entries(S.tyres).filter(([k]) => !k.startsWith('me|')));
+      if (fid === 'DA|main|ScreenName') $('title').textContent = v;
+      S.focus = fid; render();
+    };
+  });
+  document.querySelectorAll('#content [data-x]').forEach(el => el.onclick = () => { delete S.edits[el.dataset.x]; refreshStatus(); render(); });
+  document.querySelectorAll('#content .setdef').forEach(el => el.onclick = () => { copyValue(el.dataset.c, el.dataset.f); render(); });
+  document.querySelectorAll('#content [data-copy]').forEach(el => el.onclick = () => { if (copyValue(el.dataset.copy, el.dataset.f)) { S.focus = el.dataset.f; render(); } });
+  document.querySelectorAll('#content [data-cg]').forEach(el => el.onchange = () => {
+    const c = el.value; if (!c) return; const g = el.dataset.cg;
+    const sec = SECTIONS.find(s => s.key === S.section);
+    const ids = rowsFor(S.search ? (id => R(id) !== 'Presets') : sec.m).filter(id => groupOf(id) === g && stockVal(c, id) !== undefined && cur(id) !== stockVal(c, id));
+    if (!ids.length) { alert('Nothing to copy: every value of this group already matches ' + cname(c) + ' (or it has none).'); el.value = ''; return; }
+    if (!confirm(`Copy ${ids.length} value(s) of "${g}" from ${cname(c)}?\n\n` + ids.slice(0, 25).map(id => label(id) + ': ' + fmt(cur(id)) + ' → ' + fmt(stockVal(c, id))).join('\n') + (ids.length > 25 ? '\n…' : ''))) { el.value = ''; return; }
+    ids.forEach(id => copyValue(c, id)); render();
+  });
+  document.querySelectorAll('#content [data-row]').forEach(el => el.onmouseenter = () => { if (S.focus !== el.dataset.row) { S.focus = el.dataset.row; renderDetail(); } });
+  document.querySelectorAll('#content .legend span[data-s]').forEach(el => el.onclick = () => {
+    const k = el.dataset.s; S.hidden.has(k) ? S.hidden.delete(k) : S.hidden.add(k);
+    localStorage.setItem('tuner.hidden', JSON.stringify([...S.hidden])); render();
+  });
+  wireCurves(); wireLab(); wireOverview(); wirePack();
+}
+
+// ------------------------------------------------------------- detail panel
+function renderDetail() {
+  const fid = S.focus;
+  document.querySelectorAll('#content .row').forEach(r => r.classList.toggle('focus', r.dataset.row === fid));
+  if (!fid) {
+    const sec = SECTIONS.find(s => s.key === S.section);
+    $('detail').innerHTML = `<div class="panel pb"><div class="dg">${esc(S.car.id)}</div><div class="dt">${esc(S.search ? 'Search' : sec.title)}</div>
+      <div class="dd">${esc(SECTION_NOTES[sec.key] || '')}</div>
+      <div class="dd" style="margin-top:14px;color:var(--muted)">Hover a setting to see what it controls and how the compared cars set it. Coloured values are the stock cars: click one to copy it, or copy a whole group from its heading.</div></div>` + tuneBox();
+    return;
+  }
+  const f = fieldOf(fid), d = descOf(fid);
+  const keys = series();
+  const vals = keys.map(s => ({...s, v: valOf(s.key, fid)}));
+  const nums = vals.map(x => x.v).filter(x => typeof x === 'number');
+  const mx = nums.length ? Math.max(...nums.map(Math.abs)) || 1 : 1;
+  let h = `<div class="panel pb"><div class="dg">${esc(groupOf(fid))}</div><div class="dt">${esc(label(fid))}</div>`;
+  h += d ? `<div class="dd">${esc(d.text)}</div><span class="pill ${d.tag}">${esc(TAGNAME[d.tag] || d.tag)}</span>` : `<div class="dd subtle">No description yet for this field.</div>`;
+  if (refOf(fid)) h += `<div class="dd" style="margin-top:10px">Row of <b>${esc(refOf(fid).table)}</b>${refOk(fid, cur(fid)) ? ' <span class="ok">· found</span>' : ' <span class="bad">· not found: the game will not load it</span>'}</div>`;
+  h += `<div class="dvals">` + vals.map(x => {
+    const w = typeof x.v === 'number' ? Math.min(100, Math.abs(x.v) / mx * 100) : 0;
+    const t = x.v === undefined ? '<span class="dflt">class default</span>' : esc(fmt(x.v)) + (gearsRow(fid) && S.gears[x.v] !== undefined ? ` <span class="ratio">${S.gears[x.v].toFixed(3)}</span>` : '');
+    const cp = x.key !== 'me' && x.v !== undefined && x.v !== cur(fid) ? ` <button class="small" data-dcopy="${esc(x.key)}" title="Copy this value">Copy</button>` : '';
+    return `<div class="dv"><span class="nmx" style="color:${x.color}">${esc(x.key === 'me' ? 'This car' : x.name)}</span><span class="bar">${typeof x.v === 'number' ? `<span style="width:${w}%;background:${x.color}"></span>` : ''}</span><span>${t}${cp}</span></div>`;
+  }).join('') + '</div>';
+  if (fid in S.edits) h += `<div class="dd" style="margin-top:10px;color:var(--gold)">Built value: ${esc(f.missing ? 'class default' : fmt(S.edits[fid].was))}</div>`;
+  h += `<div class="dpath">${esc(fid)}</div></div>` + tuneBox();
+  $('detail').innerHTML = h;
+  $('detail').querySelectorAll('[data-dcopy]').forEach(el => el.onclick = () => { copyValue(el.dataset.dcopy, fid); render(); });
+}
+function tuneBox() {
+  const n = editCount(), inst = S.car.installed || {}, li = S.car.tune.last_install;
+  const st = inst.on ? (inst.stale ? '<span class="bad">installed, made from an older version of the mod: install again</span>' : '<span class="ok">installed</span>')
+    : inst.off ? 'installed but switched off' : 'not installed';
+  return `<div class="panel"><div class="ph">Tune</div><div class="pb note">${n} change${n === 1 ? '' : 's'}${isDirty() ? ' · not saved' : ''} · in game: ${st}.<br>
+    <b>Save</b> keeps the tune in the launcher; <b>Install in game</b> writes it into copies of this car's packages and installs them as its own tune pak (<code>~mods\\AcrLauncher Tunes</code>), loaded over the mod. The mod's own files are never changed.` +
+    (li ? `<br><br>Last install ${esc(li.time)}: ${li.packages.map(p => esc(p.role) + ' ' + (p.readback === 'ok' ? '<span class="ok">ok</span>' : '<span class="bad">problem</span>')).join(', ')}` : '') + '</div></div>';
+}
+const SECTION_NOTES = {
+  overview: 'Menu card, description and the headline numbers. The menu card (DT_Cars) is display only: power, torque and weight there do not drive the physics. In the launcher it is shown only: the merged tables pak owns DT_Cars.',
+  chassis: 'Mass, inertia, body stiffness and the axle layout. CgLocation is the front weight share.',
+  engine: 'ACR engine: torque = friction + throttle × (ρ / DensityCurve) × (TorqueCurve − friction). The torque curve includes boost.',
+  turbo: 'Turbo specs. On boosted cars the density curve shows how much boost the torque curve was made with.',
+  drivetrain: 'Gear sets are DT_Gears tooth rows a//b; overall ratio = gear × primary × centre × centre-to-axle × axle diff. The setup picks the gear set and diff ratios per surface.',
+  suspension: 'Springs (wheel rate), dampers, ARBs, and the geometry hard points (metres from the wheel centre: X inward, Y up, Z forward).',
+  brakes: 'Brake torque is built from pedal force, pedal ratio, master cylinders, caliper area, disc radius and pad friction.',
+  steering: 'Road-wheel angle at full lock = SteerLock × CFactor (stock cars 13-27.4°).',
+  electronics: 'Traction control and ABS maps.',
+  tyres: 'ACR has no per-car tyre model: the wheel set row picks shared compounds, which carry the size and every tyre value.',
+  setup: 'The setup the game loads at the start of a stage: base values, then each surface\'s overrides, plus the ranges the setup screen allows.',
+  sound: 'In-game sound levels (BC CarAudio), exhaust pops (PhysicsFX) and the sound lab.',
+  other: 'Every remaining stored value.',
+};
+
+// ------------------------------------------------------------- charts
+function legend(name, ser) {
+  return `<div class="legend">` + ser.map(s => `<span data-s="${esc(s.key)}" class="${S.hidden.has(s.key) ? 'off' : ''}" title="Show / hide"><i style="background:${s.color};${s.dash ? 'background:repeating-linear-gradient(90deg,' + s.color + ' 0 5px,transparent 5px 8px)' : ''}"></i>${esc(s.name)}${s.note ? ` <small>${esc(s.note)}</small>` : ''}</span>`).join('') + '</div>';
+}
+const CHARTS = {};
+function chartBox(id, title, h, ser, extra) {
+  CHARTS[id] = {h};
+  return `<div class="panel"><div class="ph">${title}${extra || ''}</div><div class="cbox"><canvas id="cv_${id}" style="height:${h}px"></canvas></div>${legend(id, ser)}</div>`;
+}
+function setupCanvas(id) {
+  const cv = $('cv_' + id); if (!cv) return null;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = CHARTS[id].h;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  return {ctx, W, H};
+}
+function axes(ctx, W, H, o) {   // o: {L,R,T,B, x0,x1, y0,y1, y20,y21, xstep, ylab, y2lab, xlab, yfmt}
+  const X = x => o.L + (W - o.L - o.R) * (x - o.x0) / (o.x1 - o.x0);
+  const Y = y => o.T + (H - o.T - o.B) * (1 - (y - o.y0) / (o.y1 - o.y0));
+  const Y2 = o.y21 !== undefined ? (y => o.T + (H - o.T - o.B) * (1 - (y - o.y20) / (o.y21 - o.y20))) : null;
+  ctx.font = '12px Bahnschrift, Segoe UI'; ctx.fillStyle = '#7d838b'; ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1;
+  for (let x = Math.ceil(o.x0 / o.xstep) * o.xstep; x <= o.x1 + 1e-9; x += o.xstep) { ctx.beginPath(); ctx.moveTo(X(x), o.T); ctx.lineTo(X(x), H - o.B); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(o.xfmt ? o.xfmt(x) : x, X(x), H - o.B + 16); }
+  for (let i = 0; i <= 5; i++) { const y = o.y0 + (o.y1 - o.y0) * i / 5; ctx.beginPath(); ctx.moveTo(o.L, Y(y)); ctx.lineTo(W - o.R, Y(y)); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.fillText((o.yfmt || (v => v.toFixed(0)))(y), o.L - 6, Y(y) + 4);
+    if (Y2) { ctx.textAlign = 'left'; ctx.fillText((o.y20 + (o.y21 - o.y20) * i / 5).toFixed(0), W - o.R + 6, Y(y) + 4); } }
+  ctx.textAlign = 'left'; ctx.fillStyle = '#9aa0a8'; ctx.font = '600 12px Bahnschrift, Segoe UI';
+  if (o.ylab) ctx.fillText(o.ylab, 6, 12);
+  if (o.y2lab) { ctx.textAlign = 'right'; ctx.fillText(o.y2lab, W - 4, 12); }
+  if (o.xlab) { ctx.textAlign = 'right'; ctx.fillText(o.xlab, W - o.R, H - 4); }
+  ctx.textAlign = 'left';
+  return {X, Y, Y2};
+}
+function line(ctx, pts, X, Y, color, w, dash, alpha) {
+  if (!pts || !pts.length) return;
+  ctx.strokeStyle = color; ctx.lineWidth = w || 1.8; ctx.setLineDash(dash || []); ctx.globalAlpha = alpha ?? 1;
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))); ctx.stroke();
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+}
+const kw = p => p[0] * p[1] * 2 * Math.PI / 60000;
+function curveSeries(name) {
+  const out = [];
+  if (S.curves[name]) out.push({key:'built', name: 'As built', color: '#8a8f96', dash: true, pts: S.car.curves[name]});
+  out.push({key:'me', name: S.car.name + (S.curves[name] ? ' (tuned)' : ''), color: ME, pts: curveOf('me', name), w: 2.6});
+  S.compare.forEach(c => { const pts = curveOf(c, name); out.push({key:c, name: cname(c), color: ccol(c), pts, note: pts ? '' : '(no curve)'}); });
+  return out.map(s => {
+    if (name === 'torque' && s.pts && s.pts.length) { const tq = s.pts.reduce((a, b) => b[1] > a[1] ? b : a), pw = s.pts.reduce((a, b) => kw(b) > kw(a) ? b : a);
+      s.note = `${tq[1].toFixed(0)} Nm @ ${tq[0]} · ${(kw(pw) / 0.7457).toFixed(0)} bhp @ ${pw[0]}`; }
+    return s; });
+}
+function drawTorque(id) {
+  const c = setupCanvas(id); if (!c) return; const {ctx, W, H} = c;
+  const ser = curveSeries('torque').filter(s => s.pts && !S.hidden.has(s.key));
+  let xm = 1000, ym = 10, pm = 10;
+  ser.forEach(s => s.pts.forEach(p => { xm = Math.max(xm, p[0]); ym = Math.max(ym, p[1]); pm = Math.max(pm, kw(p)); }));
+  const {X, Y, Y2} = axes(ctx, W, H, {L:48, R:48, T:20, B:26, x0:0, x1:xm, y0:0, y1:ym * 1.1, y20:0, y21:pm * 1.1, xstep: xm > 8000 ? 1000 : 500, ylab:'Nm', y2lab:'kW (thin)', xlab:'rpm'});
+  ser.forEach(s => { line(ctx, s.pts, X, Y, s.color, s.w || 1.8, s.dash ? [6, 4] : null); line(ctx, s.pts.map(p => [p[0], kw(p)]), X, Y2, s.color, 1, s.dash ? [6, 4] : null, .75); });
+}
+function drawSimple(id, name, ylab, yfmt, transform) {
+  const c = setupCanvas(id); if (!c) return; const {ctx, W, H} = c;
+  const ser = (CHART_SERIES[id] || curveSeries(name)).filter(s => s.pts && !S.hidden.has(s.key)).map(s => ({...s, pts: transform ? transform(s) : s.pts}));
+  let xm = 1000, ym = -Infinity, y0 = Infinity;
+  ser.forEach(s => s.pts.forEach(p => { xm = Math.max(xm, p[0]); ym = Math.max(ym, p[1]); y0 = Math.min(y0, p[1]); }));
+  if (!isFinite(ym)) { ym = 1; y0 = 0; }
+  const pad = (ym - y0) * 0.08 || 0.1;
+  const {X, Y} = axes(ctx, W, H, {L:52, R:16, T:20, B:26, x0:0, x1:xm, y0: Math.min(0, y0 - pad) === 0 && y0 >= 0 && name !== 'density' ? 0 : y0 - pad, y1: ym + pad, xstep: xm > 8000 ? 1000 : 500, ylab, xlab:'rpm', yfmt});
+  ser.forEach(s => line(ctx, s.pts, X, Y, s.color, s.w || 1.8, s.dash ? [6, 4] : null));
+}
+const CHART_SERIES = {};
+const DRAW = {};
+function drawAll() { for (const id in DRAW) if ($('cv_' + id)) DRAW[id](id); }
+
+// ------------------------------------------------------------- section visuals
+const VIZ = {}, ASYNC = {};
+ASYNC.install = () => packStatus();
+const n0 = (x, d) => typeof x === 'number' ? x : d;
+VIZ.chassis = () => {
+  const ser = series();
+  const svgs = ser.filter(s => !S.hidden.has(s.key)).map(s => {
+    const g = k => valOf(s.key, 'DA|main|' + k);
+    return {s, wb: n0(g('Suspensions.Wheelbase'), null), tf: n0(g('Suspensions.TrackFront'), null), tr: n0(g('Suspensions.TrackRear'), null), cg: n0(g('Suspensions.CgLocation'), null), m: g('MassKG')};
+  }).filter(x => x.wb && x.tf && x.tr);
+  const maxwb = Math.max(2.2, ...svgs.map(x => x.wb)), maxt = Math.max(1.4, ...svgs.map(x => Math.max(x.tf, x.tr)));
+  const SW = 520, SH = 330, sc = Math.min((SH - 60) / maxwb, (SW - 160) / maxt);
+  let svg = `<svg viewBox="0 0 ${SW} ${SH}" width="100%" style="max-height:340px">`;
+  const cx = SW / 2, fy = 30 + (SH - 60 - maxwb * sc) / 2;
+  svg += `<text x="${cx}" y="16" fill="#7d838b" font-size="12" text-anchor="middle">FRONT</text>`;
+  svgs.forEach((x, i) => {
+    const me = x.s.key === 'me', w = me ? 2.5 : 1.4, ry = fy + x.wb * sc, c = x.s.color, tw = 0.21 * sc, tl = 0.62 * sc;
+    for (const [y, t] of [[fy, x.tf], [ry, x.tr]]) { svg += `<line x1="${cx - t / 2 * sc}" y1="${y}" x2="${cx + t / 2 * sc}" y2="${y}" stroke="${c}" stroke-width="${w}" opacity=".8"/>`;
+      for (const sx of [-1, 1]) svg += `<rect x="${cx + sx * t / 2 * sc - tw / 2}" y="${y - tl / 2}" width="${tw}" height="${tl}" fill="none" stroke="${c}" stroke-width="${w}"/>`; }
+    svg += `<line x1="${cx}" y1="${fy}" x2="${cx}" y2="${ry}" stroke="${c}" stroke-width="${w}" opacity=".35"/>`;
+    if (x.cg !== null) { const cy = fy + (1 - x.cg) * x.wb * sc; svg += `<circle cx="${cx}" cy="${cy}" r="${me ? 7 : 5}" fill="none" stroke="${c}" stroke-width="2"/><line x1="${cx - 10}" y1="${cy}" x2="${cx + 10}" y2="${cy}" stroke="${c}"/>`; }
+    svg += `<text x="${SW - 6}" y="${40 + i * 16}" fill="${c}" font-size="13" text-anchor="end">${esc(x.wb.toFixed(3))} m · ${(x.cg !== null ? (x.cg * 100).toFixed(1) + '% front' : 'cg ?')}</text>`;
+  });
+  svg += '</svg>';
+  const mass = ser.map(s => ({...s, m: valOf(s.key, 'DA|main|MassKG')})).filter(x => typeof x.m === 'number');
+  const mm = Math.max(...mass.map(x => x.m), 1);
+  const bars = mass.map(x => `<div class="dv"><span class="nmx" style="color:${x.color}">${esc(x.key === 'me' ? 'This car' : x.name)}</span><span class="bar"><span style="width:${x.m / mm * 100}%;background:${x.color}"></span></span><span>${fmt(x.m)} kg</span></div>`).join('');
+  return `<div class="vizgrid"><div class="panel"><div class="ph">Axles & weight split <small>top view, CG = front share</small></div><div class="pb">${svg}</div>${legend('chassis', ser)}</div>
+    <div class="panel"><div class="ph">Sprung mass <small>MassKG, without the hubs</small></div><div class="pb">${bars}</div></div></div>`;
+};
+VIZ.engine = () => {
+  CHART_SERIES.fric = null;
+  const fr = series().map(s => {
+    const g = k => valOf(s.key, 'DA|main|EngineData.' + k);
+    const A = g('EngineFMEP.A'), B = g('EngineFMEP.B'), C = g('EngineFMEP.C'), L = g('EngineLiters'), lim = g('Limiter') || 8000;
+    const ok = [A, B, C, L].every(x => typeof x === 'number');
+    const pts = ok ? Array.from({length: Math.ceil(lim / 250) + 1}, (_, i) => { const r = i * 250, x = r / 1000; return [r, r < 100 ? 0 : (A * x * x + B * x + C) * L * 15.9155 / 2]; }) : null;
+    return {...s, pts, note: ok ? '' : '(FMEP or liters not stored)'};
+  });
+  CHART_SERIES.fric = fr;
+  DRAW.torque = drawTorque; DRAW.density = id => drawSimple(id, 'density', 'kg/m³', v => v.toFixed(2)); DRAW.fric = id => drawSimple(id, null, 'Nm', v => v.toFixed(0));
+  return chartBox('torque', 'Torque & power', 340, curveSeries('torque'), S.curves.torque ? ' <small style="color:var(--gold)">edited</small>' : '') + curveTools('torque') +
+    `<div class="vizgrid">${chartBox('density', 'Intake density', 240, curveSeries('density'), S.curves.density ? ' <small style="color:var(--gold)">edited</small>' : '')}${chartBox('fric', 'Engine friction <small>FMEP × liters, engine braking</small>', 240, fr)}</div>` + curveTools('density');
+};
+VIZ.turbo = () => {
+  CHART_SERIES.boost = series().map(s => { const d = curveOf(s.key, 'density'); return {...s, pts: d ? d.map(p => [p[0], p[1] / 1.2044 - 1]) : null}; });
+  DRAW.boost = id => drawSimple(id, null, 'ρ / ρ₀ − 1', v => v.toFixed(2));
+  return chartBox('boost', 'Boost the torque curve was made at <small>density curve / 1.2044 − 1 (sea level air)</small>', 260, CHART_SERIES.boost);
+};
+function gearInfo(key) {
+  const g = (fid) => valOf(key, fid);
+  const base = 'Presets|PhysicsCarSetup|DrivetrainSetupData.';
+  const row = n => g(base + n + '.Row') || g('DA|main|' + n + '.Row');
+  const gs = g(base + 'GearsSet.Row') || g('DA|main|DefaultGearsSet.Row');
+  const m = gs && /Set(\d+)$/.exec(gs); const role = 'GearSet_' + (m ? m[1] : '0');
+  const gears = []; for (let i = 0; g(`${role}|main|Data.Gears[${i}].Row`) !== undefined; i++) gears.push(S.gears[g(`${role}|main|Data.Gears[${i}].Row`)]);
+  const prim = S.gears[g(`${role}|main|Data.PrimaryGear.Row`)] || 1;
+  const r = n => S.gears[row(n) || '25//25'] || 1;
+  const trac = String(g('DA|main|Drivetrain.TractionType') || '');
+  const fin = /RWD/.test(trac) ? r('CentreDiffRatio') * r('CentreDiffToRearRatio') * r('RearDiffRatio') : r('CentreDiffRatio') * r('CentreDiffToFrontRatio') * r('FrontDiffRatio');
+  return {gears, prim, fin, set: gs, lim: g('DA|main|EngineData.Limiter')};
+}
+VIZ.drivetrain = () => `<div class="panel"><div class="ph">Speed at the limiter per gear <small>default (base) setup gear set, ${'tarmac soft rear tyre radius'}</small></div><div class="pb" id="gearviz"><span class="note">Reading tyre sizes…</span></div>${legend('gears', series())}</div>`;
+ASYNC.drivetrain = async () => {
+  const ser = series();
+  const rad = await Promise.all(ser.map(async s => { const t = await tyreSummary(s.key); return t?.rear?.physics?.radius || null; }));
+  const rows = ser.map((s, i) => ({...s, ...gearInfo(s.key), rad: rad[i]})).filter(x => !S.hidden.has(x.key));
+  const ng = Math.max(0, ...rows.map(x => x.gears.length));
+  const sp = (x, gi) => x.gears[gi] && x.rad && x.lim ? x.lim * 2 * Math.PI / 60 * x.rad / (x.gears[gi] * x.prim * x.fin) * 3.6 : null;
+  const all = rows.flatMap(x => x.gears.map((_, gi) => sp(x, gi))).filter(Boolean); const mx = Math.max(100, ...all);
+  let h = `<table class="gtable"><tr><th style="width:70px">Gear</th><th></th></tr>`;
+  for (let gi = 0; gi < ng; gi++) h += `<tr><td style="font-size:20px">${gi + 1}</td><td>` + rows.map(x => { const v = sp(x, gi);
+    return `<div style="display:flex;align-items:center;gap:8px;margin:2px 0"><div style="height:9px;width:${v ? v / mx * 75 : 0}%;background:${x.color}"></div><span style="color:${x.color}">${v ? v.toFixed(0) + ' km/h' : '—'}</span><span class="subtle" style="font-size:11px">${x.gears[gi] ? x.gears[gi].toFixed(3) : ''}</span></div>`; }).join('') + '</td></tr>';
+  h += `<tr><td class="sub">Final</td><td class="sub">` + rows.map(x => `<span style="color:${x.color};margin-right:14px">${(x.fin * x.prim).toFixed(3)} · ${esc(x.set || '?')} · r ${x.rad ? x.rad.toFixed(3) + ' m' : '?'} · ${x.lim || '?'} rpm</span>`).join('') + '</td></tr></table>';
+  const el = $('gearviz'); if (el) el.innerHTML = h;
+};
+function joints(key, role) {
+  const v = key === 'me' ? S.car : S.stock[key]; if (!v) return null;
+  const g = fid => valOf(key, fid);
+  const js = [];
+  for (let i = 0; g(`${role}|main|Joints[${i}].Name`) !== undefined; i++) {
+    const p = `${role}|main|Joints[${i}].`;
+    const a = ['X', 'Y'].map(c => g(`${p}Attachment_Inside.Attachment_Inside#${c}`)), b = ['X', 'Y'].map(c => g(`${p}Attachment_Outside.Attachment_Outside#${c}`));
+    if (a.every(x => typeof x === 'number') && b.every(x => typeof x === 'number')) js.push({name: g(p + 'Name'), a, b, steer: g(p + 'IsSteeringRod')});
+  }
+  const pt = n => ['X', 'Y'].map(c => g(`${role}|main|${n}.${n}#${c}`));
+  const spring = [pt('SpringCarAttachment'), pt('SpringHubAttachment')];
+  return {js, spring: spring.every(p => p.every(x => typeof x === 'number')) ? spring : null};
+}
+function suspSvg(role) {
+  const ser = series().filter(s => !S.hidden.has(s.key));
+  const data = ser.map(s => ({s, j: joints(s.key, role)})).filter(x => x.j && x.j.js.length);
+  if (!data.length) return '<p class="note">No joint geometry stored.</p>';
+  let xs = [0.25, -0.05], ys = [-0.35, 0.45];
+  data.forEach(d => d.j.js.forEach(j => { xs.push(j.a[0], j.b[0]); ys.push(j.a[1], j.b[1]); }));
+  const x0 = Math.min(...xs) - 0.05, x1 = Math.max(...xs) + 0.05, y0 = Math.min(...ys) - 0.05, y1 = Math.max(...ys) + 0.05;
+  const SW = 460, SH = 330, sc = Math.min(SW / (x1 - x0), SH / (y1 - y0));
+  const X = x => (x - x0) * sc + (SW - (x1 - x0) * sc) / 2, Y = y => SH - ((y - y0) * sc + (SH - (y1 - y0) * sc) / 2);
+  let svg = `<svg viewBox="0 0 ${SW} ${SH}" width="100%" style="max-height:340px">`;
+  const t = data.find(d => d.s.key === 'me');
+  svg += `<rect x="${X(-0.11)}" y="${Y(0.32)}" width="${0.22 * sc}" height="${0.64 * sc}" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.25)"/><text x="${X(0)}" y="${Y(-0.36)}" fill="#7d838b" font-size="11" text-anchor="middle">WHEEL</text>`;
+  svg += `<line x1="${X(x0)}" y1="${Y(0)}" x2="${X(x1)}" y2="${Y(0)}" stroke="rgba(255,255,255,.08)"/><text x="${SW - 4}" y="14" fill="#7d838b" font-size="11" text-anchor="end">INWARD →</text>`;
+  data.forEach(d => {
+    const me = d.s.key === 'me', c = d.s.color;
+    d.j.js.forEach(j => { svg += `<line x1="${X(j.a[0])}" y1="${Y(j.a[1])}" x2="${X(j.b[0])}" y2="${Y(j.b[1])}" stroke="${c}" stroke-width="${me ? 3 : 1.6}" ${j.steer ? 'stroke-dasharray="5 3"' : ''} opacity="${me ? 1 : .85}"><title>${esc(j.name)}</title></line>`;
+      for (const p of [j.a, j.b]) svg += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="${me ? 3.5 : 2.5}" fill="${c}"/>`; });
+    if (d.j.spring) svg += `<line x1="${X(d.j.spring[0][0])}" y1="${Y(d.j.spring[0][1])}" x2="${X(d.j.spring[1][0])}" y2="${Y(d.j.spring[1][1])}" stroke="${c}" stroke-width="${me ? 6 : 4}" opacity=".35"/>`;
+  });
+  return svg + '</svg>';
+}
+VIZ.suspension = () => {
+  const ser = series();
+  const val = (k, f) => valOf(k, 'DA|main|Suspensions.' + f);
+  const items = [['Spring F', 'HubFront.K', 'N/m'], ['Spring R', 'HubRear.K', 'N/m'], ['ARB F', 'ARBFront.K', 'N/m'], ['ARB R', 'ARBRear.K', 'N/m'],
+    ['Slow bump F', 'HubFront.Damper.Slow.Bump', ''], ['Slow rebound F', 'HubFront.Damper.Slow.Rebound', ''], ['Ride height F', 'HubFront.AdjusterRing', 'm'], ['Ride height R', 'HubRear.AdjusterRing', 'm']];
+  let bars = '<table class="gtable">' + items.map(([n, f, u]) => {
+    const vs = ser.map(s => ({...s, v: val(s.key, f)})), mx = Math.max(...vs.map(x => typeof x.v === 'number' ? Math.abs(x.v) : 0), 1e-9);
+    return `<tr><td style="width:110px">${n}</td><td>` + vs.map(x => `<div style="display:flex;align-items:center;gap:8px;margin:1px 0"><div style="height:7px;width:${typeof x.v === 'number' ? Math.abs(x.v) / mx * 70 : 0}%;background:${x.color}"></div><span style="color:${x.color};font-size:13px">${x.v === undefined ? '—' : fmt(x.v)}</span></div>`).join('') + `</td></tr>`; }).join('') + '</table>';
+  return `<div class="vizgrid"><div class="panel"><div class="ph">Front geometry <small>front view, joints X/Y (m), dashed = steering rod</small></div><div class="pb">${suspSvg('Suspension_Front')}</div>${legend('susf', ser)}</div>
+    <div class="panel"><div class="ph">Rear geometry</div><div class="pb">${suspSvg('Suspension_Rear')}</div>${legend('susr', ser)}</div></div>
+    <div class="panel"><div class="ph">Springs, bars, dampers <small>car data (the default setup overrides most of these per surface)</small></div><div class="pb">${bars}</div></div>`;
+};
+VIZ.brakes = () => `<div class="panel"><div class="ph">Balance & discs <small>front bias (hydraulic share) and the tarmac soft wheel's discs</small></div><div class="pb" id="brakeviz"><span class="note">Reading wheel sets…</span></div>${legend('brakes', series())}</div>`;
+ASYNC.brakes = async () => {
+  const ser = series().filter(s => !S.hidden.has(s.key));
+  const ty = await Promise.all(ser.map(s => tyreSummary(s.key)));
+  let h = '<table class="gtable"><tr><th>Car</th><th style="width:45%">Front bias</th><th>Discs F / R</th></tr>';
+  ser.forEach((s, i) => {
+    const b = valOf(s.key, 'DA|main|BrakesData.FrontBias'), t = ty[i];
+    const fd = t?.front?.disc_d_mm, rd = t?.rear?.disc_d_mm, ft = t?.front?.disc_t_mm, rt = t?.rear?.disc_t_mm;
+    const disc = (d, th) => d ? `<svg width="${d / 8 + 4}" height="${d / 8 + 4}" style="vertical-align:middle"><circle cx="${d / 16 + 2}" cy="${d / 16 + 2}" r="${d / 16}" fill="none" stroke="${s.color}" stroke-width="${Math.max(1.5, (th || 10) / 8)}"/><circle cx="${d / 16 + 2}" cy="${d / 16 + 2}" r="${d / 40}" fill="${s.color}" opacity=".4"/></svg> ${d} mm` : '—';
+    h += `<tr><td style="color:${s.color}">${esc(s.key === 'me' ? 'This car' : s.name)}</td><td>${typeof b === 'number' ? `<div style="display:flex;height:12px"><div style="width:${b * 100}%;background:${s.color}"></div><div style="flex:1;background:rgba(255,255,255,.08)"></div></div><span style="font-size:13px">${(b * 100).toFixed(1)}% front</span>` : '<span class="dflt">class default</span>'}</td><td>${disc(fd, ft)}<br>${disc(rd, rt)}</td></tr>`;
+  });
+  const el = $('brakeviz'); if (el) el.innerHTML = h + '</table>';
+};
+VIZ.steering = () => {
+  const ser = series();
+  const cards = ser.map(s => {
+    const lock = valOf(s.key, 'DA|main|SteerData.SteerLock'), cf = valOf(s.key, 'DA|main|SteerData.CFactor');
+    const rw = typeof lock === 'number' && typeof cf === 'number' ? lock * cf : null;
+    const wheel = `<svg viewBox="-60 -60 120 120" width="120" height="120"><g transform="rotate(${typeof lock === 'number' ? Math.min(lock, 540) : 0})"><circle r="48" fill="none" stroke="${s.color}" stroke-width="8"/><path d="M-46 4 L-14 10 L0 30 L14 10 L46 4" fill="none" stroke="${s.color}" stroke-width="7"/><circle r="12" fill="${s.color}" opacity=".6"/><rect x="-3" y="-56" width="6" height="12" fill="#fff"/></g></svg>`;
+    const road = `<svg viewBox="-60 -60 120 120" width="120" height="120"><line x1="0" y1="-55" x2="0" y2="55" stroke="rgba(255,255,255,.15)" stroke-dasharray="4 4"/><g transform="rotate(${rw || 0})"><rect x="-14" y="-38" width="28" height="76" rx="6" fill="none" stroke="${s.color}" stroke-width="4"/></g></svg>`;
+    return `<div class="panel" style="border-top:3px solid ${s.color}"><div class="ph" style="color:${s.color}">${esc(s.key === 'me' ? 'This car' : s.name)}</div><div class="pb" style="display:flex;gap:14px;align-items:center;justify-content:space-around">
+      <div style="text-align:center">${wheel}<div class="dt" style="font-size:22px;margin:4px 0 0">${lock !== undefined ? fmt(lock) + '°' : '—'}</div><div class="subtle">wheel lock</div></div>
+      <div style="text-align:center">${road}<div class="dt" style="font-size:22px;margin:4px 0 0">${rw !== null ? rw.toFixed(1) + '°' : '—'}</div><div class="subtle">road wheel (× ${cf !== undefined ? fmt(cf) : '?'})</div></div></div></div>`;
+  }).join('');
+  return `<div class="vizgrid">${cards}</div>`;
+};
+VIZ.tyres = () => `<div class="panel"><div class="ph">Wheel set <small>${esc(cur('DA|main|SupportedWheels.Row') || '')} · DT_WheelsSets → DT_Wheels → DT_Tires → compound DA</small></div><div class="pb" id="tyreviz"><span class="note">Reading wheel sets…</span></div></div>`;
+ASYNC.tyres = async () => {
+  const t = await tyresOf('me'); const el = $('tyreviz'); if (!el) return;
+  if (!t) { el.innerHTML = '<p class="note">No SupportedWheels row.</p>'; return; }
+  if (t.error) { el.innerHTML = `<p class="bad">${esc(t.error)}</p>`; return; }
+  const cmp = await Promise.all(S.compare.map(c => tyreSummary(c)));
+  const prof = (x, color) => x?.physics?.radius ? `<svg width="70" height="${x.physics.radius * 200 + 4}" style="vertical-align:middle"><rect x="2" y="2" width="${x.physics.width * 200}" height="${x.physics.radius * 200}" rx="6" fill="none" stroke="${color}" stroke-width="2"/></svg>` : '';
+  const ax = (x) => x ? `<b>${esc(x.dim || x.tire || '?')}</b> <span class="subtle">${esc(x.model || '')}</span><br><span class="subtle" style="font-size:12px">r ${x.physics?.radius?.toFixed(3) ?? '?'} m · w ${x.physics?.width?.toFixed(3) ?? '?'} m · μ ${x.physics?.mux?.toFixed(2) ?? '?'} / ${x.physics?.muy?.toFixed(2) ?? '?'} · ${x.physics?.p_ideal ?? '?'} psi · ${esc(x.physics?.asset || '')}</span>` : '—';
+  let h = '<table class="gtable"><tr><th>Compound</th><th>Front</th><th>Rear</th><th>Discs F / R</th></tr>';
+  t.compounds.forEach(c => { h += `<tr><td>${esc(c.compound)}</td><td>${prof(c.front, ME)} ${ax(c.front)}</td><td>${prof(c.rear, ME)} ${ax(c.rear)}</td><td class="sub">${c.front?.disc_d_mm || '?'} / ${c.rear?.disc_d_mm || '?'} mm</td></tr>`; });
+  h += '</table>';
+  if (S.compare.length) h += '<div class="grp" style="padding-left:0">Compared cars · default compound</div><table class="gtable">' + S.compare.map((c, i) => `<tr><td style="color:${ccol(c)};width:200px">${esc(cname(c))}</td><td>${prof(cmp[i]?.front, ccol(c))} ${ax(cmp[i]?.front)}</td><td>${prof(cmp[i]?.rear, ccol(c))} ${ax(cmp[i]?.rear)}</td></tr>`).join('') + '</table>';
+  el.innerHTML = h;
+};
+VIZ.sound = () => '';
+
+// ------------------------------------------------------------- curve editing
+function curveTools(name) {
+  const pts = curveOf('me', name), built = S.car.curves[name];
+  if (!Array.isArray(pts)) return '';
+  return `<div class="panel"><div class="ph">${name === 'torque' ? 'Torque curve points' : 'Density curve points'} <small>FC_${esc(S.car.id)}_${name === 'torque' ? 'Torque' : 'Density'}</small></div>
+    <div class="tools"><span class="subtle">Scale</span><input type="number" id="sc_${name}" value="100" step="0.5"> % <span class="subtle">from rpm</span><input type="number" id="sf_${name}" value="0" step="250">
+    <button data-cs="${name}">Scale</button><span class="subtle" style="margin-left:14px">Stretch rpm ×</span><input type="number" id="st_${name}" value="1" step="0.01"><button data-cst="${name}">Stretch</button>
+    <button data-cr="${name}" ${S.curves[name] ? '' : 'disabled'}>Back to built</button>
+    ${S.compare.map(c => curveOf(c, name) ? `<button class="small" data-ccopy="${name}" data-c="${esc(c)}" style="color:${ccol(c)}">Copy ${esc(cname(c))}</button>` : '').join('')}</div>
+    <div class="pts">` + pts.map((p, i) => { const b = built[i]; const ch = !b || Math.abs(b[0] - p[0]) > 1e-6 || Math.abs(b[1] - p[1]) > 1e-6;
+      return `<label class="${ch ? 'chg' : ''}">${fmt(p[0])} rpm${name === 'torque' ? ' · ' + kw(p).toFixed(0) + ' kW' : ''}<input type="number" step="any" data-cp="${name}" data-i="${i}" value="${fmt(p[1])}"></label>`; }).join('') + '</div></div>';
+}
+function setCurve(name, pts) {
+  const built = S.car.curves[name];
+  if (built.length === pts.length && built.every((b, i) => Math.abs(b[0] - pts[i][0]) < 1e-9 && Math.abs(b[1] - pts[i][1]) < 1e-9)) delete S.curves[name];
+  else S.curves[name] = {points: pts, was: built};
+  refreshStatus(); render();
+}
+function wireCurves() {
+  document.querySelectorAll('[data-cp]').forEach(el => el.onchange = () => {
+    const n = el.dataset.cp, pts = curveOf('me', n).map(p => [...p]); const v = parseFloat(el.value);
+    if (!Number.isFinite(v)) return render(); pts[+el.dataset.i][1] = v; setCurve(n, pts); });
+  document.querySelectorAll('[data-cs]').forEach(el => el.onclick = () => {
+    const n = el.dataset.cs, k = parseFloat($('sc_' + n).value) / 100, from = parseFloat($('sf_' + n).value) || 0;
+    if (!Number.isFinite(k)) return; setCurve(n, curveOf('me', n).map(p => [p[0], p[0] >= from ? +(p[1] * k).toFixed(4) : p[1]])); });
+  document.querySelectorAll('[data-cst]').forEach(el => el.onclick = () => {
+    const n = el.dataset.cst, k = parseFloat($('st_' + n).value); if (!Number.isFinite(k) || k <= 0) return;
+    setCurve(n, curveOf('me', n).map(p => [+(p[0] * k).toFixed(3), p[1]])); });
+  document.querySelectorAll('[data-cr]').forEach(el => el.onclick = () => { delete S.curves[el.dataset.cr]; refreshStatus(); render(); });
+  document.querySelectorAll('[data-ccopy]').forEach(el => el.onclick = () => {
+    const n = el.dataset.ccopy, c = el.dataset.c;
+    if (confirm(`Replace this car's ${n} curve with ${cname(c)}'s (${curveOf(c, n).length} points)?`)) setCurve(n, curveOf(c, n).map(p => [...p])); });
+}
+
+// ------------------------------------------------------------- overview
+function metricsOf(key) {
+  const g = fid => valOf(key, fid), crv = curveOf(key, 'torque');
+  const m = {mass: g('DA|main|MassKG'), trac: g('DA|main|Drivetrain.TractionType'), lim: g('DA|main|EngineData.Limiter')};
+  if (Array.isArray(crv) && crv.length) {
+    const tq = crv.reduce((a, b) => b[1] > a[1] ? b : a), pw = crv.reduce((a, b) => kw(b) > kw(a) ? b : a);
+    Object.assign(m, {tq: tq[1], tqr: tq[0], bhp: kw(pw) / 0.7457, bhpr: pw[0]});
+  }
+  m.gears = gearInfo(key).gears.length;
+  return m;
+}
+function menuField(fid, lbl, opts) {
+  const f = fmap(S.car)[fid], v = cur(fid), ed = fid in S.edits;
+  const sv = S.compare.map(c => [c, stockVal(c, fid)]).filter(x => x[1] !== undefined);
+  let inp;
+  // the menu card is shown only in the launcher (the merged tables pak owns DT_Cars); the DA's ScreenName stays editable
+  if (R(fid) === 'DT_Cars') inp = f ? `<span class="v">${esc(fmt(v))}</span>` : `<span class="dflt">not on this car's card</span>`;
+  else if (opts) inp = `<select data-f="${esc(fid)}" data-t="Name">${opts.includes(v) ? '' : `<option selected>${esc(v ?? '')}</option>`}${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  else if (!f && !ed) inp = `<span class="dflt">not on this car's card</span>`;
+  else inp = inputFor(fid, f || {type: typeof v === 'number' ? 'Float' : 'Str'}, v);
+  return `<div class="fld ${ed ? 'edited' : ''}" data-row="${esc(fid)}"><label>${esc(lbl)}${ed ? ` <span class="x" data-x="${esc(fid)}" style="cursor:pointer" title="Back to the built value">↺</span>` : ''}</label>${inp}<div class="cvs">${sv.map(([c, x]) => isST(x) ? `<span class="cv na" style="color:${ccol(c)}" title="${esc(cname(c))}: localized text (${esc(x)}), not copied">${esc(fmt(x))}</span>` : `<span class="cv" data-copy="${esc(c)}" data-f="${esc(fid)}" style="color:${ccol(c)}" title="${esc(cname(c))} · click to copy">${esc(fmt(x))}</span>`).join('')}</div></div>`;
+}
+function renderOverview() {
+  const m = metricsOf('me'), cm = S.compare.map(c => [c, metricsOf(c)]);
+  cm.forEach(([c, x]) => { if (x.mass && x.bhp) x.kgbhp = (x.mass / x.bhp).toFixed(2); });
+  const st = (k, v, u, ck, f) => `<div class="stat"><div class="k">${k}</div><div class="v">${v ?? '—'}<small>${v !== undefined && v !== null ? u : ''}</small></div><div class="c">${cm.map(([c, x]) => `<span style="color:${ccol(c)}">${x[ck] !== undefined ? (f ? f(x[ck]) : fmt(x[ck])) : '—'}</span>`).join('')}</div></div>`;
+  const heroImg = imgUrl('mod', S.carId);
+  const trac = x => String(x).replace('ETractionType::', '');
+  let h = `<div class="panel hero"><div class="img" style="background-image:url('${heroImg}')"></div><div class="stats">
+    ${st('Power', m.bhp && m.bhp.toFixed(0), 'bhp @ ' + m.bhpr, 'bhp', v => v.toFixed(0))}${st('Torque', m.tq && m.tq.toFixed(0), 'Nm @ ' + m.tqr, 'tq', v => v.toFixed(0))}
+    ${st('Sprung mass', m.mass && fmt(m.mass), 'kg', 'mass')}${st('kg / bhp', m.mass && m.bhp ? (m.mass / m.bhp).toFixed(2) : null, '', 'kgbhp')}
+    ${st('Drive', m.trac && trac(m.trac), '', 'trac', trac)}${st('Gears', m.gears || null, `· ${m.lim || '?'} rpm`, 'gears')}</div></div>`;
+  // menu card
+  const MO = S.extras.menu_options || {};
+  const C = p => 'DT_Cars|carrow|' + p;
+  h += `<div class="panel"><div class="ph">Menu card <small>DT_Cars row + DA ScreenName · display only, the physics does not read it · the card itself is shown only (the merged tables own it)</small></div><div class="pb"><div class="form">
+    ${menuField('DA|main|ScreenName', 'Screen name (HUD, setup)')}${menuField(C('Name'), 'Card name')}${menuField(C('Manufacturer.Row'), 'Manufacturer', MO['Manufacturer.Row'])}
+    ${menuField(C('Class.Row'), 'Class', MO['Class.Row'])}${menuField(C('Years.Years#X'), 'Years from')}${menuField(C('Years.Years#Y'), 'Years to')}${menuField(C('ModelYear'), 'Model year')}
+    ${menuField(C('Displacement'), 'Displacement (cc)')}${menuField(C('Power'), 'Power (hp)')}${menuField(C('PowerRpm'), 'Power rpm')}${menuField(C('Torque'), 'Torque (Nm)')}${menuField(C('TorqueRpm'), 'Torque rpm')}
+    ${menuField(C('Weight'), 'Weight (kg)')}${menuField(C('DifficultyLevel'), 'Difficulty')}${menuField(C('EngineType.Row'), 'Engine', MO['EngineType.Row'])}${menuField(C('EnginePosition.Row'), 'Engine position', MO['EnginePosition.Row'])}
+    ${menuField(C('Induction.Row'), 'Induction', MO['Induction.Row'])}${menuField(C('WheelDrive.Row'), 'Drive', MO['WheelDrive.Row'])}${menuField(C('GearType.Row'), 'Gearbox', MO['GearType.Row'])}${menuField(C('SteeringAngle.Row'), 'Steering angle row', MO['SteeringAngle.Row'])}
+    </div>${m.bhp && typeof cur(C('Power')) === 'number' && Math.abs(cur(C('Power')) - m.bhp) / m.bhp > 0.08 ? `<p class="note" style="margin-top:12px;color:var(--gold)">The card says ${cur(C('Power'))} hp; the torque curve peaks at ${m.bhp.toFixed(0)} bhp.</p>` : ''}</div></div>`;
+  // description
+  const tf = C('TriviaAndHistory'), td = cur(tf);
+  h += `<div class="panel"><div class="ph">Description / history <small>DT_Cars TriviaAndHistory, shown on the car selection screen</small></div><div class="pb">
+    <div class="fld ${tf in S.edits ? 'edited' : ''}" data-row="${esc(tf)}"><textarea id="descText" data-f="${esc(tf)}" data-t="Text" disabled>${esc(td ?? '')}</textarea></div>
+    <div class="btnrow" style="margin-top:10px"><button id="descDraft" title="A plain draft from the car's own data (no history it does not hold)">Draft from data</button>
+      ${tf in S.edits ? `<button class="small" data-x="${esc(tf)}">Back to built text</button>` : ''}<span id="descState" class="subtle"></span></div>
+    <p class="note" style="margin-top:8px">The draft only uses the numbers in the game data.</p></div></div>`;
+  DRAW.ovtorque = drawTorque;
+  h += chartBox('ovtorque', 'Torque & power', 300, curveSeries('torque'));
+  return h;
+}
+function wireOverview() {
+  if (!$('descDraft')) return;
+  const setText = t => { setEdit('DT_Cars|carrow|TriviaAndHistory', t); render(); };
+  $('descDraft').onclick = async () => { const r = await api('/api/describe', {id: S.carId, mode: 'draft'}); showModal('<h2>Draft from the data</h2><pre class="note" style="white-space:pre-wrap">' + esc(r.text) + '</pre>'); };
+  const cfc = $('cardFromCurve'); if (cfc) cfc.onclick = () => { const m = metricsOf('me'); setEdit('DT_Cars|carrow|Power', Math.round(m.bhp)); setEdit('DT_Cars|carrow|PowerRpm', Math.round(m.bhpr));
+    if (fmap(S.car)['DT_Cars|carrow|Torque']) { setEdit('DT_Cars|carrow|Torque', Math.round(m.tq)); setEdit('DT_Cars|carrow|TorqueRpm', Math.round(m.tqr)); } render(); };
+}
+
+// ------------------------------------------------------------- setup
+function stockSetup(cid) { const v = S.stock[cid]; if (!v || !v.setup || !v.setup.rows) return {};
+  return v._setup || (v._setup = Object.fromEntries(v.setup.rows.map(r => [r.key, r]))); }
+function eff(r, surf) { const o = r.surfaces?.[surf]?.value; return o ? o.value : r.base?.value; }
+function cellInput(o, w) {
+  if (!o || !o.fid) return '<span class="dflt">—</span>';
+  const f = fmap(S.car)[o.fid] || {type: typeof o.value === 'number' ? 'Float' : typeof o.value === 'boolean' ? 'Bool' : 'Name'};
+  const v = o.fid in S.edits ? S.edits[o.fid].value : o.value, ed = o.fid in S.edits;
+  return `<span class="me ${ed ? 'edited' : ''}" style="display:inline-flex;gap:4px;align-items:center">${inputFor(o.fid, f, v).replace('<input', `<input style="width:${w || 110}px"`)}${gearsRow2(v) ? `<span class="ratio">${S.gears[v].toFixed(3)}</span>` : ''}${ed ? `<span class="x" data-x="${esc(o.fid)}" style="cursor:pointer">↺</span>` : ''}</span>`;
+}
+function gearsRow2(v) { return typeof v === 'string' && S.gears[v] !== undefined; }
+function renderSetup() {
+  const st = S.car.setup;
+  if (!st || st.error) return `<div class="panel pb note">No presets package found for this car${st?.error ? ': ' + esc(st.error) : ''}.</div>`;
+  const order = [];
+  st.rows.forEach(r => { const g = r.key.split('.')[0]; if (!order.includes(g)) order.push(g); });
+  const rows = [...st.rows].sort((a, b) => order.indexOf(a.key.split('.')[0]) - order.indexOf(b.key.split('.')[0]));
+  const surfs = st.surfaces;
+  let h = `<div class="panel"><div class="ph">Default setup <small>Base = PhysicsCarSetup; a surface's value replaces the base (empty = base). Compared columns: each stock car's ${esc(surfs[0] || '')} default.</small></div>`;
+  h += `<table class="st"><thead><tr><th>Setting</th><th>Base</th>` + surfs.map(s => `<th>${esc(s)}</th>`).join('') + `<th>Range min / max / step</th>` +
+    S.compare.map(c => `<th style="color:${ccol(c)}">${esc(cname(c))}</th>`).join('') + '</tr></thead><tbody>';
+  let g = null;
+  for (const r of rows) {
+    const gg = r.key.split('.')[0];
+    if (gg !== g) { g = gg; h += `<tr class="g"><td colspan="${3 + surfs.length + S.compare.length}">${esc(gg.replace(/([a-z])([A-Z])/g, '$1 $2'))}</td></tr>`; }
+    if (S.search && !(r.ui + ' ' + r.key).toLowerCase().includes(S.search)) continue;
+    const rg = r.range || {};
+    const rtxt = ['Min', 'Max', 'Step'].map(k => rg[k] ? cellInput(rg[k], 70) : '<span class="dflt" style="display:inline-block;width:70px;text-align:center">·</span>').join(' ');
+    h += `<tr data-row="${esc(r.base?.fid || '')}"><td class="lbl">${esc(r.ui)}<span class="p">${esc(r.key)}${r.unit && r.unit !== 'NoUnit' ? ' · ' + esc(r.unit) : ''}</span></td><td>${cellInput(r.base)}</td>` +
+      surfs.map(s => `<td>${cellInput(r.surfaces[s]?.value)}</td>`).join('') + `<td style="white-space:nowrap">${rtxt}</td>` +
+      S.compare.map(c => { const sr = stockSetup(c)[r.key]; const v = sr ? eff(sr, surfs[0]) : undefined;
+        return `<td style="color:${ccol(c)};font:600 14px var(--cond)">${v === undefined || v === null ? '<span class="dflt">—</span>' : esc(fmt(v))}${gearsRow2(v) ? ` <span class="ratio">${S.gears[v].toFixed(3)}</span>` : ''}</td>`; }).join('') + '</tr>';
+  }
+  return h + '</tbody></table></div>';
+}
+
+// ------------------------------------------------------------- sound lab
+// The lab runs inside the launcher (the game's FMOD runtime and banks, on the PC's speakers) and shows full screen over
+// the tuner (#labfs). Its page (lab.html in an iframe) exists only while that view is open: closing it drops the page,
+// and with no page asking for its state the lab goes silent within 2.5 s.
+const LAB = {s:null, open:false};
+function renderLab() {
+  const run = LAB.s?.running && LAB.s.car === S.car.id, other = LAB.s?.running && LAB.s.car !== S.car.id;
+  return `<div class="panel"><div class="ph">Sound lab <small>the game's own FMOD runtime and banks, through the PC's speakers</small></div><div class="pb">
+    <p class="note"><b>Start with this tune</b> drives this car (saved tune: gears, finals, limiter, shift points; mass and torque scaled by tuned / built) round a test loop and plays its own sound bank
+      live, with the in-game mixer groups (AcrSoundMixer) beside it. <b>Start as built</b> uses the car as its mod ships it. The lab opens full screen; <b>Esc</b> comes back here and leaves it running but silent
+      (<b>Open full screen</b> brings the sound back). Values ACR does not store (idle rpm, drag, grip, turbo lag) are the lab's own estimates, listed in the lab.</p></div>
+    <div class="labcard"><div><div class="big" id="labState">${run ? 'Running' : 'Stopped'}</div><div class="subtle" id="labFile"></div></div><span class="grow" style="flex:1"></span>
+      <button class="red" id="labTuned">Start with this tune</button><button id="labPlain">Start as built</button>
+      <button class="red" id="labOpen" ${run ? '' : 'disabled'}>Open full screen</button><button id="labStop" ${LAB.s?.running ? '' : 'disabled'}>Stop</button></div>
+    <div id="labFrame">${other ? `<p class="note" style="padding:0 16px 14px">The lab is running ${esc(LAB.s.name)}: starting it here stops that one.</p>` : ''}</div></div>`;
+}
+const labfsOpen = () => LAB.open;
+function labShow(on) {
+  LAB.open = on && !!LAB.s?.running; $('labfs').classList.toggle('on', LAB.open);
+  $('labfsCar').textContent = LAB.s?.name || 'Sound lab';
+  $('labfsSub').textContent = LAB.s?.running ? (LAB.s.tuned ? 'with the saved tune' : 'as built') : 'stopped';
+  const host = $('labfsHost');
+  if (!LAB.open) { host.innerHTML = ''; return; }
+  if (!host.querySelector('iframe')) host.innerHTML = '<iframe src="/lab.html#embed"></iframe>';
+  host.querySelector('iframe').focus();
+}
+async function labStatus() {
+  let s; try { s = await api('/api/lab/status'); } catch (e) { return; }
+  LAB.s = s;
+  const st = $('labState'), mine = s.running && S.car && s.car === S.car.id;
+  if (st) {
+    st.innerHTML = mine ? '<span class="ok">Running</span>' : s.running ? 'Running another car' : 'Stopped';
+    $('labFile').textContent = s.running ? `${s.name} · ${s.tuned ? 'with the saved tune' : 'as built'}` : (s.error ? 'Last start failed: ' + s.error : '');
+    $('labOpen').disabled = !mine; $('labStop').disabled = !s.running;
+  }
+  if (!s.running && LAB.open) labShow(false);
+}
+async function labStart(tuned) {
+  if (!S.car) return;
+  if ($('labState')) $('labState').textContent = 'Starting…';
+  try {
+    const body = {id: S.car.id, tuned};
+    if (tuned) { body.edits = S.edits; body.curves = S.curves; }
+    LAB.s = await api('/api/lab/start', body);
+    if (tuned) { S.saved = JSON.stringify({e:S.edits, c:S.curves}); refreshStatus(); }
+    labShow(true);
+  } catch (e) { alert('The sound lab did not start: ' + e.message); }
+  labStatus();
+}
+async function labStop() { await api('/api/lab/stop', {}); labShow(false); labStatus(); }
+function labKey(k) { if (k === 'Escape') labShow(false); else if (k === 'F8') labStop(); else if (k === 'F5') labStart(true); }
+function wireLab() {
+  if (!$('labTuned')) return;
+  $('labTuned').onclick = () => labStart(true); $('labPlain').onclick = () => labStart(false);
+  $('labOpen').onclick = () => labShow(true); $('labStop').onclick = labStop;
+  labStatus();
+}
+
+// ------------------------------------------------------------- save / apply
+async function save() {
+  if (!S.car) return;
+  const r = await api('/api/save', {id: S.car.id, edits: S.edits, curves: S.curves});
+  S.car.tune = r.tune; S.saved = JSON.stringify({e:S.edits, c:S.curves}); refreshStatus(); renderDetail();
+}
+function discard() {
+  if (!isDirty() || !confirm('Drop the unsaved changes?')) return;
+  const s = JSON.parse(S.saved); S.edits = s.e; S.curves = s.c; refreshStatus(); render();
+}
+// Install = save + write the tune into copies of the car's packages + pack + check + install (TunerService.Install)
+async function apply() { if (!S.car) return; if (S.section !== 'install') { S.section = 'install'; S.search = ''; renderTabs(); render(); } await packGo(); }
+const PK = {s:null};
+function renderPack() {
+  const s = PK.s, run = s?.state === 'running', mine = s?.car === S.car.id, inst = S.car.installed || {};
+  const only = localStorage.getItem('tuner.packOnly') === '1';
+  let h = `<div class="panel"><div class="ph">Install in game <small>${esc(S.car.id)} · ${esc(S.car.workspace || '')}</small></div><div class="pb">`;
+  h += `<div class="btnrow"><button class="red" id="packGo" ${run ? 'disabled' : ''}>${only ? 'Pack only' : 'Install tune'}</button>
+    <label class="subtle"><input type="checkbox" id="packOnly" ${only ? 'checked' : ''}> pack only (build and check, nothing installed)</label>
+    <button id="packRemove" ${run || !(inst.on || inst.off) ? 'disabled' : ''}>Remove tune from game</button>
+    ${run ? '<button id="packStop">Stop</button>' : ''}</div>
+    <p class="note" style="margin-top:10px">Saves the tune, writes each change into a copy of the package that holds it (a value the car leaves at its class default is copied in from a stock car that sets it), reads every changed value back, packs the copies with retoc, checks the container reads back the same, then puts it in <code>~mods\\AcrLauncher Tunes\\${esc(S.car.id)}</code>. It loads after the mod and its launcher fix, so it wins for the packages it holds. The game must be closed. Remove takes it out again; the saved tune stays.</p>
+    <p class="note">Not written: the menu card (DT_Cars, owned by the merged tables) and packages the car takes from the game itself (a stock car's suspension, for example): the report lists them.</p>
+    <div class="subtle" id="packStep" style="margin-top:8px">In game: ${inst.on ? (inst.stale ? '<span class="bad">installed, made from an older version of the mod or game: install again</span>' : '<span class="ok">installed</span>' + (inst.info ? ' (' + esc(inst.info.time) + ')' : '')) : inst.off ? 'installed, switched off' : 'not installed'}${mine && s.state === 'running' ? ' · working: ' + esc(s.progress || '') : ''}</div>`;
+  if (mine && s.state === 'failed') h += `<p class="bad" style="margin-top:8px">${esc(s.error)}</p>`;
+  if (mine && s.state === 'done' && s.report) {
+    const rep = s.report;
+    h += `<p class="${rep.installed ? 'ok' : ''}" style="margin-top:8px">${esc(rep.summary || '')}</p>`;
+    h += `<table class="gtable"><tr><th>Package</th><th>Edits</th><th>Read back</th><th>File</th></tr>` +
+      rep.packages.map(p => `<tr><td>${esc(p.role)}</td><td>${p.edits}</td><td>${p.readback === 'ok' ? '<span class="ok">ok</span>' : '<span class="bad">' + esc(JSON.stringify(p.readback)) + '</span>'}</td><td class="sub">${esc(p.package)}</td></tr>`).join('') + '</table>';
+    if (rep.warnings.length) h += '<h3>Notes</h3><pre class="note" style="white-space:pre-wrap">' + esc(rep.warnings.join('\n')) + '</pre>';
+  }
+  h += '</div></div>';
+  const hist = (S.car.tune.history || []).slice().reverse();
+  h += `<div class="panel"><div class="ph">History</div><div class="pb">` + (hist.length ? `<table class="gtable"><tr><th>Time</th><th>What</th><th></th></tr>` + hist.map(e =>
+    `<tr><td class="sub">${esc(e.time)}</td><td>${esc(e.action || 'saved')}${e.note ? ' · ' + esc(e.note) : ''}</td><td class="sub">${e.packages ? esc(e.packages.join(', ')) : e.edits !== undefined ? e.edits + ' change(s)' : ''}</td></tr>`).join('') + '</table>' : '<p class="note">Nothing yet.</p>') + '</div></div>';
+  return h;
+}
+async function packStatus() {
+  if (!S.car) return;
+  let s; try { s = await api('/api/job'); } catch (e) { return; }
+  const was = PK.s?.state; PK.s = s;
+  const ls = $('loadsay'); if (ls) ls.textContent = s.progress || '';
+  if (was === 'running' && s.state !== 'running' && s.car === S.car.id) {
+    S.car = await api('/api/car?kind=mod&id=' + encodeURIComponent(S.car.id));
+    S.edits = JSON.parse(JSON.stringify(S.car.tune.edits || {})); S.curves = JSON.parse(JSON.stringify(S.car.tune.curves || {}));
+    S.saved = JSON.stringify({e:S.edits, c:S.curves}); refreshStatus(); render(); return;
+  }
+  if (S.section === 'install' && (s.state === 'running' || was !== s.state)) {
+    const st = $('packStep');
+    if (st && s.state === 'running' && was === 'running') st.textContent = 'working: ' + (s.progress || '');
+    else render();
+  }
+}
+async function packGo() {
+  if (!S.car) return;
+  const only = localStorage.getItem('tuner.packOnly') === '1';
+  const n = editCount();
+  if (!n) { alert('Nothing to install: this tune has no changes.'); return; }
+  const bad = Object.keys(S.edits).filter(f => !refOk(f, S.edits[f].value));
+  if (bad.length && !confirm('These rows do not exist in their tables, the game will not find them:\n' + bad.map(f => label(f) + ' = ' + S.edits[f].value).join('\n') + '\n\nGo on anyway?')) return;
+  if (!only && !confirm(`Install ${n} change(s) on ${S.car.name} in the game?\nThe tune is saved first. The game must be closed.`)) return;
+  try { await api('/api/install', {id: S.car.id, edits: S.edits, curves: S.curves, pack_only: only});
+    S.saved = JSON.stringify({e:S.edits, c:S.curves}); refreshStatus(); }
+  catch (e) { alert(e.message); }
+  await packStatus(); render();
+}
+function wirePack() {
+  if (!$('packGo')) return;
+  $('packGo').onclick = () => packGo();
+  $('packOnly').onchange = e => { localStorage.setItem('tuner.packOnly', e.target.checked ? '1' : '0'); render(); };
+  if ($('packStop')) $('packStop').onclick = () => api('/api/job/stop', {});
+  $('packRemove').onclick = async () => {
+    if (!confirm(`Remove ${S.car.name}'s tune pak from the game? The saved tune stays.`)) return;
+    try { const r = await api('/api/uninstall', {id: S.car.id}); S.car = await api('/api/car?kind=mod&id=' + encodeURIComponent(S.car.id)); render(); alert(r.summary); }
+    catch (e) { alert(e.message); }
+  };
+}
+function showModal(h) { $('modalBody').innerHTML = h; $('modal').style.display = 'flex'; }
+function closeModal() { $('modal').style.display = 'none'; }
+init().catch(e => { $('content').innerHTML = '<div class="panel pb bad">' + esc(e.message) + '</div>'; });
+</script>
+</body>
+</html>

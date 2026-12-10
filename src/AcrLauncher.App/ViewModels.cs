@@ -166,6 +166,10 @@ public sealed class ModRowItem : Observable
 public sealed class Ue4ssItem(MainViewModel owner, Ue4ssMod mod) : Observable
 {
     public Ue4ssMod Mod => mod;
+    /// <summary>The mod's remappable keys (its keys.txt), or null.</summary>
+    public ModKeys? Keys { get; } = Try(() => ModKeys.Load(mod.Directory, mod.Name));
+    public bool HasKeys => Keys != null;
+    static ModKeys? Try(Func<ModKeys?> f) { try { return f(); } catch { return null; } }
     bool _enabled = mod.Enabled;
     public string Name => mod.Name;
     public string Note => (mod.InModsTxt ? "" : L.T("not in mods.txt") + " ") + (mod.HasEnabledTxt ? "(enabled.txt)" : "");
@@ -177,8 +181,39 @@ public sealed class Ue4ssItem(MainViewModel owner, Ue4ssMod mod) : Observable
             if (value == _enabled) return;
             if (owner.SetUe4ss(mod.Name, value)) _enabled = value;
             Raise();
+            owner.Ue4ssKeys?.Check(); // another mod on or off: its keys count, or not, in the clash check
         }
     }
+
+    /// <summary>The launcher's folder for it ("Debug/Probes"; "" = none).</summary>
+    public string Folder => mod.Folder;
+    /// <summary>Folder depth, for the indent under its folder header.</summary>
+    public int Depth => mod.Folder.Length == 0 ? 0 : mod.Folder.Split('/').Length;
+    public Avalonia.Thickness Indent => new(Depth * 22, 0, 0, 0);
+
+    /// <summary>A probe ACR Launcher Prototype ships: what it does (null for other mods, and outside the prototype).</summary>
+    public BundledProbe? Probe { get; } = Flavor.IsPrototype ? ProbeMods.Find(mod.Name) : null;
+    public bool IsProbe => Probe != null;
+    public string ProbeSummary => Probe?.Summary ?? "";
+    public string ProbeDescription => Probe?.Description ?? "";
+    /// <summary>The installed script differs from the one the prototype ships.</summary>
+    public bool ProbeDiffers { get; private set; } = Flavor.IsPrototype && ProbeMods.Find(mod.Name) != null && owner.ProbeState(mod.Name) == ProbeMods.State.Differs;
+    public System.Windows.Input.ICommand UpdateProbe => new Command(() =>
+    {
+        if (owner.UpdateProbe(mod.Name)) { ProbeDiffers = false; Raise(nameof(ProbeDiffers)); }
+    });
+}
+
+/// <summary>A folder header in the UE4SS list (launcher-only: UE4SS loads every mod from Mods\); folds like the pak groups.</summary>
+public sealed class Ue4ssFolderRow(MainViewModel owner, string path, int depth, int mods, int on) : Observable
+{
+    public string Path => path;
+    public string Name => path.Contains('/') ? path[(path.LastIndexOf('/') + 1)..] : path;
+    public Avalonia.Thickness Indent => new(depth * 22, 0, 0, 0);
+    public string Detail => L.F("{0} mods, {1} on", mods, on);
+    public bool Expanded => owner.Ue4ssFolderExpanded(path);
+    public string FoldGlyph => Expanded ? "▾" : "▸";
+    public ICommand Fold => new Command(() => owner.ToggleUe4ssFolder(path));
 }
 
 /// <summary>A category filter pill over the mod list ("All" when Category is null).</summary>
@@ -204,7 +239,7 @@ public sealed class MainViewModel : Observable
         set
         {
             field = value;
-            foreach (var p in new[] { nameof(IsHome), nameof(IsEvents), nameof(IsRally), nameof(IsPacenotes), nameof(IsDevices), nameof(IsSetups), nameof(IsLibrary), nameof(IsMods), nameof(IsUe4ss), nameof(IsLiveries), nameof(IsModsManager), nameof(PakTabOn), nameof(Ue4ssTabOn), nameof(LiveriesTabOn), nameof(IsSettings), nameof(NotHome), nameof(IsLibCars), nameof(IsLibStages) })
+            foreach (var p in new[] { nameof(IsHome), nameof(IsEvents), nameof(IsRally), nameof(IsPacenotes), nameof(IsDevices), nameof(IsSetups), nameof(IsLibrary), nameof(IsMods), nameof(IsUe4ss), nameof(IsLiveries), nameof(IsModsManager), nameof(PakTabOn), nameof(Ue4ssTabOn), nameof(LiveriesTabOn), nameof(IsSettings), nameof(NotHome), nameof(IsLibCars), nameof(IsLibStages), nameof(IsTuner) })
                 Raise(p);
             if (Devices != null) Devices.Active = value == "devices";
             if (Pacenotes != null) Pacenotes.Voice.PageActive = value == "pacenotes";
@@ -229,6 +264,16 @@ public sealed class MainViewModel : Observable
     public bool Ue4ssTabOn { get => IsUe4ss; set { if (value) Go("ue4ss"); else Raise(); } }
     public bool LiveriesTabOn { get => IsLiveries; set { if (value) Go("liveries"); else Raise(); } }
     public bool IsSettings => Page == "settings";
+    /// <summary>Car Tuner (ACR Launcher Prototype only).</summary>
+    public bool IsTuner => Page == "tuner";
+    /// <summary>ACR Launcher Prototype: the launcher plus test versions of future features (title bar chip, Car Tuner,
+    /// bundled UE4SS probes).</summary>
+    public bool IsPrototype => Flavor.IsPrototype;
+    /// <summary>The Car Tuner page's view (null outside the prototype).</summary>
+    public object? TunerView { get; private set; }
+#if PROTOTYPE
+    Prototype.TunerPage? _tuner;
+#endif
 
     public void Go(string page)
     {
@@ -240,6 +285,11 @@ public sealed class MainViewModel : Observable
             case "setups": Setups.ReloadSave(); Page = page; break;
             case "liveries": Liveries.Reload(); Page = page; break;
             case "rally" or "pacenotes" or "devices" when !ShowExperimental: Page = "home"; break;
+#if PROTOTYPE
+            case "tuner": _tuner?.Shown(); Page = page; break;
+#else
+            case "tuner": Page = "home"; break;
+#endif
             default: Page = page; break;
         }
     }
@@ -282,6 +332,124 @@ public sealed class MainViewModel : Observable
     /// <summary>The rows shown: those not under a folded header or group.</summary>
     public ObservableCollection<ModRowItem> PakMods { get; } = [];
     public ObservableCollection<Ue4ssItem> Ue4ss { get; } = [];
+
+    /// <summary>The UE4SS mod clicked in the list; one with a keys.txt opens the Keys panel beside it.</summary>
+    public Ue4ssItem? SelectedUe4ss
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Raise();
+            Ue4ssKeys = value?.Keys is { } k
+                ? new Ue4ssKeysViewModel(k, () => Ue4ss.Where(u => u != value && u.Enabled && u.Keys != null).Select(u => u.Keys!), RestartCombo)
+                : null;
+            Raise(nameof(Ue4ssKeys));
+            Raise(nameof(HasUe4ssKeys));
+        }
+    }
+    public Ue4ssKeysViewModel? Ue4ssKeys { get; private set; }
+    public bool HasUe4ssKeys => Ue4ssKeys != null;
+    public bool HasUe4ssSelection => SelectedUe4ss != null;
+
+    /// <summary>The UE4SS list as shown: folder headers (<see cref="Ue4ssFolderRow"/>) and the mods under the open ones.</summary>
+    public ObservableCollection<object> Ue4ssRows { get; } = [];
+
+    /// <summary>The row clicked: a mod opens its panel; a folder header just folds or unfolds.</summary>
+    public object? SelectedUe4ssRow
+    {
+        get => SelectedUe4ss;
+        set
+        {
+            if (value is Ue4ssFolderRow f) { ToggleUe4ssFolder(f.Path); return; }
+            SelectedUe4ss = value as Ue4ssItem;
+            Ue4ssFolderText = SelectedUe4ss?.Folder ?? "";
+            Raise();
+            Raise(nameof(HasUe4ssSelection));
+        }
+    }
+
+    /// <summary>The folder box of the selected mod (typed, or picked from the folders in use).</summary>
+    public string Ue4ssFolderText { get; set { field = value; Raise(); } } = "";
+    public IReadOnlyList<string> Ue4ssFolders =>
+        Ue4ss.Select(u => u.Folder).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+    public ICommand ApplyUe4ssFolder => new Command(() =>
+    {
+        if (_game == null || SelectedUe4ss is not { } sel) return;
+        try
+        {
+            Ue4ssMods.SetFolder(_game, sel.Name, Ue4ssFolderText);
+            var folder = Ue4ssMods.CleanFolder(Ue4ssFolderText);
+            if (folder.Length > 0) _settings.Expanded["ue4ss:" + folder] = true;
+            ReloadUe4ss(sel.Name);
+            Status = folder.Length > 0 ? L.F("{0} is in the folder {1}.", sel.Name, folder) : L.F("{0} is in no folder.", sel.Name);
+        }
+        catch (Exception ex) { Status = L.F("Error: {0}", ex.Message); }
+    });
+
+    internal ProbeMods.State ProbeState(string name) => _game == null ? ProbeMods.State.NotBundled : ProbeMods.StateOf(_game, name);
+
+    /// <summary>Copies the prototype's copy of a probe's script over the installed one (its own files stay).</summary>
+    internal bool UpdateProbe(string name)
+    {
+        if (_game == null) return false;
+        if (GameRunning) { Status = L.T("Close the game first."); return false; }
+        try { ProbeMods.Install(_game, name); Status = L.F("{0} updated to the copy in the launcher.", name); return true; }
+        catch (Exception ex) { Status = L.F("Error: {0}", ex.Message); return false; }
+    }
+
+    internal bool Ue4ssFolderExpanded(string path) => !_settings.Expanded.TryGetValue("ue4ss:" + path, out var open) || open;
+
+    internal void ToggleUe4ssFolder(string path)
+    {
+        _settings.Expanded["ue4ss:" + path] = !Ue4ssFolderExpanded(path);
+        try { _settings.Save(); } catch { }
+        RebuildUe4ssRows();
+    }
+
+    /// <summary>Reads the UE4SS mods again (after a folder change) and keeps the selection.</summary>
+    void ReloadUe4ss(string? select)
+    {
+        if (_game == null) return;
+        Ue4ss.Clear();
+        foreach (var m in Ue4ssMods.List(_game)) Ue4ss.Add(new Ue4ssItem(this, m));
+        RebuildUe4ssRows();
+        SelectedUe4ssRow = Ue4ss.FirstOrDefault(u => u.Name == select);
+        Raise(nameof(Ue4ssFolders));
+    }
+
+    /// <summary>Folders first (sub-folders before their mods, all by name), then the mods in no folder; a folded folder hides
+    /// what's under it.</summary>
+    void RebuildUe4ssRows()
+    {
+        var keep = SelectedUe4ss;
+        Ue4ssRows.Clear();
+        var folders = Ue4ss.Select(u => u.Folder).Where(f => f.Length > 0)
+            .SelectMany(f => { var s = f.Split('/'); return Enumerable.Range(1, s.Length).Select(n => string.Join("/", s[..n])); })
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        void Add(string parent, int depth)
+        {
+            var subs = folders.Where(f => parent.Length == 0 ? !f.Contains('/') : f.StartsWith(parent + "/", StringComparison.OrdinalIgnoreCase) && f.Count(c => c == '/') == depth)
+                .Order(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in subs)
+            {
+                var inside = Ue4ss.Where(u => u.Folder.Equals(f, StringComparison.OrdinalIgnoreCase) || u.Folder.StartsWith(f + "/", StringComparison.OrdinalIgnoreCase)).ToList();
+                Ue4ssRows.Add(new Ue4ssFolderRow(this, f, depth, inside.Count, inside.Count(u => u.Enabled)));
+                if (Ue4ssFolderExpanded(f)) Add(f, depth + 1);
+            }
+            foreach (var u in Ue4ss.Where(u => u.Folder.Equals(parent, StringComparison.OrdinalIgnoreCase)).OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase))
+                Ue4ssRows.Add(u);
+        }
+        Add("", 0);
+        SelectedUe4ssRow = keep != null && Ue4ssRows.Contains(keep) ? keep : null;
+    }
+
+    /// <summary>The quick launch restart key, when one is set and the mod that reads it is on.</summary>
+    KeyCombo? RestartCombo() =>
+        Ue4ss.Any(u => u.Enabled && u.Name.Equals("AcrQuickLaunch", StringComparison.OrdinalIgnoreCase))
+            ? Core.Ue4ssKeys.RestartCombo(_settings.RestartKey, _settings.RestartCtrl, _settings.RestartShift, _settings.RestartAlt)
+            : null;
 
     public bool Busy
     {
@@ -393,7 +561,7 @@ public sealed class MainViewModel : Observable
     /// <summary>A pre-release build ("0.1.0-beta.1"): the title bar says BETA.</summary>
     public bool IsBeta { get; } = UpdateCheck.IsPrerelease(UpdateCheck.Current);
 
-    /// <summary>The pages not yet tried in the game (Rally, Pacenotes, Devices): hidden unless switched on in Settings.</summary>
+    /// <summary>The pages not yet tried in the game (Rally, Pacenotes, Devices): shown unless switched off in Settings.</summary>
     public bool ShowExperimental
     {
         get => _settings.ShowExperimental;
@@ -544,7 +712,22 @@ public sealed class MainViewModel : Observable
         StartupLog.Time("mods sorted into folders", () => SortNow(SortPlan()));
         StartupLog.Time("mod list", () => { Refresh(); return 0; });
         _ = Content.LoadAsync();
-        if (_settings.CheckForUpdates) _ = Update.CheckAsync(byHand: false);
+#if PROTOTYPE
+        // the prototype's probes: the ones the game doesn't have yet go in, switched off, under Debug/Probes
+        try
+        {
+            if (_game != null && !GameProcess.IsRunning() && ProbeMods.InstallMissing(_game) is { Count: > 0 } added)
+            {
+                Status = L.F("Probes installed (off): {0}", string.Join(", ", added));
+                ReloadUe4ss(null);
+            }
+        }
+        catch (Exception ex) { Status = L.F("Error: {0}", ex.Message); }
+        _tuner = new Prototype.TunerPage(() => _game, () => _allMods, _settings, Content);
+        TunerView = _tuner.View;
+#endif
+        // the prototype doesn't look for launcher updates: an update would install the standard launcher
+        if (_settings.CheckForUpdates && !Flavor.IsPrototype) _ = Update.CheckAsync(byHand: false);
         DispatcherTimer.Run(() => { GameRunning = GameProcess.IsRunning(); return true; }, TimeSpan.FromSeconds(2));
     }
 
@@ -554,7 +737,8 @@ public sealed class MainViewModel : Observable
         Raise(nameof(GameText)); Raise(nameof(BuildText));
         // read before the list is cleared: clearing makes the list box set the selection to null
         var keepSel = SelectedRow?.Node?.Path;
-        _rows = []; PakMods.Clear(); Ue4ss.Clear(); _allMods = [];
+        var keepUe4ss = SelectedUe4ss?.Name;
+        _rows = []; PakMods.Clear(); Ue4ss.Clear(); Ue4ssRows.Clear(); _allMods = [];
         if (_game == null) { Status = L.T("Game not found."); return; }
 
         _allMods = ModScanner.ScanAll(_game);
@@ -574,7 +758,7 @@ public sealed class MainViewModel : Observable
         Rebuild();
         SelectedRow = _rows.FirstOrDefault(r => r.IsNode && r.Node!.Path == keepSel);
 
-        foreach (var m in Ue4ssMods.List(_game)) Ue4ss.Add(new Ue4ssItem(this, m));
+        ReloadUe4ss(keepUe4ss);
         GameRunning = GameProcess.IsRunning();
         Raise(nameof(PakSummary)); Raise(nameof(ModsOnText)); Raise(nameof(ModsTitle)); Raise(nameof(ModsSubtitle));
         Status = L.F("Loaded {0} pak mods, {1} UE4SS mods.", _allMods.Count, Ue4ss.Count);

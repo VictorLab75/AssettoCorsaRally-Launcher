@@ -8,5 +8,21 @@
     <!-- the launcher's version: shown in its title bar, the installer's name and Windows' installed-apps list -->
     <Version>0.0.8</Version>
     <Product>ACR Launcher</Product>
+    <!-- the standard and prototype builds keep separate bin/obj in the same project folders: neither compiles the other's files -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**;bin-prototype/**;obj-prototype/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <!--
+    -p:Flavor=Prototype builds ACR Launcher Prototype: the launcher plus test versions of future features (the Car
+    Tuner page, the bundled UE4SS probes). Not the same as the experimental pages, which every build has. Code for it
+    sits behind PROTOTYPE (and Flavor.IsPrototype); tools/build-installer.ps1 -Product Prototype makes its installer.
+  -->
+  <PropertyGroup Condition="'$(Flavor)' == 'Prototype'">
+    <!-- its own bin/obj: a prototype build never replaces the launcher built in bin\Debug -->
+    <BaseOutputPath>bin-prototype\</BaseOutputPath>
+    <BaseIntermediateOutputPath>obj-prototype\</BaseIntermediateOutputPath>
+    <DefineConstants>$(DefineConstants);PROTOTYPE</DefineConstants>
+    <Product>ACR Launcher Prototype</Product>
+    <!-- the prototype runs one version ahead of the released launcher -->
+    <Version>0.0.9</Version>
   </PropertyGroup>
 </Project>

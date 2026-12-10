@@ -55,6 +55,10 @@ public sealed class SetupLabels
     public Dictionary<string, Dictionary<string, List<KeyValuePair<string, string?>>>> Defaults { get; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Setting key ("Differentials.Centre.LSDPreload") → its path in the car's PhysicsCarSetup (DA_CarSetupDefinition
+    /// Reference.Path), as the game maps them.</summary>
+    public Dictionary<string, string> PhysicsPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public string? Partner(string key) =>
         Symmetric.FirstOrDefault(p => p.A == key).B ?? Symmetric.FirstOrDefault(p => p.B == key).A;
 }
@@ -95,6 +99,7 @@ public sealed partial class ContentReader
                         labels.Values[key] = new SetupValueLabel(name, unit, desc, KindOf(o.ExportType));
                     }
                     foreach (var (key, o) in ObjectMap(def, "Groups")) WalkDefinition(o, key, paths);
+                    foreach (var kv in paths) labels.PhysicsPaths[kv.Key] = kv.Value;
                     if (def.TryGetValue(out UScriptArray sym, "SymmetricalSettings"))
                         foreach (var e in sym.Properties)
                             if (Struct(e?.GenericValue) is { } s && Field(s, "A") is { } a && Field(s, "B") is { } b)

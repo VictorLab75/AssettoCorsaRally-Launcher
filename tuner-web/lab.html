@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sound lab</title>
+<style>
+  /* ACR Launcher Prototype: the sound lab inside the Car Tuner page (port of AC_to_ACR/sound_lab/web/index.html) */
+  :root { --bg:#0b0c0e; --panel:rgba(16,17,20,.94); --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
+          --text:#ECEEF0; --dim:#9aa0a8; --dim2:#62676f; --acc:#FF0018; --acc2:#FF3347; --gold:#F5C46A; --bad:#a3141f;
+          --cond:"Bahnschrift SemiBold Condensed","Bahnschrift Condensed","Bahnschrift","Arial Narrow",sans-serif;
+          --ui:"Bahnschrift","Segoe UI",system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13px/1.4 var(--ui); }
+  #wrap { display:flex; height:100%; }
+  #view { flex:1; position:relative; min-width:0; }
+  canvas { width:100%; height:100%; display:block; }
+  #hud { position:absolute; left:18px; bottom:18px; background:rgba(8,9,10,.78); border-left:3px solid var(--acc); padding:10px 16px 10px 14px;
+         font:600 14px/1.35 var(--cond); letter-spacing:.6px; text-transform:uppercase; color:var(--dim); white-space:pre; }
+  #hud b { color:#fff; font:700 30px/1 var(--cond); letter-spacing:.5px; margin-right:3px; }
+  #hud .k { display:inline-block; margin-right:18px; }
+  #hud .s { display:block; margin-top:6px; font-size:13px; }
+  #hud .s em { font-style:normal; color:#fff; }
+  #zone { position:absolute; left:18px; top:16px; background:rgba(8,9,10,.78); padding:6px 12px; font:700 15px var(--cond); letter-spacing:1.5px; text-transform:uppercase; }
+  #zone:empty { display:none; }
+  #panel { width:620px; background:var(--panel); border-left:1px solid var(--line2); overflow-y:auto; padding:6px 18px 30px; }
+  #head { padding:12px 0 4px; }
+  #title { font:700 22px var(--cond); letter-spacing:.5px; text-transform:uppercase; }
+  #carname { display:block; color:var(--dim); font-size:12px; }
+  body.embed #title { display:none; }
+  h2 { display:flex; align-items:center; gap:10px; font:700 13px var(--cond); letter-spacing:2px; color:var(--acc2); text-transform:uppercase; margin:20px 0 8px; }
+  h2::after { content:''; flex:1; height:1px; background:var(--line); }
+  .row { display:flex; align-items:center; gap:8px; min-height:34px; margin:0 -8px; padding:2px 8px; border-left:3px solid transparent; }
+  .row:hover { background:linear-gradient(90deg, rgba(255,0,24,.16), rgba(255,0,24,.03) 60%, transparent); border-left-color:var(--acc); }
+  .row label { flex:0 0 160px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font:600 14px var(--cond); letter-spacing:.3px; }
+  .row input[type=range] { flex:1; min-width:60px; }
+  .row select.src { flex:0 0 124px; width:124px; font-size:12px; }
+  .row > select:not(.src) { flex:1; min-width:0; }
+  .val { width:46px; text-align:right; font:600 15px var(--cond); }
+  button, select, input { font:inherit; color:var(--text); background:rgba(0,0,0,.35); border:1px solid var(--line2); border-radius:0; }
+  button { height:30px; padding:0 12px; cursor:pointer; font:600 13px var(--cond); letter-spacing:1px; text-transform:uppercase; background:rgba(255,255,255,.06); }
+  button:hover { border-color:rgba(255,255,255,.35); background:rgba(255,255,255,.1); }
+  button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  button.mute { width:30px; padding:0; }
+  button.mute.on { background:var(--bad); border-color:var(--bad); color:#fff; }
+  button.solo { width:30px; padding:0; }
+  button.solo.on { background:var(--gold); border-color:var(--gold); color:#111; }
+  .row .tag { flex:0 0 auto; font:600 10px var(--cond); letter-spacing:1px; text-transform:uppercase; padding:1px 4px; color:var(--dim); border:1px solid var(--line2); }
+  .row .tag.volume { color:var(--gold); border-color:rgba(245,196,106,.4); }
+  .row .tag.bc { color:#80d8ff; border-color:rgba(128,216,255,.35); }
+  .row.na { opacity:.38; }
+  .val.clamp { color:var(--gold); }
+  .row.quiet > label, .row.quiet > .val { color:var(--dim2); }
+  select { height:28px; padding:0 6px; font:600 13px var(--cond); }
+  select:focus, input:focus { outline:none; border-color:var(--acc); }
+  option { background:#15161a; }
+  .btns { display:flex; flex-wrap:wrap; gap:4px; }
+  .note { color:var(--dim); font-size:12px; line-height:1.5; margin:6px 0; }
+  input[type=number] { width:64px; height:26px; padding:0 6px; font:600 14px var(--cond); }
+  #zones .note { margin:0 2px; font:600 11px var(--cond); letter-spacing:1px; text-transform:uppercase; }
+  #msg { color:var(--gold); min-height:1.3em; font:600 13px var(--cond); letter-spacing:.5px; }
+  #bc { background:rgba(0,0,0,.35); border:1px solid var(--line); padding:8px 10px; font:11px/1.5 Consolas, monospace; color:#cfd3d9; }
+  #bc:empty { display:none; }
+  input[type=range] { -webkit-appearance:none; appearance:none; height:22px; background:transparent; border:0; padding:0; }
+  input[type=range]::-webkit-slider-runnable-track { height:3px; background:rgba(255,255,255,.16); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:6px; height:18px; margin-top:-7.5px; background:var(--acc); border:0; }
+  input[type=range]:hover::-webkit-slider-thumb { background:var(--acc2); }
+  ::-webkit-scrollbar { width:8px; height:8px; } ::-webkit-scrollbar-thumb { background:rgba(255,255,255,.15); } ::-webkit-scrollbar-track { background:transparent; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="view"><canvas id="c"></canvas><div id="zone"></div><div id="hud"></div></div>
+  <div id="panel">
+    <div id="head"><div id="title">Sound lab</div><span id="carname"></span></div>
+    <h2>Output</h2>
+    <div class="btns"><button id="mute" title="Mute everything the lab plays">Sound on</button></div>
+    <div class="note">The lab plays through the game's own FMOD runtime and banks on the PC's speakers. It goes silent
+      by itself when this view is closed.</div>
+    <h2>View (keys 1-6)</h2>
+    <div class="btns" id="views"></div>
+    <h2>Drive</h2>
+    <div class="btns">
+      <button data-mode="loop">Test loop</button><button data-mode="free">Free rev</button>
+      <button id="pause">Pause</button><button id="restart">Restart lap</button>
+    </div>
+    <div class="row" id="gasrow" style="display:none"><label>Throttle (hold Space = full)</label>
+      <input type="range" id="gas" min="0" max="1" step="0.01" value="0"><span class="val" id="gasv">0</span></div>
+    <h2>Surface</h2>
+    <div class="btns"><button data-surface="tarmac">Asphalt</button><button data-surface="gravel">Gravel</button></div>
+    <h2>Stock sounds (pick what a new car copies)</h2>
+    <div class="row"><label>Copy every slot from</label><select id="preset"></select></div>
+    <div id="slots"></div>
+    <div class="note">Each stock car's CarAudioComponent, read from its BC in the game paks. Picking a car plays its
+      stock event at its BC levels; the turbo and gearbox sliders below add to those levels. Put the lines below in the
+      new car's BC to get what you hear (levels clamped to -40..0 dB). The engine itself (and its crackle) is in each
+      car's own bank. Stock engines are CrankcaseAudio REV models that only play inside the game, so the lab plays this car's own engine.</div>
+    <pre id="bc" style="font-size:11px;white-space:pre-wrap;margin:4px 0"></pre>
+    <h2>Car mixer (dB, 0 = bank as built)</h2>
+    <div id="mix"></div>
+    <div class="btns" style="margin-top:6px">
+      <button id="loadgame">Load in-game values</button><button id="save">Save</button><button id="reset">All to 0</button><button id="unsolo">Solo off</button>
+    </div>
+    <div class="small" id="mixfrom" style="margin-top:6px;opacity:.75" title="Every mixer change is saved to the launcher's cartuner\lab\mixes\&lt;car&gt;-mixer-values.txt at once and comes back when the lab starts (not if the file was made on another bank)."></div>
+    <div class="note">The list beside a sound picks where it comes from: the car's own bank, or a stock car's
+      (crackle / bangs: that car's own pop triggers, played through its engine
+      events with the bangs slider as level, and the car's own crackle and bangs turned down to -30 dB; turbo and
+      gearbox: that car's stock event at its BC levels). Same groups and file format as the in-game mixer (AcrSoundMixer). Engine, exhaust, crackle and
+      bangs are the bank's own gains, exact. Turbo and gearbox values add to the car data (BC) levels, clamped to -40..0 dB; in game they apply when the car spawns.</div>
+    <h2>Reference sounds (stock, not baked)</h2>
+    <div id="extra"></div>
+    <h2>Scenario</h2>
+    <div id="zones"></div>
+    <div id="msg"></div>
+    <h2>Approximate here</h2>
+    <div class="note">The driving model, trigger pulses (off-throttle, overrun, gear-up, blow-off), turbo spindle speed, gearbox shaft speeds,
+      surface and wind inputs are estimates; the camera spots were read in game (AcrSoundProbe). The bumper view has no camera snapshot of its own.</div>
+    <h2>This car in the lab</h2>
+    <div class="note" id="est"></div>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+let TRK = null, ST = null, simS = 0, lastPoll = 0;
+
+async function cmd(o) {
+  const r = await fetch('/api/lab/cmd', {method:'POST', body:JSON.stringify(o)});
+  const j = await r.json(); $('#msg').textContent = j.msg === 'ok' ? '' : j.msg;
+}
+
+// ---------- panel ------------------------------------------------------------------------------------------
+const VIEW_NAMES = {cockpit:'Cockpit', bonnet:'Bonnet', bumper:'Bumper', chase_near:'Chase near', chase_far:'Chase far', trackside:'Trackside'};
+const GROUP_SLOT = {acMixCrackleOut:'pops', acMixCrackleIn:'pops',
+  acMixBangsOut:'pops', acMixBangsIn:'pops', turboWhistle:'turbo', turboHiss:'turbo', turboBlowOff:'turbo',
+  transIn:'trans', transOut:'trans'};
+function buildPanel() {
+  $('#carname').textContent = TRK.car + ' - ' + TRK.name + ' (' + Math.round(TRK.length) + ' m)';
+  const v = $('#views');
+  TRK.views.forEach((k, i) => { const b = document.createElement('button'); b.textContent = (i+1) + ' ' + (VIEW_NAMES[k]||k);
+    b.dataset.view = k; b.onclick = () => cmd({view:k}); v.appendChild(b); });
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => cmd({mode:b.dataset.mode}));
+  document.querySelectorAll('[data-surface]').forEach(b => b.onclick = () => cmd({surface:b.dataset.surface}));
+  $('#pause').onclick = () => cmd({pause: !ST.paused});
+  $('#restart').onclick = () => cmd({restart:true});
+  $('#gas').oninput = e => { $('#gasv').textContent = (+e.target.value).toFixed(2); cmd({gas:+e.target.value}); };
+  const m = $('#mix');
+  TRK.groups.forEach(([k, label]) => {
+    const r = document.createElement('div'); r.className = 'row';
+    const slot = GROUP_SLOT[k];
+    const opts = slot ? `<select class="src" title="where this sound comes from"><option value="own">${TRK.car}</option>` +
+      TRK.stock[slot].filter(([c, ev]) => ev || slot === 'engine').map(([c, ev]) =>
+        `<option value="${c}"${ev ? '' : ' disabled'}>${c}${ev ? '' : ' (not recorded)'}</option>`).join('') + '</select>' : '';
+    r.innerHTML = `<label title="${k}">${label}</label><span class="tag"></span><input type="range" min="-30" max="20" step="0.5" value="0">
+      <span class="val">0.0</span><button class="mute" title="Mute this line">M</button><button class="solo" title="Solo: hear only this line (and the other soloed ones)">S</button>${opts}`;
+    if (slot) { r.dataset.slot = slot; r.querySelector('.src').onchange = e => cmd({slot:{slot, car:e.target.value}}); }
+    const sl = r.querySelector('input'), val = r.querySelector('.val');
+    sl.oninput = () => { val.textContent = (+sl.value).toFixed(1); cmd({mix:{[k]:+sl.value}}); };
+    sl.ondblclick = () => { sl.value = 0; sl.oninput(); };
+    r.querySelector('.mute').onclick = () => cmd({mute:k});
+    r.querySelector('.solo').onclick = () => cmd({solo:k});
+    r.dataset.k = k; m.appendChild(r);
+  });
+  $('#loadgame').onclick = () => cmd({load_game_mix:true});
+  $('#save').onclick = () => cmd({save_mix:true});
+  $('#reset').onclick = () => cmd({reset_mix:true});
+  $('#unsolo').onclick = () => cmd({unsolo:true});
+  const SLOT_NAMES = {turbo2:'Turbo 2 (Delta S4 rear)', gearshift:'Gear lever'};
+  const pre = $('#preset');
+  pre.innerHTML = '<option value="">-</option><option value="own">' + TRK.car + ' (own)</option>' +
+    TRK.stock_cars.map(c => `<option value="${c}">${c}</option>`).join('');
+  pre.onchange = () => { if (pre.value) cmd({preset: pre.value}); pre.value = ''; };
+  for (const [slot, label] of Object.entries(SLOT_NAMES)) {
+    const r = document.createElement('div'); r.className = 'row'; r.dataset.slot = slot;
+    const own = slot === 'turbo2' ? '<option value="own">none</option>' : `<option value="own">${TRK.car} (own)</option>`;
+    r.innerHTML = `<label>${label}</label><select>${own}` +
+      TRK.stock[slot].map(([c, ev]) => `<option value="${c}">${c} - ${ev || 'none'}</option>`).join('') + '</select>';
+    r.querySelector('select').onchange = e => cmd({slot:{slot, car:e.target.value}});
+    $('#slots').appendChild(r);
+  }
+  const ex = $('#extra');
+  [['surface', 'Road surface (4 wheels)'], ['wind', 'Wind']].forEach(([k, label]) => {
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = `<label>${label}</label><input type="range" min="-30" max="12" step="0.5" value="0">
+      <span class="val">0.0</span><button class="mute">M</button>`;
+    const sl = r.querySelector('input'), val = r.querySelector('.val');
+    sl.oninput = () => { val.textContent = (+sl.value).toFixed(1); cmd({extra:{[k+'_db']:+sl.value}}); };
+    r.querySelector('.mute').onclick = () => cmd({extra:{[k+'_on']: !ST.extra[k+'_on']}});
+    r.dataset.k = k; ex.appendChild(r);
+  });
+  const zs = $('#zones');
+  TRK.pieces.forEach(p => {
+    if (!p.kind || p.kind === 'corner') return;
+    const r = document.createElement('div'); r.className = 'row';
+    let h = `<label title="${p.label}">${p.id}: ${p.label}</label>`;
+    for (const [k, v] of Object.entries(p.edit)) h += `<span class="note">${k}</span><input type="number" step="1" value="${v}" data-k="${k}">`;
+    r.innerHTML = h;
+    r.querySelectorAll('input').forEach(inp => inp.onchange = () => cmd({zone:{id:p.id, key:inp.dataset.k, value:+inp.value}}));
+    zs.appendChild(r);
+  });
+}
+
+function syncPanel() {
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === ST.view));
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === ST.mode));
+  document.querySelectorAll('[data-surface]').forEach(b => b.classList.toggle('on', b.dataset.surface === ST.surface));
+  $('#pause').classList.toggle('on', ST.paused);
+  $('#mute').classList.toggle('on', !!ST.hard_mute); $('#mute').textContent = ST.hard_mute ? 'Sound off' : 'Sound on';
+  document.querySelectorAll('#mix .row[data-slot]').forEach(r => { const sel = r.querySelector('.src');
+    const want = ST.slots[r.dataset.slot] || 'own';
+    if (document.activeElement !== sel && sel.value !== want) sel.value = want; });
+  document.querySelectorAll('#slots .row').forEach(r => { const sel = r.querySelector('select');
+    const want = ST.slots[r.dataset.slot] || 'own';
+    if (document.activeElement !== sel && want && sel.value !== want) sel.value = want; });
+  $('#bc').textContent = ST.bc.join(String.fromCharCode(10));
+  $('#gasrow').style.display = ST.mode === 'free' ? '' : 'none';
+  const solo = ST.solo || [], info = ST.mix_info || {};
+  document.querySelectorAll('#mix .row').forEach(r => {
+    const k = r.dataset.k, sl = r.querySelector('input'), mi = info[k] || {mode:'global'};
+    if (mi.mode === 'bc') { sl.min = Math.max(-30, mi.min); sl.max = Math.min(20, mi.max); }   // past these the car-data level is clamped
+    else { sl.min = -30; sl.max = 20; }
+    if (document.activeElement !== sl && +sl.value !== ST.mix[k]) { sl.value = ST.mix[k]; r.querySelector('.val').textContent = ST.mix[k].toFixed(1); }
+    const over = mi.mode === 'bc' && (ST.mix[k] > mi.max || ST.mix[k] < mi.min), vv = r.querySelector('.val');
+    vv.classList.toggle('clamp', over); vv.title = over ? `Held at ${ST.mix[k] > mi.max ? '0' : '-40'} dB by the event: anything past ${(ST.mix[k] > mi.max ? mi.max : mi.min).toFixed(1)} changes nothing` : '';
+    const tag = r.querySelector('.tag');
+    tag.className = 'tag ' + mi.mode;
+    tag.textContent = {global:'game', bc:'car data', volume:'lab only', none:'not in bank'}[mi.mode];
+    tag.title = {global: mi.name && mi.name !== k
+        ? `This car's own bank parameter ${mi.name}: a bake (bake_db) puts it in game; the in-game AcrSoundMixer only sends the Celica's names.`
+        : "The game's acMix parameter: the same change works in game (AcrSoundMixer).",
+      bc:`Car-data (BC) level ${mi.base ?? ''} dB + this value, held to -40..0 dB by the event: the slider stops at 0 dB.`,
+      volume:"This car's bank has no acMix parameter for it: the lab sets the event's volume. Heard here only; the in-game mixer cannot do it.",
+      none:"Nothing in this car's bank to act on (for example a cockpit line on a car whose exhaust layers are outside only)."}[mi.mode];
+    r.classList.toggle('na', mi.mode === 'none');
+    sl.disabled = mi.mode === 'none';
+    r.querySelector('.mute').classList.toggle('on', ST.muted.includes(k));
+    r.querySelector('.solo').classList.toggle('on', solo.includes(k));
+    r.classList.toggle('quiet', !!solo.length && !solo.includes(k));
+  });
+  $('#unsolo').disabled = !solo.length;
+  $('#mixfrom').textContent = (ST.mix_from ? 'At start: ' + ST.mix_from + ' · changes save themselves' : '') +
+    ' · views and globals calibrated from the game';
+  document.querySelectorAll('#extra .row').forEach(r => { r.querySelector('.mute').classList.toggle('on', !ST.extra[r.dataset.k + '_on']); r.classList.toggle('quiet', !!solo.length); });
+  const lap = ST.last_lap ? ' | last lap ' + ST.last_lap.toFixed(1) + ' s' : '';
+  $('#hud').innerHTML = `<span class="k"><b>${ST.kmh.toFixed(0)}</b>km/h</span><span class="k"><b>${ST.gear}${ST.shifting ? '*' : ''}</b>gear</span>` +
+    `<span class="k"><b>${ST.rpm.toFixed(0)}</b>rpm</span><span class="s">throttle <em>${ST.throttle.toFixed(2)}</em>   brake <em>${ST.brake.toFixed(2)}</em>   ` +
+    `boost <em>${ST.boost.toFixed(2)}</em>   lap <em>${ST.lap_t.toFixed(1)} s</em>${lap ? '   last <em>' + ST.last_lap.toFixed(1) + ' s</em>' : ''}</span>`;
+  $('#zone').textContent = ST.mode === 'free' ? 'Free rev: car standing' : (ST.zone || '');
+}
+
+async function poll() {
+  if (document.hidden) { setTimeout(poll, 400); return; }
+  try {
+    const r = await fetch('/api/lab/state'); ST = await r.json();
+    simS = ST.s; lastPoll = performance.now(); syncPanel();
+  } catch (e) { $('#msg').textContent = 'server not answering'; }
+  setTimeout(poll, 33);
+}
+
+const EMBED = location.hash === '#embed' && window.parent !== window;   // inside the Car Tuner
+if (EMBED) document.body.classList.add('embed');
+addEventListener('keydown', e => {
+  if (window.parent !== window && ['Escape', 'F5', 'F8'].includes(e.key)) { e.preventDefault(); window.parent.postMessage({labKey: e.key}, '*'); return; }
+  if (e.target.tagName === 'INPUT' && e.target.type === 'number') return;
+  const n = +e.key; if (n >= 1 && n <= 6 && TRK) { cmd({view:TRK.views[n-1]}); }
+  if (e.code === 'Space' && ST && ST.mode === 'free' && !e.repeat) { e.preventDefault(); cmd({gas:1}); }
+});
+addEventListener('keyup', e => { if (e.code === 'Space' && ST && ST.mode === 'free') { e.preventDefault(); cmd({gas:+$('#gas').value}); } });
+
+// ---------- 3D ---------------------------------------------------------------------------------------------
+const cv = $('#c'), gl = cv.getContext('webgl', {antialias:true});
+const VS = `attribute vec3 p; attribute vec3 n; attribute vec3 c; uniform mat4 mvp; uniform mat4 m; varying vec3 vc; varying float vd;
+void main(){ gl_Position = mvp*vec4(p,1.0); vec3 wn = normalize(mat3(m)*n);
+  float l = 0.45 + 0.55*max(dot(wn, normalize(vec3(0.4,0.9,0.3))),0.0); vc = c*l; vd = gl_Position.w; }`;
+const FS = `precision mediump float; varying vec3 vc; varying float vd; uniform vec3 fog;
+void main(){ float f = clamp((vd-150.0)/900.0,0.0,1.0); gl_FragColor = vec4(mix(vc,fog,f),1.0); }`;
+function sh(t, s) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }
+const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const LOC = {p:gl.getAttribLocation(prog,'p'), n:gl.getAttribLocation(prog,'n'), c:gl.getAttribLocation(prog,'c'),
+  mvp:gl.getUniformLocation(prog,'mvp'), m:gl.getUniformLocation(prog,'m'), fog:gl.getUniformLocation(prog,'fog')};
+
+function Mesh() { this.v = []; }
+Mesh.prototype.tri = function(a, b, c, col) {
+  const u = [b[0]-a[0],b[1]-a[1],b[2]-a[2]], w = [c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  let n = [u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]]; const L = Math.hypot(...n)||1; n = n.map(x=>x/L);
+  for (const q of [a,b,c]) this.v.push(q[0],q[1],q[2],n[0],n[1],n[2],col[0],col[1],col[2]);
+};
+Mesh.prototype.quad = function(a, b, c, d, col) { this.tri(a,b,c,col); this.tri(a,c,d,col); };
+Mesh.prototype.box = function(x0,y0,z0,x1,y1,z1,col) {
+  const P = (x,y,z)=>[x,y,z];
+  this.quad(P(x0,y1,z0),P(x0,y1,z1),P(x1,y1,z1),P(x1,y1,z0),col);            // top
+  this.quad(P(x0,y0,z1),P(x0,y0,z0),P(x1,y0,z0),P(x1,y0,z1),col);            // bottom
+  this.quad(P(x0,y0,z1),P(x1,y0,z1),P(x1,y1,z1),P(x0,y1,z1),col);            // +z
+  this.quad(P(x1,y0,z0),P(x0,y0,z0),P(x0,y1,z0),P(x1,y1,z0),col);            // -z
+  this.quad(P(x1,y0,z1),P(x1,y0,z0),P(x1,y1,z0),P(x1,y1,z1),col);            // +x
+  this.quad(P(x0,y0,z0),P(x0,y0,z1),P(x0,y1,z1),P(x0,y1,z0),col);            // -x
+};
+Mesh.prototype.upload = function() { this.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.v), gl.STATIC_DRAW); this.count = this.v.length/9; return this; };
+function draw(mesh, model, vp) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buf);
+  gl.vertexAttribPointer(LOC.p,3,gl.FLOAT,false,36,0); gl.vertexAttribPointer(LOC.n,3,gl.FLOAT,false,36,12);
+  gl.vertexAttribPointer(LOC.c,3,gl.FLOAT,false,36,24);
+  gl.uniformMatrix4fv(LOC.m,false,model); gl.uniformMatrix4fv(LOC.mvp,false,mul(vp,model));
+  gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+}
+// column-major 4x4
+function mul(a,b){ const o=new Float32Array(16); for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s;} return o; }
+function persp(fov,asp,n,f){ const t=1/Math.tan(fov/2); return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0]); }
+function lookAt(e,t,u){ let z=[e[0]-t[0],e[1]-t[1],e[2]-t[2]]; let L=Math.hypot(...z); z=z.map(x=>x/L);
+  let x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]]; L=Math.hypot(...x); x=x.map(v=>v/L);
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+  return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
+    -(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]), -(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]), -(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]), 1]); }
+const I4 = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+// map (x east, y north) -> GL (X, Y up, Z = -north)
+const G = (x, y, h) => [x, h, -y];
+
+const ZCOL = {stop:[.86,.24,.24], full:[.24,.67,.24], corner:[.35,.47,.86], lift:[.9,.59,.12], cruise:[.59,.35,.78], limiter:[.82,.16,.63]};
+let world = {}, carMesh = null;
+function buildWorld() {
+  const surf = ST ? ST.surface : 'tarmac';
+  const road = surf === 'gravel' ? [.58,.48,.36] : [.30,.30,.32];
+  const m = new Mesh(), w = TRK.width/2, P = TRK.pts;
+  m.quad(G(3000,-1500,0), G(3000,2500,0), G(-1500,2500,0), G(-1500,-1500,0), surf === 'gravel' ? [.38,.45,.27] : [.33,.47,.28]);
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i+1)%P.length];
+    const nl = h => [-Math.sin(h), Math.cos(h)];
+    const na = nl(a[2]), nb = nl(b[2]);
+    const pc = TRK.pieces[a[3]], zc = ZCOL[pc.kind] || [.6,.6,.6];
+    m.quad(G(a[0]+na[0]*w, a[1]+na[1]*w, .02), G(a[0]-na[0]*w, a[1]-na[1]*w, .02), G(b[0]-nb[0]*w, b[1]-nb[1]*w, .02), G(b[0]+nb[0]*w, b[1]+nb[1]*w, .02), road);
+    for (const sd of [1, -1]) {   // zone-coloured edge lines
+      const o0 = w - .2, o1 = w + .6;
+      const lo = sd > 0 ? o1 : -o0, hi = sd > 0 ? o0 : -o1;   // left edge first, so the face looks up
+      m.quad(G(a[0]+na[0]*lo, a[1]+na[1]*lo, .03), G(a[0]+na[0]*hi, a[1]+na[1]*hi, .03),
+             G(b[0]+nb[0]*hi, b[1]+nb[1]*hi, .03), G(b[0]+nb[0]*lo, b[1]+nb[1]*lo, .03), zc);
+    }
+    if (i % 12 === 0) for (const sd of [1, -1]) {     // marker posts every ~24 m
+      const px = a[0]+na[0]*(w+3)*sd, py = a[1]+na[1]*(w+3)*sd, g = G(px, py, 0);
+      m.box(g[0]-.08, 0, g[2]-.08, g[0]+.08, 1.1, g[2]+.08, i % 48 === 0 ? [.9,.2,.2] : [.92,.92,.92]);
+    }
+  }
+  for (const [sx, sy] of TRK.spots) { const g = G(sx, sy, 0); m.box(g[0]-.3, 0, g[2]-.3, g[0]+.3, 1.6, g[2]+.3, [.95,.8,.1]); }
+  // start line
+  const s0 = P[10]; const n0 = [-Math.sin(s0[2]), Math.cos(s0[2])];
+  m.quad(G(s0[0]+n0[0]*w, s0[1]+n0[1]*w, .04), G(s0[0]-n0[0]*w, s0[1]-n0[1]*w, .04),
+         G(s0[0]-n0[0]*w+Math.cos(s0[2])*.6, s0[1]-n0[1]*w+Math.sin(s0[2])*.6, .04),
+         G(s0[0]+n0[0]*w+Math.cos(s0[2])*.6, s0[1]+n0[1]*w+Math.sin(s0[2])*.6, .04), [.95,.95,.95]);
+  world.mesh = m.upload(); world.surface = surf;
+  // car in its own space: X right, Y up, -Z forward (GL); we build with +Z = backward
+  const c = new Mesh(), red = [.78,.1,.1], dark = [.08,.08,.09], glass = [.2,.28,.36];
+  c.box(-.885, .3, -2.05, .885, .95, 2.05, red);           // body (front at -Z)
+  c.box(-.7, .95, -.55, .7, 1.36, 1.25, glass);           // cabin
+  c.box(-.72, 1.33, -.4, .72, 1.38, 1.15, red);           // roof
+  for (const [x, z] of [[-.78,-1.25],[.78,-1.25],[-.78,1.3],[.78,1.3]]) c.box(x-.13, 0, z-.33, x+.13, .65, z+.33, dark);
+  c.box(-.6, .7, -.6, .6, .98, -.25, [.12,.12,.13]);      // dashboard
+  carMesh = c.upload();
+}
+
+function poseAt(s) {
+  const P = TRK.pts, st = TRK.step, n = P.length, L = TRK.length;
+  s = ((s % L) + L) % L; const f = s / st, i = Math.floor(f) % n, j = (i+1) % n, t = f - Math.floor(f);
+  let dh = P[j][2] - P[i][2]; while (dh > Math.PI) dh -= 2*Math.PI; while (dh < -Math.PI) dh += 2*Math.PI;
+  return [P[i][0]*(1-t)+P[j][0]*t, P[i][1]*(1-t)+P[j][1]*t, P[i][2] + dh*t];
+}
+
+const EARS = {cockpit:[-.35,1.05,-.2], bonnet:[0,1.25,.9], bumper:[0,.55,2.2], chase_near:[0,1.9,-5.5], chase_far:[0,2.8,-9.5]};
+function frame() {
+  requestAnimationFrame(frame);
+  if (!TRK || !ST) return;
+  if (world.surface !== ST.surface) buildWorld();
+  const W = cv.clientWidth * devicePixelRatio, H = cv.clientHeight * devicePixelRatio;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  gl.viewport(0, 0, W, H); gl.clearColor(.62,.75,.88,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.uniform3f(LOC.fog,.62,.75,.88);
+  for (const k of ['p','n','c']) gl.enableVertexAttribArray(LOC[k]);
+  const ahead = ST.paused || ST.mode === 'free' ? 0 : (performance.now() - lastPoll) / 1000 * ST.kmh / 3.6;
+  const [x, y, h] = poseAt(simS + Math.min(ahead, 3));
+  const fw = [Math.cos(h), Math.sin(h)], rt = [Math.sin(h), -Math.cos(h)];
+  const local = (r, u, f) => G(x + rt[0]*r + fw[0]*f, y + rt[1]*r + fw[1]*f, u);
+  let eye, tgt, fov = 60;
+  if (ST.view === 'trackside' && ST.spot) { eye = G(ST.spot[0], ST.spot[1], 1.6); tgt = local(0, .8, 0); fov = 40; }
+  else if (ST.view.startsWith('chase')) { const e = EARS[ST.view]; eye = local(e[0], e[1], e[2]); tgt = local(0, 1.0, 3); }
+  else { const e = EARS[ST.view]; eye = local(e[0], e[1], e[2]); tgt = local(e[0], e[1] - .35, e[2] + 10); fov = ST.view === 'cockpit' ? 70 : 62; }
+  const vp = mul(persp(fov*Math.PI/180, W/H, .05, 3000), lookAt(eye, tgt, [0,1,0]));
+  draw(world.mesh, I4, vp);
+  // car model: rotate local (X right, -Z forward) to the heading, then place
+  const c = Math.cos(h), s = Math.sin(h), g = G(x, y, 0);
+  // local +X (right) -> map rt; local -Z (forward) -> map fw
+  const model = new Float32Array([rt[0],0,-rt[1],0, 0,1,0,0, -fw[0],0,fw[1],0, g[0],g[1],g[2],1]);
+  if (ST.view !== 'bumper') draw(carMesh, model, vp);
+}
+
+(async () => {
+  TRK = await (await fetch('/api/lab/track')).json();
+  ST = await (await fetch('/api/lab/state')).json();
+  buildPanel(); buildWorld(); poll(); frame();
+  $('#mute').onclick = () => cmd({hard_mute: !ST.hard_mute});
+  $('#est').innerHTML = [...(TRK.notes || []), ...(TRK.estimates || []).map(e => 'Estimate: ' + e)].map(x => x.replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>');
+  if (EMBED) window.parent.postMessage({labCar: TRK.car}, '*');
+})();
+</script>
+</body>
+</html>

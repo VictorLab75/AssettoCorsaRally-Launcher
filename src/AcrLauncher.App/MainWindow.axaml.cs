@@ -13,6 +13,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+#if PROTOTYPE
+        // ACR Launcher Prototype: the icon with a red outline (the exe's icon is set by the project)
+        Icon = new Avalonia.Controls.WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://AcrLauncher/Assets/app-prototype.ico")));
+#endif
         // maximized, Windows puts the frame's edge off screen: keep the page inside what shows
         PropertyChanged += (_, e) => { if (e.Property == OffScreenMarginProperty || e.Property == WindowStateProperty) Padding = WindowState == WindowState.Maximized ? OffScreenMargin : default; };
         // Esc steps back out of Home's pop-ups.
@@ -33,6 +37,17 @@ public partial class MainWindow : Window
         };
         // Pacenotes: the arrow keys step through the calls (left / down: back, up / right: on), unless typing
         AddHandler(KeyDownEvent, OnPacenoteArrows, RoutingStrategies.Tunnel);
+        // UE4SS Keys panel: while a key waits to be picked, every key press goes to it (first, before any button or page)
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (DataContext is MainViewModel { IsUe4ss: true, Ue4ssKeys: { Capturing: not null } k } && k.OnKeyDown(e.Key, e.KeyModifiers))
+                e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) =>
+        {
+            if (DataContext is MainViewModel { IsUe4ss: true, Ue4ssKeys: { Capturing: not null } k } && k.OnKeyUp(e.Key))
+                e.Handled = true;
+        }, RoutingStrategies.Tunnel);
         // the rally locations sit side by side: the wheel scrolls them sideways
         LocationScroll.AddHandler(PointerWheelChangedEvent, OnLocationWheel, RoutingStrategies.Tunnel);
         // setups: Tab goes value box → value box, or slider → slider, instead of through every control of a row

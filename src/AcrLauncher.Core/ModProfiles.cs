@@ -15,7 +15,7 @@ public sealed class ModProfile
 /// </summary>
 public static class ModProfiles
 {
-    static bool Counts(PakMod m) => !ModFixes.IsFix(m) && !TableMods.IsOwn(m) && !PacenoteEdits.IsOwn(m);
+    static bool Counts(PakMod m) => !ModFixes.IsFix(m) && !TableMods.IsOwn(m) && !PacenoteEdits.IsOwn(m) && !CarTunes.IsOwn(m);
     static bool Counts(Ue4ssMod u) => !u.Name.Equals(QuickLaunch.ModName, StringComparison.OrdinalIgnoreCase);
 
     public static ModProfile Capture(string name, IEnumerable<PakMod> mods, IEnumerable<Ue4ssMod> ue4ss) => new()

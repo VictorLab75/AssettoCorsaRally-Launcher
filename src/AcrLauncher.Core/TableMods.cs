@@ -96,7 +96,7 @@ public static partial class TableMods
         var list = new List<TableMod>();
         foreach (var m in mods)
         {
-            if (IsOwn(m) || PacenoteEdits.IsOwn(m) || !m.Set.IsIoStore) continue; // the edited pacenotes are ours too
+            if (IsOwn(m) || PacenoteEdits.IsOwn(m) || CarTunes.IsOwn(m) || !m.Set.IsIoStore) continue; // the edited pacenotes are ours too
             var tables = IoStoreToc.PathsOf(m.Set).Select(AssetPath).OfType<string>()
                 .Where(a => IsTable(a) && stock.Contains(a)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(a => a).ToList();
             if (tables.Count > 0) list.Add(new TableMod(m, tables));

@@ -198,6 +198,17 @@ The banner comes back when the game is updated or when you switch a table mod on
 
 The Lua mods run by UE4SS, with a toggle each. The toggles edit UE4SS's `mods.txt`.
 
+Click a mod to put it in a folder of the list (type a name, `/` makes a sub-folder, e.g. `Debug/Probes`); folders fold
+with their arrow like the pak mod groups. The folders are only in the launcher's list: UE4SS still loads every mod from
+its own folder in `Mods`.
+
+A mod marked **Keys** lets you change its keys: click it and its keys show on the right. Click a key, then press the new
+one (with Ctrl, Shift or Alt if you want; Esc cancels). **+** adds a second key for the same thing, **✕** leaves it with
+no key, **↺** puts the mod's own key back, and **Reset all** does that for every key of the mod. The new keys are used
+from the next game start. Under each action, the launcher warns when a key is also used by another mod that is on,
+by the probe hub (F9–F12 unless you changed them), by Steam (F12 takes a screenshot) or by the quick launch restart key.
+Red means both would act on the same press; yellow means it's fine, because only one of them listens at a time.
+
 ### Liveries
 
 The **Liveries** tab of the mods page lists your own liveries, car by car, from
@@ -241,8 +252,8 @@ new version** opens the release page; **Not now** skips that version). Nothing i
 or **Check now**. A beta version also hears of newer betas; a release version only of releases.
 
 - **Mods and beta features**: keep pak mods sorted into folders (see [Pak mods](#pak-mods)), and show the experimental
-pages (Rally weekends, Pacenotes, Devices). These are built but not yet tried enough in the game; they are hidden
-unless you turn them on.
+pages (Rally weekends, Pacenotes, Devices). These are built but not yet tried enough in the game; they are shown
+by default, and you can hide them here.
 
 ## Install
 
@@ -312,7 +323,7 @@ game and its mods are kept. To remove the settings too, delete `%APPDATA%\AcrLau
 | `<game>\acr\Content\Paks\~mods\AcrLauncher Merged Tables` | the merged tables pak | on **Merge tables**, game closed |
 | `CarSetupsDataSaveSlot.sav` (the game's setups) | your setup edits (`.launcher.bak` / `.launcher.prev` kept) | on **Save**, game closed |
 | `GameUserSettings.ini` (the game's display settings) | resolution, window, frame limit, V-sync, HDR (`.launcher.bak` kept) | on **Save**, game closed |
-| `<game>\…\ue4ss\Mods` | UE4SS `mods.txt` toggles; the `AcrQuickLaunch` mod; UE4SS mods you install | on your click / Quick launch |
+| `<game>\…\ue4ss\Mods` | UE4SS `mods.txt` toggles; the `AcrQuickLaunch` mod; UE4SS mods you install; a mod's `keys-user.txt` (keys you changed); `acrlauncher-folders.txt` (the list's folders) | on your click / Quick launch |
 | `<game>\acr\Content\Paks\~mods\Cars`, `Stages`, `Co-drivers`, `Misc` | pak mods sorted by category (same in `ACR-Disabled-Mods`) | at start and on install, game closed (can be turned off) |
 | `<game>\AcrLauncher-install` | archives unpacked while installing, removed after | on **Install** |
 | `Documents\My Games\acr\Liveries` | liveries installed, switched on/off (`_` prefix) or sent to the Recycle Bin | on your click, game closed |

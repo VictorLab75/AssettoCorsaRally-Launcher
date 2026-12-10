@@ -660,7 +660,7 @@ public static class ModConvert
         foreach (var f in Directory.EnumerateFiles(game.PaksDir))
             if (ModScanner.IsStock(Path.GetFileNameWithoutExtension(f)) && IsContainer(f)) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)));
         var mine = PackagePaths(mod).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var m in mods.Where(m => m.Enabled && m.Set.IsIoStore && !ModFixes.IsFix(m) && m != mod))
+        foreach (var m in mods.Where(m => m.Enabled && m.Set.IsIoStore && !ModFixes.IsFix(m) && !CarTunes.IsOwn(m) && m != mod))
         {
             if (PackagePaths(m).Any(mine.Contains)) continue;
             var files = m.Files.Where(IsContainer).ToList();

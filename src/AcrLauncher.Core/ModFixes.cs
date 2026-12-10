@@ -40,7 +40,7 @@ public static partial class ModFixes
 
     /// <summary>The mods a check looks at: switched-on IoStore mods, not the launcher's own paks.</summary>
     public static List<PakMod> Candidates(IEnumerable<PakMod> mods) =>
-        mods.Where(m => m.Enabled && m.Set.IsIoStore && m.Set.IsComplete && !IsFix(m) && !TableMods.IsOwn(m) && !PacenoteEdits.IsOwn(m)).ToList();
+        mods.Where(m => m.Enabled && m.Set.IsIoStore && m.Set.IsComplete && !IsFix(m) && !TableMods.IsOwn(m) && !PacenoteEdits.IsOwn(m) && !CarTunes.IsOwn(m)).ToList();
 
     /// <summary>A mod's version: its .utoc's size and time (a changed or replaced mod is checked again).</summary>
     public static string Fingerprint(PakMod m)

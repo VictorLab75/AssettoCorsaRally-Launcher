@@ -1,6 +1,8 @@
 <#
   Builds the shareable installer: dist\AcrLauncher-Setup-<version>.exe
-  (-Product TableMerger: ACR Table Merger's, dist\AcrTableMerger-Setup-<version>.exe, version from its csproj)
+  (-Product TableMerger: ACR Table Merger's, dist\AcrTableMerger-Setup-<version>.exe, version from its csproj;
+   -Product Prototype: ACR Launcher Prototype's, dist\AcrLauncher-Prototype-Setup-<version>.exe: the launcher built with
+   -p:Flavor=Prototype (Car Tuner page, bundled UE4SS probes), installed beside the launcher)
     1. publishes the launcher self-contained for win-x64 (no .NET needed on the other PC), trimmed (TrimMode=partial:
        only the framework is trimmed; the launcher's own and NuGet assemblies stay whole for their reflection)
     2. adds THIRD_PARTY_NOTICES.txt (licences read from each NuGet package's own .nuspec)
@@ -9,12 +11,15 @@
   The version comes from Directory.Build.props.
   Usage:  powershell -ExecutionPolicy Bypass -File tools\build-installer.ps1
 #>
-param([ValidateSet("Launcher", "TableMerger")][string]$Product = "Launcher", [string]$Work = (Join-Path $env:TEMP "AcrLauncher-installer-build-$Product"))
+param([ValidateSet("Launcher", "TableMerger", "Prototype")][string]$Product = "Launcher", [string]$Work = (Join-Path $env:TEMP "AcrLauncher-installer-build-$Product"))
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 if ($Product -eq "TableMerger") {
   $appName = "ACR Table Merger"; $appProj = "src\AcrTableMerger.App\AcrTableMerger.App.csproj"; $setupName = "AcrTableMerger-Setup"
   [xml]$props = Get-Content (Join-Path $root $appProj)
+} elseif ($Product -eq "Prototype") {
+  $appName = "ACR Launcher Prototype"; $appProj = "src\AcrLauncher.App\AcrLauncher.App.csproj"; $setupName = "AcrLauncher-Prototype-Setup"
+  [xml]$props = Get-Content (Join-Path $root "Directory.Build.props")
 } else {
   $appName = "ACR Launcher"; $appProj = "src\AcrLauncher.App\AcrLauncher.App.csproj"; $setupName = "AcrLauncher-Setup"
   [xml]$props = Get-Content (Join-Path $root "Directory.Build.props")
@@ -27,8 +32,9 @@ if (Test-Path $Work) { Remove-Item $Work -Recurse -Force }
 $app = Join-Path $Work "app"
 New-Item -ItemType Directory -Force $app | Out-Null
 
-# 1. the launcher, self-contained
-dotnet publish (Join-Path $root $appProj) -c Release -r win-x64 --self-contained true `
+# 1. the launcher, self-contained (the prototype: its flavor, with its own bin/obj)
+$flavor = if ($Product -eq "Prototype") { "-p:Flavor=Prototype" } else { "-p:Flavor=" }
+dotnet publish (Join-Path $root $appProj) -c Release -r win-x64 --self-contained true $flavor `
   -p:PublishTrimmed=true -p:TrimMode=partial -p:PublishReadyToRun=true `
   -p:DebugType=none -o $app --nologo -v quiet
 # (System.Text.Json runs on generated code: Core/JsonContexts.cs, Content/ContentJson.cs; no reflection serializer needed)
@@ -57,7 +63,11 @@ $lines.Add("")
 $lines.Add("Bundled tools")
 $lines.Add("  retoc 0.1.5 (tools\retoc) - MIT, https://github.com/trumank/retoc (licence: tools\retoc\LICENSE)")
 $lines.Add("  acr-mappings (written to tools\ on first start) - MIT or Apache-2.0 (licence files bundled with it)")
-if ($Product -eq "Launcher") { $lines.Add("  Brand logos (Simple Icons 13.21.0, https://simpleicons.org) - CC0-1.0; the logos are trademarks of their owners") }
+if ($Product -eq "Prototype") {
+  $lines.Add("  UE4SS probes (ue4ss\probes) and the Car Tuner page (tuner-web) - this project's own")
+  $lines.Add("  Microsoft Edge WebView2 runtime - not bundled: the one Windows ships is used")
+  $lines.Add("  Microsoft.Web.WebView2 (NuGet, the Car Tuner page's browser control) - see its package licence, https://aka.ms/webview") }
+if ($Product -ne "TableMerger") { $lines.Add("  Brand logos (Simple Icons 13.21.0, https://simpleicons.org) - CC0-1.0; the logos are trademarks of their owners") }
 $lines.Add("  .NET runtime - MIT, https://github.com/dotnet/runtime")
 $lines.Add("")
 $lines.Add("NuGet packages (licence as declared by each package)")

@@ -54,7 +54,7 @@ public static class ModOrganizer
         foreach (var m in mods)
         {
             if (m.Id.StartsWith(ModScanner.PaksRootTag + "/", StringComparison.Ordinal)) continue;
-            if (ModFixes.IsFix(m) || TableMods.IsOwn(m) || PacenoteEdits.IsOwn(m)) continue;
+            if (ModFixes.IsFix(m) || TableMods.IsOwn(m) || PacenoteEdits.IsOwn(m) || CarTunes.IsOwn(m)) continue;
             var seg = m.Id.Split('/');
             if (IsOwnFolder(seg[0])) continue;
             string key; bool folder;

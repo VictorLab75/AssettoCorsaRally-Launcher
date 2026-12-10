@@ -135,6 +135,12 @@ public sealed class ContentViewModel : Observable
     /// <summary>Raised on the UI thread with what the game builds its weather forecast from.</summary>
     public event Action<WeatherForecastData>? ForecastLoaded;
 
+    /// <summary>A menu image as a PNG file (the content cache's copy); null when it can't be read now. Off the UI thread.</summary>
+    public string? PngOf(ContentImage img)
+    {
+        try { return _reader?.GetPng(img, out _); } catch { return null; }
+    }
+
     /// <summary>Any menu image (e.g. an event tile), decoded to a width; null when it can't be read now.</summary>
     public async Task<Bitmap?> LoadImageAsync(ContentImage img, int width)
     {

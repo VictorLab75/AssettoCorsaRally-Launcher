@@ -218,6 +218,97 @@ try
             return 0;
         }
 
+        // the Car Tuner's backend (ACR Launcher Prototype's Car Tuner page), for tests:
+        //   acrl tuner cars | car <id> [stock] | setup <id> | install <id> [--pack-only] | uninstall <id> | lab <id> [--as-built] [--seconds N] [--sound] [--store <dir>]
+        case "tuner" when argList.Count >= 2:
+        {
+            var s = LauncherSettings.Load();
+            var usmap = ContentReader.ResolveUsmap(s.Usmap, game.BuildId);
+            if (usmap == null) { Console.Error.WriteLine("No mappings for this build; make them first (acrl mappings make)."); return 2; }
+            var retoc = TableMerge.FindRetoc();
+            if (retoc == null) { Console.Error.WriteLine("tools/retoc/retoc.exe not found next to acrl."); return 2; }
+            var si = argList.IndexOf("--store");
+            if (si >= 0 && si + 1 < argList.Count) AcrLauncher.Content.Tuner.TunerSource.Store = Path.GetFullPath(argList[si + 1]);
+            SetupLabels? labels = null;
+            if (argList[1] is "setup" or "lab" && s.OodleDll is { } od && File.Exists(od))
+            {
+                using var cr = new ContentReader(game, usmap, od, ContentPaths.ImageCache);
+                cr.Read(ModScanner.ScanAll(game), _ => { });
+                labels = cr.ReadSetupLabels();
+            }
+            var allMods = ModScanner.ScanAll(game);
+            var svc = new AcrLauncher.Content.Tuner.TunerService(new AcrLauncher.Content.Tuner.TunerSource(game, usmap, retoc), () => allMods, () => labels);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            void Say(string m) => Console.Error.WriteLine($"[{sw.Elapsed.TotalSeconds,6:0.0}s] {m}");
+            svc.Source.EnsureStock(Say, default);
+            switch (argList[1])
+            {
+                case "cars":
+                    Console.WriteLine(svc.CarsJson(Say).ToString(Newtonsoft.Json.Formatting.Indented));
+                    break;
+                case "car" when argList.Count >= 3:
+                {
+                    var v = svc.CarView(svc.Car(argList[2], argList.Count >= 4 && argList[3] == "stock" ? "stock" : "mod", Say));
+                    Console.WriteLine($"{v["id"]} {v["name"]}: {((Newtonsoft.Json.Linq.JArray)v["fields"]!).Count} fields, curves {string.Join(",", ((Newtonsoft.Json.Linq.JObject)v["curves"]!).Properties().Select(p => p.Name))}");
+                    Console.WriteLine("packages: " + v["packages"]!.ToString(Newtonsoft.Json.Formatting.None));
+                    foreach (var f in ((Newtonsoft.Json.Linq.JArray)v["fields"]!).Take(argList.Contains("--all") ? int.MaxValue : 40))
+                        Console.WriteLine($"  {f["id"]} = {f["value"]?.ToString(Newtonsoft.Json.Formatting.None)} ({f["type"]}{((bool?)f["ro"] == true ? ", ro" : "")})");
+                    break;
+                }
+                case "setup" when argList.Count >= 3:
+                    Console.WriteLine(svc.CarView(svc.Car(argList[2], "mod", Say))["setup"]?.ToString(Newtonsoft.Json.Formatting.Indented));
+                    break;
+                case "install" when argList.Count >= 3:
+                    Console.WriteLine(svc.Install(argList[2], Say, default, packOnly: argList.Contains("--pack-only")).ToString(Newtonsoft.Json.Formatting.Indented));
+                    break;
+                case "uninstall" when argList.Count >= 3:
+                    Console.WriteLine(svc.Uninstall(argList[2]).ToString(Newtonsoft.Json.Formatting.Indented));
+                    break;
+                case "lab" when argList.Count >= 3:
+                {
+                    // the sound lab's car from the car's data, then (with --seconds N) the lab itself for N seconds, muted
+                    // unless --sound: lap, speed, rpm and gear once a second
+                    var car = svc.Car(argList[2], "mod", Say);
+                    var spec = AcrLauncher.Content.Tuner.Lab.LabCars.Build(svc, car, tuned: !argList.Contains("--as-built"));
+                    Console.WriteLine($"{spec.Name}: mass {spec.Mass} kg, wheel r {spec.WheelRadius} m, gears {string.Join(" ", spec.Gears)}, final {string.Join(" ", spec.Final.Select(kv => kv.Key + " " + kv.Value))}");
+                    Console.WriteLine($"  limiter {spec.LimiterRpm} @ {spec.LimiterHz} Hz, inertia {spec.EngineInertia}, coast {spec.CoastTorque} Nm, turbo max {spec.Turbo.MaxBoost} ref {spec.Turbo.ReferenceRpm}");
+                    Console.WriteLine($"  shift up {spec.ShiftUpRpm} dn {spec.ShiftDnRpm} times {spec.ShiftUpS}/{spec.ShiftDnS}/{spec.AutoCutoffS}");
+                    Console.WriteLine("  power_lut " + string.Join(" ", spec.PowerLut.Select(p => $"{p[0]}:{p[1]}")));
+                    Console.WriteLine($"  bank {spec.Bank}; eng {spec.EngEvent}; exh {spec.ExhEvent}; turbo {spec.TurboEvent}; trans {spec.TransEvent}; gearshift {spec.GearshiftEvent}");
+                    Console.WriteLine("  turbo dB " + string.Join(" ", spec.TurboBaseDb.Select(kv => kv.Key + " " + kv.Value)) + "; trans dB " + string.Join(" ", spec.TransBaseDb.Select(kv => kv.Key + " " + kv.Value)));
+                    foreach (var e in spec.Estimates) Console.WriteLine("  estimate: " + e);
+                    foreach (var n in spec.Notes) Console.WriteLine("  note: " + n);
+                    var secI = argList.IndexOf("--seconds");
+                    if (secI < 0 || secI + 1 >= argList.Count) break;
+                    var stock = AcrLauncher.Content.Tuner.Lab.LabCars.Stock(svc.Source);
+                    Console.WriteLine($"stock sound sets: {stock.Count}");
+                    var web = Path.Combine(AppContext.BaseDirectory, "tuner-web");
+                    if (!Directory.Exists(web)) web = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "tuner-web"));
+                    using var lab = new AcrLauncher.Content.Tuner.Lab.SoundLab(car.Id, !argList.Contains("--as-built"), spec, game.Root, Path.Combine(web, "lab", "test_loop.json"), stock,
+                        Path.Combine(AcrLauncher.Content.Tuner.TunerSource.Store, "lab", "mixes"), game.Ue4ssModsDir);
+                    if (!argList.Contains("--sound")) lab.Command(new Newtonsoft.Json.Linq.JObject { ["hard_mute"] = true });
+                    Console.WriteLine("mixer: " + lab.MixFrom);
+                    var t0 = lab.TrackJson();
+                    Console.WriteLine($"track {t0["name"]} {t0["length"]} m");
+                    var first = lab.State();
+                    Console.WriteLine("mix_info " + first["mix_info"]!.ToString(Newtonsoft.Json.Formatting.None));
+                    Console.WriteLine("bc " + string.Join(" | ", first["bc"]!));
+                    for (var sec = 0; sec < int.Parse(argList[secI + 1]); sec++)
+                    {
+                        Thread.Sleep(1000);
+                        var st = lab.State();
+                        Console.WriteLine($"{sec + 1,4}s  {(double)st["kmh"]!,6:0.0} km/h {(double)st["rpm"]!,6:0} rpm  gear {st["gear"]}  thr {(double)st["throttle"]!:0.00} boost {(double)st["boost"]!:0.00}  lap {(double)st["lap_t"]!:0.0} last {st["last_lap"]}  {st["zone"]}  errors {st["errors"]!.ToString(Newtonsoft.Json.Formatting.None)}");
+                    }
+                    break;
+                }
+                default:
+                    Console.Error.WriteLine("acrl tuner cars | car <id> [stock] [--all] | setup <id> | install <id> [--pack-only] | uninstall <id> | lab <id> [--as-built] [--seconds N] [--sound]");
+                    return 2;
+            }
+            Say("done");
+            return 0;
+        }
+
         case "mappings" when argList.Count >= 2 && argList[1] == "make":
         {
             var s = LauncherSettings.Load();

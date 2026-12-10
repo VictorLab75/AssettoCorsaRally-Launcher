@@ -25,6 +25,13 @@
     <DefineConstants>$(DefineConstants);TABLE_MERGER</DefineConstants>
     <Product>ACR Table Merger</Product>
   </PropertyGroup>
+  <!-- -p:SetupProduct=Prototype: ACR Launcher Prototype's setup (installs beside the launcher, PROTOTYPE) -->
+  <PropertyGroup Condition="'$(SetupProduct)' == 'Prototype'">
+    <AssemblyName>AcrLauncher-Prototype-Setup</AssemblyName>
+    <ApplicationIcon>../AcrLauncher.App/Assets/app-prototype.ico</ApplicationIcon>
+    <DefineConstants>$(DefineConstants);PROTOTYPE</DefineConstants>
+    <Product>ACR Launcher Prototype</Product>
+  </PropertyGroup>
   <ItemGroup Condition="'$(Payload)' != ''">
     <EmbeddedResource Include="$(Payload)" LogicalName="payload.tar.br" />
   </ItemGroup>

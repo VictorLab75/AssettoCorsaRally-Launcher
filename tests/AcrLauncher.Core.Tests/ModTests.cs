@@ -302,6 +302,26 @@ public class Ue4ssTests
         """;
 
     [Fact]
+    public void Launcher_folders_group_ue4ss_mods_without_moving_them()
+    {
+        using var f = new FakeGame();
+        f.Write(Ue4ssMods.ModsTxt(f.Game), Txt);
+        foreach (var n in new[] { "Rally1Effects", "FreeCam" })
+            Directory.CreateDirectory(Path.Combine(f.Game.Ue4ssModsDir, n));
+        Ue4ssMods.SetFolder(f.Game, "FreeCam", @" Debug\ Probes/ ");
+        Ue4ssMods.SetFolder(f.Game, "Rally1Effects", "Visual");
+        var mods = Ue4ssMods.List(f.Game).ToDictionary(m => m.Name);
+        Assert.Equal("Debug/Probes", mods["FreeCam"].Folder);
+        Assert.Equal("Visual", mods["Rally1Effects"].Folder);
+        Assert.True(Directory.Exists(Path.Combine(f.Game.Ue4ssModsDir, "FreeCam"))); // the mod stays where UE4SS loads it
+
+        Ue4ssMods.SetFolder(f.Game, "Rally1Effects", " ");
+        mods = Ue4ssMods.List(f.Game).ToDictionary(m => m.Name);
+        Assert.Equal("", mods["Rally1Effects"].Folder);
+        Assert.Equal("Debug/Probes", mods["FreeCam"].Folder);
+    }
+
+    [Fact]
     public void Lists_folders_with_mods_txt_state()
     {
         using var f = new FakeGame();

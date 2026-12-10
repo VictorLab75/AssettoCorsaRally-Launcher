@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>AcrLauncher.Content</RootNamespace>
+    <!-- the sound lab calls the game's FMOD runtime through function pointers (Tuner/Lab/Fmod.cs) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <!-- Same versions as the repo's acr-ref, which reads this game build. -->

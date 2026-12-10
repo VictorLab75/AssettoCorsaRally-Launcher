@@ -128,8 +128,10 @@ public sealed class LauncherSettings
     /// <summary>The launcher's language (see <see cref="L.Languages"/>); null = English. Applies at the next start.</summary>
     public string? Language { get; set; }
 
-    /// <summary>Show the features not yet tried in the game (Rally page, Pacenotes, Devices); off by default in the beta.</summary>
-    public bool ShowExperimental { get; set; }
+    /// <summary>Show the features not yet tried in the game (Rally page, Pacenotes, Devices); on by default. Saved under
+    /// a new name so settings that kept the old default (off) start with it on.</summary>
+    [JsonPropertyName("ShowExperimentalPages")]
+    public bool ShowExperimental { get; set; } = true;
 
     /// <summary>Ask GitHub at start whether a newer launcher is out (nothing is downloaded).</summary>
     public bool CheckForUpdates { get; set; } = true;

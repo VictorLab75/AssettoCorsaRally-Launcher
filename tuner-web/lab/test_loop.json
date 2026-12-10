@@ -1,0 +1,167 @@
+{
+  "name": "Sound test loop (short)",
+  "_note": "Pieces are laid end to end from (0,0) heading east. straight: length m; arc: radius m, angle deg (+ left, - right). Straights marked \"free\" get their length solved so the loop closes. Each piece may carry one zone: what the driver does there. Corners are driven at the speed the grip allows; braking and downshifts come before them on their own.",
+  "width": 8,
+  "grip_g": 1.0,
+  "pieces": [
+    {
+      "id": "start",
+      "type": "straight",
+      "length": 40,
+      "zone": {
+        "kind": "stop",
+        "label": "Stop box: idle, then launch",
+        "idle_s": 4
+      }
+    },
+    {
+      "id": "main",
+      "type": "straight",
+      "length": 300,
+      "zone": {
+        "kind": "full",
+        "label": "Full throttle, upshifts through the gears"
+      }
+    },
+    {
+      "id": "hairpin",
+      "type": "arc",
+      "radius": 18,
+      "angle": 180,
+      "zone": {
+        "kind": "corner",
+        "label": "Hairpin: hard braking, downshifts 5-2 with blips"
+      }
+    },
+    {
+      "id": "back",
+      "type": "straight",
+      "length": 100,
+      "zone": {
+        "kind": "lift",
+        "label": "Pull to 3rd, then lift off at high rpm (crackle)",
+        "lift_from_m": 50
+      }
+    },
+    {
+      "id": "t2",
+      "type": "arc",
+      "radius": 45,
+      "angle": -90,
+      "zone": {
+        "kind": "corner",
+        "label": "Medium right"
+      }
+    },
+    {
+      "id": "cruise",
+      "type": "straight",
+      "length": 140,
+      "zone": {
+        "kind": "cruise",
+        "label": "Part throttle, steady speed",
+        "speed_kmh": 90
+      }
+    },
+    {
+      "id": "sweeper",
+      "type": "arc",
+      "radius": 50,
+      "angle": 180,
+      "zone": {
+        "kind": "corner",
+        "label": "Long sweeper, steady 4th"
+      }
+    },
+    {
+      "id": "ch_in",
+      "type": "straight",
+      "length": 30
+    },
+    {
+      "id": "ch_a",
+      "type": "arc",
+      "radius": 30,
+      "angle": 35,
+      "zone": {
+        "kind": "corner",
+        "label": "Chicane: on-off throttle"
+      }
+    },
+    {
+      "id": "ch_b",
+      "type": "arc",
+      "radius": 30,
+      "angle": -70,
+      "zone": {
+        "kind": "corner",
+        "label": "Chicane"
+      }
+    },
+    {
+      "id": "ch_c",
+      "type": "arc",
+      "radius": 30,
+      "angle": 35,
+      "zone": {
+        "kind": "corner",
+        "label": "Chicane"
+      }
+    },
+    {
+      "id": "ch_out",
+      "type": "straight",
+      "length": 30
+    },
+    {
+      "id": "t5",
+      "type": "arc",
+      "radius": 30,
+      "angle": -90,
+      "zone": {
+        "kind": "corner",
+        "label": "Right"
+      }
+    },
+    {
+      "id": "limiter",
+      "type": "straight",
+      "free": true,
+      "zone": {
+        "kind": "limiter",
+        "label": "Hold the gear on the limiter",
+        "hold_s": 2.5
+      }
+    },
+    {
+      "id": "t6",
+      "type": "arc",
+      "radius": 25,
+      "angle": 90,
+      "zone": {
+        "kind": "corner",
+        "label": "Left"
+      }
+    },
+    {
+      "id": "link",
+      "type": "straight",
+      "free": true
+    },
+    {
+      "id": "t7",
+      "type": "arc",
+      "radius": 25,
+      "angle": 90,
+      "zone": {
+        "kind": "corner",
+        "label": "Left onto the start straight: brake to the stop box"
+      }
+    },
+    {
+      "id": "home",
+      "type": "straight",
+      "length": 40
+    }
+  ]
+}
