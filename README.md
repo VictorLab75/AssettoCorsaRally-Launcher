@@ -9,9 +9,9 @@ A launcher and mod manager for <b>Assetto Corsa Rally</b>.<br>
 Pick your stage, car and weather, chase medals, tune your setups and manage your mods, all before the game starts.
 </p>
 
-<p align="center"><b>Version 0.0.8</b> · Windows 10/11 (64-bit) · English / Français</p>
+<p align="center"><b>Version 0.0.12</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
-> **Not released yet.** This is a preview: there is no download for now. The installer will be posted on this repository's Releases page at release.
+> **Not released yet.** This is a preview: there is no download for now. The installer will be posted on this repository's Releases page at release. (The *Car Studio* file already there is an add-on the launcher downloads by itself: nothing to do with it by hand.)
 
 ![Home page](docs/images/home.png)
 
@@ -23,10 +23,18 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 - **Quick launch** *(experimental)*: the game starts and drops you into that stage, no menus.
 - **Events and medals**: every challenge in the game, with what you've won and what's left.
 - **Car setups**: edit, copy, share and import setups, within each car's real limits.
-- **Library**: every car and stage in the game, stock and modded, with pictures.
+- **Library**: every car and stage in the game, stock and modded, with pictures. Star your favorites, and give cars,
+  stages and liveries your own names and pictures.
+- **Car pictures** *(optional)*: render any car in any of its liveries, right on your PC, with **Car Studio**.
 - **All your mods together**: car and stage mods that would hide each other are merged, so every one of them shows
-  up in the game.
-- **Mods**: switch pak and UE4SS mods on and off with one click.
+  up in the game. Stage mods that come without a menu entry get one.
+- **10 languages**: English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文.
+- **Mods**: switch pak and UE4SS mods on and off with one click, or delete them. They are kept sorted in Cars, Stages,
+  Co-drivers and Misc folders.
+- **Install by dropping a file**: drop a `.zip`, `.7z` or `.rar` on the window; pak mods, UE4SS mods and liveries
+  each go where the game reads them.
+- **Mod profiles**: save the mods you have on as a profile, switch back to it in one click.
+- **Liveries**: your own liveries for every car, switched on and off, up to the game's 25 per car.
 
 ## All your mods, side by side
 
@@ -41,7 +49,23 @@ mods then work together**, and nothing in the mods themselves is changed.
 ![Before you play: merge tables](docs/images/mods.png)
 
 - The banner comes back by itself when it's needed again: a mod switched on or off, a new mod, a game update.
+- **Stages missing from the game's menu**: some stage mods bring the stage but no entry to pick it from. Merging makes
+  one, with the length, sectors, heights and surface measured from the stage itself. You find them under **Mod stages**,
+  in Free Practice.
+- Two mods that each add a rally of the same name share one, with the stages of both.
 - The combined pak is checked before it goes into the game, and a report lists anything that couldn't be merged.
+
+## Your cars, your pictures
+
+![Editing a car's names and picture](docs/images/names.png)
+
+The pencil on a car or stage changes its names and its picture, in the launcher only: the game and the mods are left as
+they are.
+
+- **Choose picture** takes any picture from your PC, for a car, a livery or a stage.
+- **Render picture** draws the car in the livery you picked, from your own game files. It needs **Car Studio**, an optional
+  add-on (about 250 MB to download, 420 MB on disk). Click the button and the launcher downloads and installs it for you; you
+  can uninstall it in **Settings**.
 
 ## Screenshots
 
@@ -65,7 +89,7 @@ mods then work together**, and nothing in the mods themselves is changed.
 
 *Coming at release. These are the steps once the installer is out.*
 
-1. Run **`AcrLauncher-Setup-0.0.8.exe`**. It isn't code-signed yet, so Windows may warn the first time: click
+1. Run **`AcrLauncher-Setup-0.0.12.exe`**. It isn't code-signed yet, so Windows may warn the first time: click
    **More info**, then **Run anyway**.
 2. Say yes to the install and choose whether you want a desktop shortcut. No admin rights needed, nothing else to
    install.
@@ -89,9 +113,22 @@ Switching mods and launching the game work without them.
 - Your game progress is only read, never written. Setups and display settings are written only while the game is
   closed, and a backup of the original is kept.
 - Switched-off mods are moved to `ACR-Disabled-Mods` in the game folder, never deleted.
+- Pak mods are kept sorted into `Cars`, `Stages`, `Co-drivers` and `Misc` folders in `~mods` (you can turn this off
+  in Settings). The game loads mods by file name, so this changes nothing in game.
+- At start the launcher asks GitHub whether a newer version is out. Nothing is downloaded, and you can turn the
+  check off in Settings.
+- Something wrong? **Settings → Help and feedback → Report a problem** makes a zip of the logs (your Windows user
+  name taken out) and opens a new issue here, for you to attach it.
 
 ## More
 
 - [Full user guide](docs/README.md): every feature, what the launcher changes on your PC, troubleshooting.
 - [Developer notes](docs/DEVELOPMENT.md): building, the installer, and how each part works.
 - [Roadmap](docs/ROADMAP.md).
+- Questions and ideas: [Discussions](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/discussions). Bugs:
+  [Issues](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/issues).
+
+## Licence
+
+Source-available, not open source: you can read the code here, but not copy, reuse or redistribute it without
+permission. See [LICENSE](LICENSE). Third-party components keep their own licences.
