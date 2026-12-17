@@ -183,6 +183,8 @@ can uninstall it in the same place. It's kept in
 
 ### Pak mods
 
+![Pak mods page](images/mods.png)
+
 - Every pak mod in the game folder, sorted into **Car**, **Stage**, **Co-driver** and **Misc** from what each mod
 contains. You can change a mod's category if it was guessed wrong.
 
@@ -349,6 +351,8 @@ wheel to a gamepad for example. The game must be closed. The files a profile rep
 For people who make mods (experimental). Everything that makes a stage or a car mod look finished in the game's menus, in
 one project: a folder in `Documents\ACR Launcher\Mod presentations`.
 
+![Mod presentation](images/presentation.png)
+
 - **Stage data, map and elevation**: make the stage as a route in Google Maps, Mapy, Apple Maps, OpenStreetMap or Bing and
 paste its link (a GPX, KML or GeoJSON file, two coordinates or a stage mod you have work too). The launcher finds the
 road and fills in the length, heights, surface, places and start position, draws the map and the elevation graph of each
@@ -362,6 +366,9 @@ both stickers can be made from the plate, in the layout of the game's own ones a
 - **A plate drawn for the stage**: the launcher offers designs that go with the stage's country, landscape, heights and
 bends. It says only Rally and the name. Change its words and colours, put a picture of yours on it, or ask for another version. *Validate this plate*
 saves it and makes the gantry and both stickers from it; those you made yourself are kept.
+
+![A rally plate drawn for the stage](images/plate.png)
+
 - **Menu photos**: a UE4SS mod takes each picture in Photo Mode at its exact size. Not tried in the game in this form yet.
 - **Export all** writes every picture under its name for Unreal, and a data sheet with the values of the game's tables.
 

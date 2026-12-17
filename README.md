@@ -58,6 +58,8 @@ The launcher fixes this by itself. When you start the game from it, it first bui
 needed: the game's current lists, plus what every mod adds. **All your mods then work together**, and nothing in the
 mods themselves is changed.
 
+![The mods manager](docs/images/mods.png)
+
 - It does so again when it's needed: a mod switched on or off, a new mod, a game update.
 - To do it earlier, click **Merge now** on the Mods manager page. Do that too if you start the game from Steam: the
   launcher can't merge by itself then.
@@ -96,6 +98,10 @@ they are.
 **UE4SS mods and settings**
 
 <img src="docs/images/ue4ss.png" width="49%" alt="UE4SS mods"> <img src="docs/images/settings.png" width="49%" alt="Settings">
+
+**For mod makers: a stage's map and its rally plate** *(experimental)*
+
+<img src="docs/images/presentation.png" width="49%" alt="Mod presentation: the road and its map"> <img src="docs/images/plate.png" width="49%" alt="Mod presentation: a rally plate drawn for the stage">
 
 ## Install
 
