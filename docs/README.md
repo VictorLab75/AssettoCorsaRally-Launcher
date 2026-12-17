@@ -5,7 +5,7 @@
 A Content Manager–style launcher for **Assetto Corsa Rally**: pick your stage, car and conditions, follow your
 medals, edit your setups and manage your mods, all outside the game.
 
-**Version 0.0.12** · Windows 10/11 (64-bit) · English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文
+**Version 0.0.14** · Windows 10/11 (64-bit) · English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文
 
 > **Not released yet.** This is a preview: there is no download for now. The installer will be posted on this repository's Releases page at release. (The *Car Studio* file already there is an add-on the launcher downloads by itself.)
 
@@ -31,6 +31,11 @@ medals, edit your setups and manage your mods, all outside the game.
     - [Merged tables](#merged-tables)
     - [UE4SS mods](#ue4ss-mods)
     - [Liveries](#liveries)
+    - [Mod fixes](#mod-fixes)
+    - [Rally weekends and time attack](#rally-weekends-and-time-attack)
+    - [Pacenotes](#pacenotes)
+    - [Devices and controls](#devices-and-controls)
+    - [Mod presentation](#mod-presentation)
     - [Settings](#settings)
 - [Install](#install)
 - [First start](#first-start)
@@ -43,6 +48,9 @@ medals, edit your setups and manage your mods, all outside the game.
 
 ## Features
 
+**Search everything** (the bar at the top, or **Ctrl+F**) looks through cars, stages, liveries, events, setups, mods, pages
+and settings. The arrow keys and Enter open what it finds. **Esc** clears any search box.
+
 ### Home
 
 The Home page shows the stage you're about to drive over its loading picture, with tiles for everything you can set
@@ -52,13 +60,14 @@ before the start.
 country, number of stages and variants, surface and difficulty. Then the rally's stages and their variants, with
 length, elevation, road width, surface and maps.
 
-- **Weather & time of day**: start time, time acceleration, starting weather, dynamic weather and grip. A four-slot
+- **Weather & time of day**: start time, time acceleration, starting weather, dynamic weather, road wetness, snow level (where the game allows snow) and grip. A four-slot
 forecast with the temperature range for that rally is built the way the game builds its own.
 
 - **Driving assists** and **Race settings**: the game's own options, in the game's groups and order, with the game's
 descriptions. Options the game locks on others (Hardcore mode, for example) are locked here too.
 
-- **Car**: cars by class, each with its liveries, your own installed ones included. A car or a livery can be given a
+- **Car**: cars by class, each with its liveries, your own installed ones included. Search them, or show one class, one
+brand, the stock cars or the mods only. A car or a livery can be given a
 picture of your choice (see [Your own names and pictures](#your-own-names-and-pictures)). Cars and stages can be
 [favorites](#favorites).
 
@@ -158,7 +167,8 @@ launcher only: the game and the mods keep theirs.
   back to the game's or the mod's picture.
 - In a car's livery list, the picture button of a livery (your own ones and those of mods) opens a box with its **icon** and
   its **image**: choose a file for either, or have the image rendered.
-- **Render picture** makes the image on your PC, with the car and the livery you picked. It needs **Car Studio**, an
+- **Render picture** makes the image on your PC, with the car and the livery you picked. Tick **With night pods** to have the
+extra night lamps on the car, if it has some. It needs **Car Studio**, an
   optional download (the button is grey without it, and offers it when clicked).
 
 Car cards show the brand's logo, and the picked livery's icon in the corner unless the card already shows a picture of that
@@ -173,8 +183,6 @@ can uninstall it in the same place. It's kept in
 
 ### Pak mods
 
-![Pak mods page](images/mods.png)
-
 - Every pak mod in the game folder, sorted into **Car**, **Stage**, **Co-driver** and **Misc** from what each mod
 contains. You can change a mod's category if it was guessed wrong.
 
@@ -187,6 +195,15 @@ and it unfolds to show its members.
 - The small arrow next to the mods button (or a right click or long press on it) goes straight to pak mods, UE4SS mods or
   liveries.
 - Pick a mod to see what it adds to the game.
+- **Mod check**: the dot beside a car or stage mod tells you if it has all it needs. Point at it to see the whole list, with
+  what's missing.
+  - **Green**: everything is there.
+  - **Green with an orange outline**: the mod is fine, only optional things are missing.
+  - **Red**: something the mod needs is missing.
+
+  It looks at the menu entry, the pictures, the car's data and sound, its dust, mud, damage and rain effects, the parts that
+  come off, the stage itself and its data, and clashes with your other mods. Results are remembered, and checked again
+  when a mod or the game changes. It reads files only: a green dot doesn't promise that the mod drives well.
 
 A mod that's switched off is moved to `ACR-Disabled-Mods` in the game folder, keeping its layout. Switching it on moves
 it back. Only the mod's pak files move. Switching deletes nothing, nothing moves while the game is running, and a move that
@@ -227,15 +244,19 @@ whole table, so a copy made for an older version of the game can hide cars or pr
 mods hide each other's additions. Merging puts them back together: **every mod you switch on works alongside the
 others**, and the mods themselves are left untouched.
 
-When this is the case, a red **Before you play** banner appears over every page. **Merge tables** builds one pak of the
-launcher's own (`AcrLauncher Merged Tables`), shown with a progress bar:
+You have nothing to do: when you click **Launch**, **Quick launch** or any other start, the launcher merges the tables
+first if they need it, shows a progress bar, then starts the game. **Start the game now** skips the wait. To merge
+earlier, click **Merge now** on the Mods manager page. It builds one pak of the launcher's own
+(`AcrLauncher Merged Tables`):
 
 - the current game's rows are kept;
 - each mod's own additions are added on top;
 - what can't be merged is listed in a report.
 
-The pak is checked before it goes into the mods folder. When it's done, the banner says the game is safe to launch.
-The banner comes back when the game is updated or when you switch a table mod on or off.
+The pak is checked before it goes into the mods folder. It's made again after a game update, or when you switch a table
+mod on or off. If it can't be made, the game isn't started and the launcher says why; start it again to play without it.
+
+A game started from Steam itself doesn't go through the launcher: merge before that with **Merge now**.
 
 Some stage mods bring only the stage, without the entry the game needs to list it in its menu. Merging the tables also
 makes that entry, whatever the stage: its length, sectors, heights, road width and surface are measured in the stage
@@ -276,6 +297,77 @@ The **Liveries** tab of the mods page lists your own liveries, car by car, from
 
 To make one, see the game's own `acr\Content\LiveryTemplates\README.pdf`.
 
+### Mod fixes
+
+A game update can change how the game reads its data, and a mod made for the version before may then crash it. When a mod you
+have on hasn't been checked for this version of the game (after an update, or when you install or switch on a mod), the
+launcher checks it by itself while the game is closed.
+
+- A mod that needs it gets a small fix of its own in `~mods\AcrLauncher Mod Fixes`, loaded after the mod. The mod's own files
+are never changed, and the fix goes when the mod is switched off.
+- A bar shows the progress. If you click **Launch** meanwhile, the game starts when the check is done, or right away with
+**Start the game now**. A report lists what was fixed and what to look at.
+
+### Rally weekends and time attack
+
+Experimental, and started through [Quick launch](#quick-launch-experimental), so it needs UE4SS.
+
+- **Rally weekend**: start from one of the game's rally presets, then change its stages: which one, its day, its weather and
+start time, a service park before it or not. Add, remove or reorder stages and days (4 days at most). **Save as your rally** keeps it, and **Drive
+this rally** starts it.
+- **Time attack**: pick a stage and start it as a time attack.
+- The car and the driving assists come from Home.
+- **Restart key**: the game has no restart button. Pick a keyboard key here, and the launcher's UE4SS mod presses Restart in the
+pause menu for you, in every session.
+
+### Pacenotes
+
+Experimental. Change what the co-driver says on a stage, the game's own or one from a mod you have on.
+
+- Pick a stage: its calls show in a list and on the stage map. Move a call along the road, change its words (those the co-driver
+knows), add or delete calls.
+- **Save** keeps your notes in the launcher, under a name. A stage can have several layouts; one at a time goes in the game.
+- **Copy** a layout to the other variants that use the same road in the same direction.
+- **Put in game** writes the switched-on notes into a pak of their own, `~mods\AcrLauncher Pacenotes`, with the game closed.
+The game's own notes are not changed: switch yours off and put in game again to get them back.
+- **By voice** (optional): say a call and its words are written for you. The speech is read on your PC, nothing is sent. It needs a
+speech model, downloaded only when you press **Download**.
+
+### Devices and controls
+
+Experimental. See what your wheel, pedals and gamepad do.
+
+- Every axis and button moves live on the page, with the game action it's bound to.
+- The game's bindings and wheel settings are shown, read from its save. They are changed in the game.
+- **Control profiles**: save a copy of the game's bindings and input presets under a name, and put it back later, to go from a
+wheel to a gamepad for example. The game must be closed. The files a profile replaces are kept beside it
+(`.launcher-before-restore`, and your very first ones as `.launcher-original`).
+- **Restart button**: pick a wheel button that restarts the stage (also in Settings → Extras).
+
+### Mod presentation
+
+For people who make mods (experimental). Everything that makes a stage or a car mod look finished in the game's menus, in
+one project: a folder in `Documents\ACR Launcher\Mod presentations`.
+
+- **Stage data, map and elevation**: make the stage as a route in Google Maps, Mapy, Apple Maps, OpenStreetMap or Bing and
+paste its link (a GPX, KML or GeoJSON file, two coordinates or a stage mod you have work too). The launcher finds the
+road and fills in the length, heights, surface, places and start position, draws the map and the elevation graph of each
+variant in the game's style. The target buttons set a variant's start and finish with a click on the map. Maps hardly ever
+tell a road's width: the launcher guesses it from the kind of road (shown with ≈), a stage mod gives the measured one.
+- **Description**: tick what one sees along the road and press *Write a description*: a text in the manner of the game's
+own, another one at each press. Or copy a prompt for an AI assistant.
+- **Rally plate, gantry, stickers, livery icon**: open the template in your image program and save your picture in the
+project's folder. It shows where the game puts it, with checks of its size and transparency. The gantry and
+both stickers can be made from the plate, in the layout of the game's own ones and with the plate's two main colours.
+- **A plate drawn for the stage**: the launcher offers designs that go with the stage's country, landscape, heights and
+bends. It says only Rally and the name. Change its words and colours, put a picture of yours on it, or ask for another version. *Validate this plate*
+saves it and makes the gantry and both stickers from it; those you made yourself are kept.
+- **Menu photos**: a UE4SS mod takes each picture in Photo Mode at its exact size. Not tried in the game in this form yet.
+- **Export all** writes every picture under its name for Unreal, and a data sheet with the values of the game's tables.
+
+rally-maps.com doesn't let other programs read its maps: open its page, make the same route in Google Maps or Mapy, and
+paste that link.
+
 ### Settings
 
 ![Settings page](images/settings.png)
@@ -296,25 +388,33 @@ Both are normally found by themselves.
 the outside without changing anything, and closes again. The launcher can do this by itself when the game closes after
 an update, after a 20-second countdown you can stop.
 
+- **Extras**: small add-ons for the game that come with the launcher, each with its own switch (all off at first). They
+need UE4SS, don't show in your mods lists, and apply from the next game start:
+  - **Skip the title screens**: the logos and "press any key" are passed by themselves.
+  - **Free camera**: in Photo Mode the free camera flies anywhere, as fast as you want. It stays off while the FreeCam mod
+is on.
+  - **Restart stage button**: a wheel button that restarts the stage (keep the launcher open). Its keyboard key is on the
+Rally page.
+
 - **Help and feedback**: **Report a problem** makes a zip with the launcher's logs and reports, the end of the game's and
 UE4SS's logs and your mod lists, with your Windows user name taken out. It shows the zip in Explorer and opens a new
 issue on GitHub for you to attach it to. Nothing is sent by itself. Links to the project page and to Discussions
 (questions and ideas).
 
-- **Updates**: at start the launcher asks GitHub whether a newer version is out, and shows a banner if so (**See the
+- **Updates**: at start the launcher asks GitHub whether a newer version is out, and shows a banner and a blinking button at the bottom left if so (**See the
 new version** opens the release page; **Not now** skips that version). Nothing is downloaded. Turn the check off here,
 or **Check now**. A beta version also hears of newer betas; a release version only of releases.
 
 - **Mods and beta features**: keep pak mods sorted into folders (see [Pak mods](#pak-mods)), and show the experimental
-pages (Rally weekends, Pacenotes, Devices). These are built but not yet tried enough in the game; they are shown
+pages (Rally weekends, Pacenotes, Mod presentation, Devices). These are built but not yet tried enough in the game; they are shown
 by default, and you can hide them here.
 
 ## Install
 
 *Coming at release. These are the steps once the installer is out.*
 
-1. Download **`AcrLauncher-Setup-0.0.12.exe`**. If a `.sha256` file comes with it, you can check the download with
-   `Get-FileHash AcrLauncher-Setup-0.0.12.exe` in PowerShell.
+1. Download **`AcrLauncher-Setup-0.0.14.exe`**. If a `.sha256` file comes with it, you can check the download with
+   `Get-FileHash AcrLauncher-Setup-0.0.14.exe` in PowerShell.
 2. Run it. The installer isn't code-signed yet, so Windows SmartScreen may warn on the first run: click
    **More info**, then **Run anyway**.
 3. Answer the installer's questions:
@@ -346,7 +446,7 @@ Don't play in the meantime.
 folder. Nothing is downloaded unless you click it.
 
 Switching mods on and off, the game display settings and launching the game work without either of them. The pages
-that show the game's content, the setup editor and Merge tables wait for them.
+that show the game's content, the setup editor and the table merge wait for them.
 
 ## Update
 
@@ -360,8 +460,12 @@ setups, mods and the game are kept.
 - **Windows Settings → Apps → Installed apps → ACR Launcher → Uninstall**, or
 - run `uninstall.cmd` in the install folder.
 
-It asks first, then removes the shortcuts, the installed-apps entry, the install folder and Car Studio if you downloaded it. Your launcher settings, the
-game and its mods are kept. To remove the settings too, delete `%APPDATA%\AcrLauncher` and `%LOCALAPPDATA%\AcrLauncher`.
+It asks first, then removes the shortcuts, the installed-apps entry, the install folder and Car Studio if you downloaded it. These are kept:
+
+- your launcher settings: delete `%APPDATA%\AcrLauncher` to remove them;
+- the picture cache, the speech models, your pacenotes, control profiles and pictures: delete `%LOCALAPPDATA%\AcrLauncher`;
+- the game and its mods, with what the launcher put there: the `AcrLauncher …` folders in `~mods` (merged tables, mod fixes,
+  pacenotes) and its UE4SS mods.
 
 > Mods that are switched off stay in `<game folder>\ACR-Disabled-Mods`. Switch them back on before uninstalling if you
 > want them in the game.
@@ -372,13 +476,17 @@ game and its mods are kept. To remove the settings too, delete `%APPDATA%\AcrLau
 | --- | --- | --- |
 | `%LOCALAPPDATA%\Programs\ACR Launcher` | the launcher | install / update |
 | `%APPDATA%\AcrLauncher\settings.json` | your launcher choices | when you change one |
-| `%LOCALAPPDATA%\AcrLauncher` | picture cache, mappings and Oodle copies, logs, your own car and stage pictures | as needed |
+| `%LOCALAPPDATA%\AcrLauncher` | picture cache, mappings and Oodle copies, logs, your own car and stage pictures, your pacenotes, control profiles, speech models (only if you download one) | as needed |
 | `%LOCALAPPDATA%\AcrLauncher\CarStudio` | Car Studio | only if you download it |
 | `<game>\acr\Content\Paks\~mods` ↔ `<game>\ACR-Disabled-Mods` | mods moved when you switch them on or off | on your click, game closed |
-| `<game>\acr\Content\Paks\~mods\AcrLauncher Merged Tables` | the merged tables pak | on **Merge tables**, game closed |
+| `<game>\acr\Content\Paks\~mods\AcrLauncher Merged Tables` | the merged tables pak | when you start the game from the launcher and it's needed, or on **Merge now**, game closed |
+| `<game>\acr\Content\Paks\~mods\AcrLauncher Mod Fixes` | a small fix beside each mod an update of the game broke (see [Mod fixes](#mod-fixes)) | by itself, game closed |
+| `<game>\acr\Content\Paks\~mods\AcrLauncher Pacenotes` | your pacenotes | on **Put in game**, game closed |
+| `%LOCALAPPDATA%\acr\Saved\SaveGames` (`EnhancedInputUserSettings.sav`, `InputPreset*.sav`) | the game's bindings, from a control profile (the files before are kept) | when you restore a profile, game closed |
 | `CarSetupsDataSaveSlot.sav` (the game's setups) | your setup edits (`.launcher.bak` / `.launcher.prev` kept) | on **Save**, game closed |
 | `GameUserSettings.ini` (the game's display settings) | resolution, window, frame limit, V-sync, HDR (`.launcher.bak` kept) | on **Save**, game closed |
-| `<game>\…\ue4ss\Mods` | UE4SS `mods.txt` toggles; the `AcrQuickLaunch` mod; UE4SS mods you install; a mod's `keys-user.txt` (keys you changed); `acrlauncher-folders.txt` (the list's folders) | on your click / Quick launch |
+| `<game>\…\ue4ss\Mods` | UE4SS `mods.txt` toggles; the `AcrQuickLaunch` mod; the `AcrLauncherExtras` mod (Settings, Extras); the `StageMenuShots` mod (Mod presentation, menu photos); UE4SS mods you install; a mod's `keys-user.txt` (keys you changed); `acrlauncher-folders.txt` (the list's folders) | on your click / Quick launch |
+| `Documents\ACR Launcher\Mod presentations` | your mod presentation projects and their exports | when you make one |
 | `<game>\acr\Content\Paks\~mods\Cars`, `Stages`, `Co-drivers`, `Misc` | pak mods sorted by category (same in `ACR-Disabled-Mods`) | at start and on install, game closed (can be turned off) |
 | `<game>\AcrLauncher-install` | archives unpacked while installing, removed after | on **Install** |
 | `Documents\My Games\acr\Liveries` | liveries installed, switched on/off (`_` prefix) or sent to the Recycle Bin | on your click, game closed |
@@ -394,13 +502,14 @@ says whether the mappings or Oodle are missing. Use **Make mappings** or **Downl
 - **After a game update the cars are missing**: the game build changed and needs new mappings. Accept the offer, or
 use **Settings → Make mappings**.
 
-- **Red "Before you play" banner**: a switched-on mod ships game tables. Click **Merge tables** before playing.
+- **"Tables not merged, so the game wasn't started"**: the message says why. Start the game again to play without the merge.
 - **A mod won't switch on or off**: close the game first; files can't be moved while it runs.
 - **Anything else**: **Settings → Help and feedback → Report a problem**, and attach the zip to the issue it opens.
 - **Quick launch stopped halfway**: the launcher shows the last step it reached when the game closes. Use **Launch**
 meanwhile.
 
-Third-party components and their licences are listed in `THIRD_PARTY_NOTICES.txt` in the install folder.
+Third-party components and their licences are listed in `THIRD_PARTY_NOTICES.txt` in the install folder, with licence texts in its
+`licenses` folder.
 
 Brand logos for brands the game has none for are from [Simple Icons](https://simpleicons.org) (CC0); the
 logos are trademarks of their owners.

@@ -9,7 +9,7 @@ A launcher and mod manager for <b>Assetto Corsa Rally</b>.<br>
 Pick your stage, car and weather, chase medals, tune your setups and manage your mods, all before the game starts.
 </p>
 
-<p align="center"><b>Version 0.0.12</b> · Windows 10/11 (64-bit) · 10 languages</p>
+<p align="center"><b>Version 0.0.14</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
 > **Not released yet.** This is a preview: there is no download for now. The installer will be posted on this repository's Releases page at release. (The *Car Studio* file already there is an add-on the launcher downloads by itself: nothing to do with it by hand.)
 
@@ -19,22 +19,34 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 
 ## At a glance
 
-- **Plan your run**: rally, stage, car, livery, weather, assists and race settings, straight from the game's own data.
+- **Plan your run**: rally, stage, car, livery, weather (road wetness and snow level included), assists and race settings,
+  straight from the game's own data.
 - **Quick launch** *(experimental)*: the game starts and drops you into that stage, no menus.
 - **Events and medals**: every challenge in the game, with what you've won and what's left.
+- **Search everything**: one search box (**Ctrl+F**) for cars, stages, liveries, events, setups, mods and settings.
 - **Car setups**: edit, copy, share and import setups, within each car's real limits.
 - **Library**: every car and stage in the game, stock and modded, with pictures. Star your favorites, and give cars,
   stages and liveries your own names and pictures.
-- **Car pictures** *(optional)*: render any car in any of its liveries, right on your PC, with **Car Studio**.
+- **Car pictures** *(optional)*: render any car in any of its liveries, right on your PC, with **Car Studio**,
+  with or without the night lamps.
 - **All your mods together**: car and stage mods that would hide each other are merged, so every one of them shows
-  up in the game. Stage mods that come without a menu entry get one.
+  up in the game. It happens by itself when you start the game from the launcher. Stage mods that come without a menu
+  entry get one.
 - **10 languages**: English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文.
 - **Mods**: switch pak and UE4SS mods on and off with one click, or delete them. They are kept sorted in Cars, Stages,
   Co-drivers and Misc folders.
+- **Mod check**: a colored dot on each car and stage mod tells you if it has all it needs, and what's missing if not.
 - **Install by dropping a file**: drop a `.zip`, `.7z` or `.rar` on the window; pak mods, UE4SS mods and liveries
   each go where the game reads them.
 - **Mod profiles**: save the mods you have on as a profile, switch back to it in one click.
 - **Liveries**: your own liveries for every car, switched on and off, up to the game's 25 per car.
+- **After a game update**: mods made for the version before are checked, and those that need it get a small fix beside them.
+- **Extras**: small add-ons you can switch on: skip the title screens, a free camera in Photo Mode, a wheel button that
+  restarts the stage.
+- **To try** *(experimental)*: rally weekends of your own, editing the co-driver's pacenotes, and a live view of your wheel and
+  pedals with control profiles.
+- **For mod makers** *(experimental)*: a **Mod presentation** page that makes a stage's map, elevation graph, description,
+  rally plate, gantry and stickers, from a route you draw in Google Maps.
 
 ## All your mods, side by side
 
@@ -42,13 +54,13 @@ Most car and stage mods carry their own copy of the game's lists (the car list, 
 The game only reads one copy of each list, so **with two such mods on, one hides the other**: its cars or stages
 simply aren't there. A mod made for an older version of the game can also hide what an update added.
 
-The launcher fixes this. When it spots the problem, a red **Before you play** banner appears; click
-**Merge tables** and it builds one combined copy: the game's current lists, plus what every mod adds. **All your
-mods then work together**, and nothing in the mods themselves is changed.
+The launcher fixes this by itself. When you start the game from it, it first builds one combined copy if one is
+needed: the game's current lists, plus what every mod adds. **All your mods then work together**, and nothing in the
+mods themselves is changed.
 
-![Before you play: merge tables](docs/images/mods.png)
-
-- The banner comes back by itself when it's needed again: a mod switched on or off, a new mod, a game update.
+- It does so again when it's needed: a mod switched on or off, a new mod, a game update.
+- To do it earlier, click **Merge now** on the Mods manager page. Do that too if you start the game from Steam: the
+  launcher can't merge by itself then.
 - **Stages missing from the game's menu**: some stage mods bring the stage but no entry to pick it from. Merging makes
   one, with the length, sectors, heights and surface measured from the stage itself. You find them under **Mod stages**,
   in Free Practice.
@@ -89,7 +101,7 @@ they are.
 
 *Coming at release. These are the steps once the installer is out.*
 
-1. Run **`AcrLauncher-Setup-0.0.12.exe`**. It isn't code-signed yet, so Windows may warn the first time: click
+1. Run **`AcrLauncher-Setup-0.0.14.exe`**. It isn't code-signed yet, so Windows may warn the first time: click
    **More info**, then **Run anyway**.
 2. Say yes to the install and choose whether you want a desktop shortcut. No admin rights needed, nothing else to
    install.
