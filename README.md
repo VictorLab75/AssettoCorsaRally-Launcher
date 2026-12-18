@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/images/icon.png" width="112" alt="ACR Launcher icon"></p>
 
-<p align="center"><b>Release December 2026</b></p>
+<p align="center"><b>Released December 2026</b></p>
 
 <h1 align="center">ACR Launcher</h1>
 
@@ -9,9 +9,9 @@ A launcher and mod manager for <b>Assetto Corsa Rally</b>.<br>
 Pick your stage, car and weather, chase medals, tune your setups and manage your mods, all before the game starts.
 </p>
 
-<p align="center"><b>Version 0.0.14</b> · Windows 10/11 (64-bit) · 10 languages</p>
+<p align="center"><b>Version 0.1.0</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
-> **Not released yet.** This is a preview: there is no download for now. The installer will be posted on this repository's Releases page at release. (The *Car Studio* file already there is an add-on the launcher downloads by itself: nothing to do with it by hand.)
+<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.0</b></a></p>
 
 ![Home page](docs/images/home.png)
 
@@ -103,11 +103,17 @@ they are.
 
 <img src="docs/images/presentation.png" width="49%" alt="Mod presentation: the road and its map"> <img src="docs/images/plate.png" width="49%" alt="Mod presentation: a rally plate drawn for the stage">
 
+## Coming next
+
+- **Car Tuner**: rework the physics and sound of your modded cars, and render their in-game pictures.
+- **A library of mods**: curated and vetted, to install from the launcher.
+- **Career mode**: your own career, with historic rallies and scenarios.
+- **Deeper device settings**, including throttle curves.
+- And more to come.
+
 ## Install
 
-*Coming at release. These are the steps once the installer is out.*
-
-1. Run **`AcrLauncher-Setup-version.exe`**. It isn't code-signed yet, so Windows may warn the first time: click
+1. Download **`AcrLauncher-Setup-<version>.exe`** from the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest) and run it. It isn't code-signed yet, so Windows may warn the first time: click
    **More info**, then **Run anyway**.
 2. Say yes to the install and choose whether you want a desktop shortcut. No admin rights needed, nothing else to
    install.
