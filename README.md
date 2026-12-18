@@ -11,7 +11,7 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 
 <p align="center"><b>Version 0.1.0</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
-<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.0</b></a></p>
+<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.0</b></a> · <a href="https://discord.gg/GCwhvf3vX"><b>Join the Discord</b></a></p>
 
 ![Home page](docs/images/home.png)
 
@@ -149,6 +149,7 @@ Switching mods and launching the game work without them.
 - [Full user guide](docs/README.md): every feature, what the launcher changes on your PC, troubleshooting.
 - [Developer notes](docs/DEVELOPMENT.md): building, the installer, and how each part works.
 - [Roadmap](docs/ROADMAP.md).
+- Chat with other players and the developer: [Discord](https://discord.gg/GCwhvf3vX).
 - Questions and ideas: [Discussions](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/discussions). Bugs:
   [Issues](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/issues).
 
