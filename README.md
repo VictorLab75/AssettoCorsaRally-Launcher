@@ -107,7 +107,7 @@ they are.
 
 - **Car Tuner**: rework the physics and sound of your modded cars, and render their in-game pictures.
 - **A library of mods**: curated and vetted, to install from the launcher.
-- **Career mode**: your own career, with historic rallies and scenarios.
+- **Career mode**: a custom career, with historic rallies and scenarios.
 - **Deeper device settings**, including throttle curves.
 - And more to come.
 
