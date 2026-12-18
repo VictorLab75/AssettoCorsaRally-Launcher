@@ -46,7 +46,7 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 - **To try** *(experimental)*: rally weekends of your own, editing the co-driver's pacenotes, and a live view of your wheel and
   pedals with control profiles.
 - **For mod makers** *(experimental)*: a **Mod presentation** page that makes a stage's map, elevation graph, description,
-  rally plate, gantry and stickers, from a route you draw in Google Maps.
+  rally plate, gantry and stickers, from a route you draw in Google Maps. Or import you own using the provided templates.
 
 ## All your mods, side by side
 
@@ -73,7 +73,7 @@ mods themselves is changed.
 
 ![Editing a car's names and picture](docs/images/names.png)
 
-The pencil on a car or stage changes its names and its picture, in the launcher only: the game and the mods are left as
+You can edit a car or stage changes its names and its picture, in the launcher only: the game and the mods are left as
 they are.
 
 - **Choose picture** takes any picture from your PC, for a car, a livery or a stage.
@@ -107,7 +107,7 @@ they are.
 
 *Coming at release. These are the steps once the installer is out.*
 
-1. Run **`AcrLauncher-Setup-0.0.14.exe`**. It isn't code-signed yet, so Windows may warn the first time: click
+1. Run **`AcrLauncher-Setup-version.exe`**. It isn't code-signed yet, so Windows may warn the first time: click
    **More info**, then **Run anyway**.
 2. Say yes to the install and choose whether you want a desktop shortcut. No admin rights needed, nothing else to
    install.
