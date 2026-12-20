@@ -5,7 +5,7 @@
 A Content Manager–style launcher for **Assetto Corsa Rally**: pick your stage, car and conditions, follow your
 medals, edit your setups and manage your mods, all outside the game.
 
-**Version 0.1.0** · Windows 10/11 (64-bit) · English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文
+**Version 0.1.1** · Windows 10/11 (64-bit) · English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文
 
 > **Download**: the installer is on the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest). (The *Car Studio* release is an add-on the launcher downloads by itself: nothing to do with it by hand.)
 
@@ -418,8 +418,8 @@ by default, and you can hide them here.
 
 ## Install
 
-1. Download **`AcrLauncher-Setup-0.1.0.exe`** from the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest). A `.sha256` file comes with it: you can check
-   the download with `Get-FileHash AcrLauncher-Setup-0.1.0.exe` in PowerShell.
+1. Download **`AcrLauncher-Setup-0.1.1.exe`** from the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest). A `.sha256` file comes with it: you can check
+   the download with `Get-FileHash AcrLauncher-Setup-0.1.1.exe` in PowerShell.
 2. Run it. The installer isn't code-signed yet, so Windows SmartScreen may warn on the first run: click
    **More info**, then **Run anyway**.
 3. Answer the installer's questions:
