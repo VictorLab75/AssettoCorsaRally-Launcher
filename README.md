@@ -5,7 +5,7 @@
 <h1 align="center">ACR Launcher</h1>
 
 <p align="center">
-A launcher and mod manager for <b>Assetto Corsa Rally</b>.<br>
+Launcher and mod manager for <b>Assetto Corsa Rally</b>.<br>
 Pick your stage, car and weather, chase medals, tune your setups and manage your mods, all before the game starts.
 </p>
 
