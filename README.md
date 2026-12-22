@@ -11,7 +11,14 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 
 <p align="center"><b>Version 0.1.1</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
-<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.1</b></a> · <a href="https://discord.gg/GCwhvf3vX"><b>Join the Discord</b></a> · <a href="https://www.patreon.com/ACRLauncher"><b>Support on Patreon</b></a> · <a href="https://www.instagram.com/acrlauncher/"><b>Instagram</b></a></p>
+<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.1</b></a></p>
+
+<p align="center">
+<a href="https://discord.gg/GCwhvf3vX" title="Join the Discord"><img src="docs/images/social-discord.svg" width="36" height="36" alt="Join the Discord"></a>&nbsp;&nbsp;
+<a href="https://www.youtube.com/@ACRLauncher" title="YouTube channel"><img src="docs/images/social-youtube.svg" width="36" height="36" alt="YouTube channel"></a>&nbsp;&nbsp;
+<a href="https://www.instagram.com/acrlauncher/" title="Instagram"><img src="docs/images/social-instagram.svg" width="36" height="36" alt="Instagram"></a>&nbsp;&nbsp;
+<a href="https://www.patreon.com/ACRLauncher" title="Support on Patreon"><img src="docs/images/social-patreon.svg" width="36" height="36" alt="Support on Patreon"></a>
+</p>
 
 ![Home page](docs/images/home.png)
 
@@ -150,7 +157,7 @@ Switching mods and launching the game work without them.
 - [Developer notes](docs/DEVELOPMENT.md): building, the installer, and how each part works.
 - [Roadmap](docs/ROADMAP.md).
 - Chat with other players and the developer: [Discord](https://discord.gg/GCwhvf3vX).
-- News and videos: [Instagram](https://www.instagram.com/acrlauncher/).
+- News and videos: [YouTube](https://www.youtube.com/@ACRLauncher) and [Instagram](https://www.instagram.com/acrlauncher/).
 - Support the project: [Patreon](https://www.patreon.com/ACRLauncher).
 - Questions and ideas: [Discussions](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/discussions). Bugs:
   [Issues](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/issues).
