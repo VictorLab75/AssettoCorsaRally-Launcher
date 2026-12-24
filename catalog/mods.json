@@ -2,7 +2,7 @@
   "version": 1,
   "service": "https://acr-mod-library.acrlauncher.workers.dev",
   "submit": "https://discord.gg/TusAtcS5nK",
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "mods": [
     {
       "id": "tossa-sant-feliu",
@@ -10,7 +10,7 @@
       "author": "Albert Palahí",
       "author_url": "https://www.patreon.com/AlbertPalahi",
       "kind": "stage",
-      "version": "0.9.7 hotfix",
+      "version": "0.9.8",
       "description": "Tarmac road on the Costa Brava in Spain: 6 variants, from 7.7 to 19.9 km.",
       "image": "images/tossa-sant-feliu-plate.jpg",
       "page": "",
@@ -18,10 +18,10 @@
         "tossasantfeliu_P"
       ],
       "download": {
-        "url": "https://mx5worldsimseries.com/mod/ACR_Tossa_Sant_Feliu_FULL_Installer_v0.9.7_hotfix.zip",
-        "file": "ACR_Tossa_Sant_Feliu_FULL_Installer_v0.9.7_hotfix.zip",
-        "size": 2265097930,
-        "sha256": "8efeeb96f4087053ab9fcc34ee93b2fb8096a12fe2ad6ac25a8ece84e2f58619"
+        "url": "https://www.mx5worldsimseries.com/mod/ACR_Tossa_Sant_Feliu_FULL_Installer_v0.9.8_r3.zip",
+        "file": "tossa-sant-feliu-0.9.8.zip",
+        "size": 2382536687,
+        "sha256": "246ab4069dd887e8d872180f067a775d08114f5c9eff1061c0817d32066d4ea1"
       }
     },
     {
