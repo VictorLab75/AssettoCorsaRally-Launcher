@@ -38,7 +38,7 @@
         "pakchunk98-PolandMikolajki_P"
       ],
       "download": {
-        "url": "https://pub-7cfb07f8cb444e788c221e91d034478f.r2.dev/stages/PolandGminaMragowo-1.0.zip",
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/stages/PolandGminaMragowo-1.0.zip",
         "file": "PolandGminaMragowo-1.0.zip",
         "size": 1316944183,
         "sha256": "fcc3dd04dc859ef47d221b8180a74ddd10e0de15ca3a2ca8d41d4f11603f80fc"
@@ -58,7 +58,7 @@
         "FordFocusWRC01_P"
       ],
       "download": {
-        "url": "https://pub-7cfb07f8cb444e788c221e91d034478f.r2.dev/cars/FordFocusWRC01-1.0.zip",
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/cars/FordFocusWRC01-1.0.zip",
         "file": "FordFocusWRC01-1.0.zip",
         "size": 37250164,
         "sha256": "ee67047d79ceb4a2857e12e58ce41901f239ccac54ffbe8ccb6e5187728dfc4a"
@@ -78,7 +78,7 @@
         "AudiQuattroS1E2_P"
       ],
       "download": {
-        "url": "https://pub-7cfb07f8cb444e788c221e91d034478f.r2.dev/cars/AudiQuattroS1E2-1.0.zip",
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/cars/AudiQuattroS1E2-1.0.zip",
         "file": "AudiQuattroS1E2-1.0.zip",
         "size": 61592782,
         "sha256": "8c0a0f73e94afd67d8d637519cf0a8faf9ef3ef8047653eb83863612cc636b36"
@@ -96,7 +96,7 @@
       "page": "https://www.overtake.gg/downloads/lancia-delta-s4-evo-1-esso-costa-brava-1986.89019/",
       "paks": [],
       "download": {
-        "url": "https://pub-7cfb07f8cb444e788c221e91d034478f.r2.dev/liveries/delta-s4-esso-costa-brava-1986-2026-11-20.zip",
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/liveries/delta-s4-esso-costa-brava-1986-2026-11-20.zip",
         "file": "delta-s4-esso-costa-brava-1986-2026-11-20.zip",
         "size": 1783889,
         "sha256": "1ea2209da9a8b981b1898f1f082a1ddc08fb5853d5d62838cd43d19237299740"
@@ -114,7 +114,7 @@
       "page": "https://www.overtake.gg/downloads/skoda-fabia-rally-2-eric-camilli-iles-canaries-2026.89348/",
       "paks": [],
       "download": {
-        "url": "https://pub-7cfb07f8cb444e788c221e91d034478f.r2.dev/liveries/fabia-rs-camilli-canarias-2026-2026-11-29.zip",
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/liveries/fabia-rs-camilli-canarias-2026-2026-11-29.zip",
         "file": "fabia-rs-camilli-canarias-2026-2026-11-29.zip",
         "size": 984209,
         "sha256": "24d82cbc3ada0c095da6da75df3b4ef1e9130391b28c0bdf0f301458a616fedb"
@@ -132,7 +132,7 @@
       "page": "https://www.overtake.gg/downloads/dani-sordo-xsara-wrc-monte-carlo-2006.88945/",
       "paks": [],
       "download": {
-        "url": "https://pub-7cfb07f8cb444e788c221e91d034478f.r2.dev/liveries/xsara-sordo-monte-carlo-2006-2026-11-18.zip",
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/liveries/xsara-sordo-monte-carlo-2006-2026-11-18.zip",
         "file": "xsara-sordo-monte-carlo-2006-2026-11-18.zip",
         "size": 485915,
         "sha256": "3a40ac8e3ed8942e0a6653bff7522c5c60e7a5646184bf6350ea119d2894c75a"
@@ -150,7 +150,7 @@
       "page": "https://www.overtake.gg/downloads/hugo-margaillan-cfr-hyundai-i20n-rally2-touquet-2026.88851/",
       "paks": [],
       "download": {
-        "url": "https://pub-7cfb07f8cb444e788c221e91d034478f.r2.dev/liveries/i20n-margaillan-touquet-2026-2026-11-20.zip",
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/liveries/i20n-margaillan-touquet-2026-2026-11-20.zip",
         "file": "i20n-margaillan-touquet-2026-2026-11-20.zip",
         "size": 1253529,
         "sha256": "5ed7d960c56cd49776d4598b5ad78455d68d063b2a33f1ef94d1b66d13886dba"
@@ -168,7 +168,7 @@
       "page": "https://www.overtake.gg/downloads/lancia-delta-s4-gr-b-tour-de-corse-1986-uncensored-martini.88994/",
       "paks": [],
       "download": {
-        "url": "https://pub-7cfb07f8cb444e788c221e91d034478f.r2.dev/liveries/delta-s4-martini-tour-de-corse-1986-2026-11-19.zip",
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/liveries/delta-s4-martini-tour-de-corse-1986-2026-11-19.zip",
         "file": "delta-s4-martini-tour-de-corse-1986-2026-11-19.zip",
         "size": 903668,
         "sha256": "b51c0a53130ade0f33d4f9e394f1e81a197c7727798a45ab2078ab4a0603c26f"
@@ -186,7 +186,7 @@
       "page": "https://www.overtake.gg/downloads/lancia-delta-s4-gr-b-evo-2-uncensored-martini.88996/",
       "paks": [],
       "download": {
-        "url": "https://pub-7cfb07f8cb444e788c221e91d034478f.r2.dev/liveries/delta-s4-evo2-martini-2026-11-20.zip",
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/liveries/delta-s4-evo2-martini-2026-11-20.zip",
         "file": "delta-s4-evo2-martini-2026-11-20.zip",
         "size": 2593751,
         "sha256": "64efd9d2792e5b021342dd6da48fde66fba06eb7b6effaa5c0c851b597490c30"
