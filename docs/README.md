@@ -5,7 +5,7 @@
 A Content Manager–style launcher for **Assetto Corsa Rally**: pick your stage, car and conditions, follow your
 medals, edit your setups and manage your mods, all outside the game.
 
-**Version 0.1.1** · Windows 10/11 (64-bit) · English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文
+**Version 0.1.20** · Windows 10/11 (64-bit) · English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文
 
 > **Download**: the installer is on the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest). (The *Car Studio* release is an add-on the launcher downloads by itself: nothing to do with it by hand.)
 
@@ -25,6 +25,7 @@ medals, edit your setups and manage your mods, all outside the game.
     - [Events and medals](#events-and-medals)
     - [Car setups](#car-setups)
     - [Library](#library)
+    - [Mod library](#mod-library)
     - [Pak mods](#pak-mods)
     - [Install mods](#install-mods)
     - [Mod profiles](#mod-profiles)
@@ -65,6 +66,7 @@ forecast with the temperature range for that rally is built the way the game bui
 
 - **Driving assists** and **Race settings**: the game's own options, in the game's groups and order, with the game's
 descriptions. Options the game locks on others (Hardcore mode, for example) are locked here too.
+Driving assists stay as you set them in the game unless you pick one here.
 
 - **Car**: cars by class, each with its liveries, your own installed ones included. Search them, or show one class, one
 brand, the stock cars or the mods only. A car or a livery can be given a
@@ -116,13 +118,15 @@ Your save is only read, never written.
 The setups you made in the game, by car (click a car to unfold its setups), with the game's own setting names, units
 and help text.
 
-- **Edit** values within the car's ranges: a slider where the game gives both bounds, a box to type a value, and the
-game's default for the chosen surface next to it. Left and right can be linked. The game's description of each setting
-is shown beside it (under it in a small window).
+- The page is laid out like the game's: the same tabs, with the car in the middle.
+- **Edit** values within the car's ranges, with the arrows on each side of a value or the bar under it. Parts such as discs, calipers,
+gear sets, ratios and ramps offer the choices the game gives that car. Left and right can be linked. Point at a setting to read
+the game's description of it.
 
 - **Setup for** Tarmac, Gravel or Snow picks which ranges and defaults apply.
 - **Game defaults** for every stock car and surface: change a value on one and it becomes a new setup.
 - **Sort** the cars with the button next to the search box: your setups first, or by manufacturer, name, favorites or class.
+- **Surfaces**, **Weather** and **Tags**: click one to change it, five of each at most, like in the game.
 - **Rename**, **Duplicate**, **Delete**.
 - **Export** a setup to a `.acrsetup` file to share it, and **Import** one from a friend.
 - Edits stay in the launcher until **Save** (or **Discard**).
@@ -181,6 +185,21 @@ An optional part of the launcher that draws pictures of cars from the game's fil
 can uninstall it in the same place. It's kept in
 `%LOCALAPPDATA%\AcrLauncher\CarStudio`; it holds no game content.
 
+### Mod library
+
+![Mod library page](images/library.png)
+
+Stages, cars, liveries and other mods to install from inside the launcher. The list is read from the project's GitHub page.
+
+- **Download** gets the mod, checks that the file is the right one, puts it in the right folder and installs it. The game must be
+  closed to install.
+- Some mods have to be fetched from their author's site: the button opens it.
+- **Updates**: mods installed from here update by themselves while the game is closed. Turn it off for one mod on its line, or for
+  all of them in **Settings → Mods**.
+- **Ratings**: give one to five stars to a mod you've downloaded. The mod, your stars and a random number are sent, so that each
+  player counts once. No name, no account.
+- **Submit your mod** opens the launcher's Discord, where you can send yours for review.
+
 ### Pak mods
 
 ![Pak mods page](images/mods.png)
@@ -215,7 +234,7 @@ fails halfway is rolled back.
 `Cars`, `Stages`, `Co-drivers` or `Misc`. A new mod is sorted when the launcher starts or when it's installed; changing a
 mod's category moves it to the new folder. The game loads mods by the names of their files, not their folders, so
 sorting changes nothing in game. Your choices (home car and stage, categories, pictures, profiles) follow the mods to
-their new folders. Turn it off in **Settings → Mods and beta features**.
+their new folders. Turn it off in **Settings → Mods**.
 
 ### Install mods
 
@@ -312,7 +331,7 @@ are never changed, and the fix goes when the mod is switched off.
 
 ### Rally weekends and time attack
 
-Experimental, and started through [Quick launch](#quick-launch-experimental), so it needs UE4SS.
+Started through [Quick launch](#quick-launch-experimental), so it needs UE4SS.
 
 - **Rally weekend**: start from one of the game's rally presets, then change its stages: which one, its day, its weather and
 start time, a service park before it or not. Add, remove or reorder stages and days (4 days at most). **Save as your rally** keeps it, and **Drive
@@ -324,11 +343,16 @@ pause menu for you, in every session.
 
 ### Pacenotes
 
-Experimental. Change what the co-driver says on a stage, the game's own or one from a mod you have on.
+![Pacenotes editor](images/pacenotes.png)
 
-- Pick a stage: its calls show in a list and on the stage map. Move a call along the road, change its words (those the co-driver
+Change what the co-driver says on a stage, the game's own or one from a mod you have on.
+
+- The page starts with your notes, by rally location. Click a note to open it, right-click to rename or delete it.
+- Pick a stage: its calls show in a list and on the stage map, with the scenery around the road (tick **Hide** to leave it out).
+Drag the map to look around, right-drag to turn and tilt it, zoom with the wheel. Move a call along the road, change its words (those the co-driver
 knows), add or delete calls.
 - **Save** keeps your notes in the launcher, under a name. A stage can have several layouts; one at a time goes in the game.
+- Notes saved on a full stage also go to its shorter variants driven the same way. A variant you edited by hand is left alone.
 - **Copy** a layout to the other variants that use the same road in the same direction.
 - **Put in game** writes the switched-on notes into a pak of their own, `~mods\AcrLauncher Pacenotes`, with the game closed.
 The game's own notes are not changed: switch yours off and put in game again to get them back.
@@ -337,7 +361,7 @@ speech model, downloaded only when you press **Download**.
 
 ### Devices and controls
 
-Experimental. See what your wheel, pedals and gamepad do.
+See what your wheel, pedals and gamepad do.
 
 - Every axis and button moves live on the page, with the game action it's bound to.
 - The game's bindings and wheel settings are shown, read from its save. They are changed in the game.
@@ -379,12 +403,46 @@ paste that link.
 
 ![Settings page](images/settings.png)
 
+The page has a box for each subject. Point at a setting to read more about it.
+
+#### Launcher
+
 - **Language**: English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文. The game itself is translated in English, French, German, Spanish, Italian and
 Simplified Chinese; in Polish, Portuguese, Russian and Japanese its names stay in English. The game's names (cars,
 rallies, options, liveries) come from the game's own
 translation.
 
-- **Game**: where the game is and its build.
+- **Use the game's font**: shows the launcher in the font of the game's menus.
+
+- **Updates**: at start the launcher asks GitHub whether a newer version is out, and shows a banner and a blinking button at the bottom left if so (**See the
+new version** opens the release page; **Not now** skips that version). Nothing is downloaded. Turn the check off here,
+or **Check now**. A beta version also hears of newer betas; a release version only of releases.
+
+- **Car Studio**: download or uninstall the optional tool that renders pictures of your cars and liveries.
+
+- **Show experimental features**: the [Mod presentation](#mod-presentation) page, built but not yet tried enough in the
+game. Off by default.
+
+#### Mods
+
+- **Keep pak mods sorted** into folders (see [Pak mods](#pak-mods)).
+
+- **Update mods by themselves**: the mods the launcher installed itself, while the game is closed.
+
+- **Extras**: small add-ons for the game that come with the launcher, each with its own switch (all off at first). They
+need UE4SS, don't show in your mods lists, and apply from the next game start:
+  - **Skip the title screens**: the logos and "press any key" are passed by themselves.
+  - **Free camera**: in Photo Mode the free camera flies anywhere, as fast as you want. It stays off while the FreeCam mod
+is on.
+  - **Livery pictures in the game's menus**: car select and the race setup screen show each car in the livery you picked for
+it, with the pictures you rendered or chose on the Cars page. A livery without a picture shows the car's: the one you made for it, or the game's.
+  - **Restart stage button**: a wheel button that restarts the stage (keep the launcher open). Its keyboard key is on the
+Rally page.
+
+#### Game
+
+- **Game path**: where the game is and its build.
+
 - **Game display**: resolution, window mode, frame limit, V-sync and HDR, written to the game's `GameUserSettings.ini`
 while the game is closed. Graphics quality stays in the game's own menu.
 
@@ -395,31 +453,17 @@ Both are normally found by themselves.
 the outside without changing anything, and closes again. The launcher can do this by itself when the game closes after
 an update, after a 20-second countdown you can stop.
 
-- **Extras**: small add-ons for the game that come with the launcher, each with its own switch (all off at first). They
-need UE4SS, don't show in your mods lists, and apply from the next game start:
-  - **Skip the title screens**: the logos and "press any key" are passed by themselves.
-  - **Free camera**: in Photo Mode the free camera flies anywhere, as fast as you want. It stays off while the FreeCam mod
-is on.
-  - **Restart stage button**: a wheel button that restarts the stage (keep the launcher open). Its keyboard key is on the
-Rally page.
+#### Help and feedback
 
-- **Help and feedback**: **Report a problem** makes a zip with the launcher's logs and reports, the end of the game's and
+**Report a problem** makes a zip with the launcher's logs and reports, the end of the game's and
 UE4SS's logs and your mod lists, with your Windows user name taken out. It shows the zip in Explorer and opens a new
 issue on GitHub for you to attach it to. Nothing is sent by itself. Links to the project page and to Discussions
 (questions and ideas).
 
-- **Updates**: at start the launcher asks GitHub whether a newer version is out, and shows a banner and a blinking button at the bottom left if so (**See the
-new version** opens the release page; **Not now** skips that version). Nothing is downloaded. Turn the check off here,
-or **Check now**. A beta version also hears of newer betas; a release version only of releases.
-
-- **Mods and beta features**: keep pak mods sorted into folders (see [Pak mods](#pak-mods)), and show the experimental
-pages (Rally weekends, Pacenotes, Mod presentation, Devices). These are built but not yet tried enough in the game; they are shown
-by default, and you can hide them here.
-
 ## Install
 
-1. Download **`AcrLauncher-Setup-0.1.1.exe`** from the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest). A `.sha256` file comes with it: you can check
-   the download with `Get-FileHash AcrLauncher-Setup-0.1.1.exe` in PowerShell.
+1. Download **`AcrLauncher-Setup-0.1.20.exe`** from the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest). A `.sha256` file comes with it: you can check
+   the download with `Get-FileHash AcrLauncher-Setup-0.1.20.exe` in PowerShell.
 2. Run it. The installer isn't code-signed yet, so Windows SmartScreen may warn on the first run: click
    **More info**, then **Run anyway**.
 3. Answer the installer's questions:
