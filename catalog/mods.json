@@ -52,7 +52,7 @@
       "kind": "car",
       "version": "1.0",
       "description": "Ford's 2001 World Rally Car: 2.0-litre turbo engine, four-wheel drive and a six-speed sequential gearbox.",
-      "image": "images/ford-focus-wrc-2001.jpg",
+      "image": "images/ford-focus-wrc-2001-logo.jpg",
       "page": "",
       "paks": [
         "FordFocusWRC01_P"
@@ -72,7 +72,7 @@
       "kind": "car",
       "version": "1.0",
       "description": "Audi's last Group B rally car: 2.1-litre turbo five-cylinder engine and four-wheel drive.",
-      "image": "images/audi-quattro-s1-e2-1986.jpg",
+      "image": "images/audi-quattro-s1-e2-1986-logo.jpg",
       "page": "",
       "paks": [
         "AudiQuattroS1E2_P"
@@ -92,7 +92,7 @@
       "kind": "livery",
       "version": "2026-11-20",
       "description": "The black and gold ESSO Delta S4, number 1, from the 1986 Costa Brava rally.",
-      "image": "images/delta-s4-esso-costa-brava-1986.jpg",
+      "image": "images/delta-s4-esso-costa-brava-1986-logo.jpg",
       "page": "https://www.overtake.gg/downloads/lancia-delta-s4-evo-1-esso-costa-brava-1986.89019/",
       "paks": [],
       "download": {
@@ -110,7 +110,7 @@
       "kind": "livery",
       "version": "2026-11-29",
       "description": "Eric Camilli's black and green Fabia, number 25, from the 2026 Canary Islands rally.",
-      "image": "images/fabia-rs-camilli-canarias-2026.jpg",
+      "image": "images/fabia-rs-camilli-canarias-2026-logo.jpg",
       "page": "https://www.overtake.gg/downloads/skoda-fabia-rally-2-eric-camilli-iles-canaries-2026.89348/",
       "paks": [],
       "download": {
@@ -128,7 +128,7 @@
       "kind": "livery",
       "version": "2026-11-18",
       "description": "Dani Sordo's white and red Xsara, number 26, from the 2006 Monte Carlo rally.",
-      "image": "images/xsara-sordo-monte-carlo-2006.jpg",
+      "image": "images/xsara-sordo-monte-carlo-2006-logo.jpg",
       "page": "https://www.overtake.gg/downloads/dani-sordo-xsara-wrc-monte-carlo-2006.88945/",
       "paks": [],
       "download": {
@@ -146,7 +146,7 @@
       "kind": "livery",
       "version": "2026-11-20",
       "description": "Hugo Margaillan's blue and orange i20 N, number 3, from Le Touquet 2026 in the French championship.",
-      "image": "images/i20n-margaillan-touquet-2026.jpg",
+      "image": "images/i20n-margaillan-touquet-2026-logo.jpg",
       "page": "https://www.overtake.gg/downloads/hugo-margaillan-cfr-hyundai-i20n-rally2-touquet-2026.88851/",
       "paks": [],
       "download": {
@@ -164,7 +164,7 @@
       "kind": "livery",
       "version": "2026-11-19",
       "description": "The Martini Delta S4, number 4, from the 1986 Tour de Corse.",
-      "image": "images/delta-s4-martini-tour-de-corse-1986.jpg",
+      "image": "images/delta-s4-martini-tour-de-corse-1986-logo.jpg",
       "page": "https://www.overtake.gg/downloads/lancia-delta-s4-gr-b-tour-de-corse-1986-uncensored-martini.88994/",
       "paks": [],
       "download": {
@@ -182,7 +182,7 @@
       "kind": "livery",
       "version": "2026-11-20",
       "description": "The Martini colours on the Delta S4 Evo 2, in two versions: with and without number plates.",
-      "image": "images/delta-s4-evo2-martini.jpg",
+      "image": "images/delta-s4-evo2-martini-logo.jpg",
       "page": "https://www.overtake.gg/downloads/lancia-delta-s4-gr-b-evo-2-uncensored-martini.88996/",
       "paks": [],
       "download": {
