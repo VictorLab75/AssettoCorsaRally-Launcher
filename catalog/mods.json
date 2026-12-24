@@ -12,7 +12,7 @@
       "kind": "stage",
       "version": "0.9.7 hotfix",
       "description": "Tarmac road on the Costa Brava in Spain: 6 variants, from 7.7 to 19.9 km.",
-      "image": "images/tossa-sant-feliu.jpg",
+      "image": "images/tossa-sant-feliu-plate.jpg",
       "page": "",
       "paks": [
         "tossasantfeliu_P"
@@ -32,7 +32,7 @@
       "kind": "stage",
       "version": "1.0",
       "description": "Fast gravel roads through the Polish countryside: 6 variants, from 4.4 to 9.6 km.",
-      "image": "images/poland-gmina-mragowo.jpg",
+      "image": "images/poland-gmina-mragowo-plate.jpg",
       "page": "",
       "paks": [
         "pakchunk98-PolandMikolajki_P"
