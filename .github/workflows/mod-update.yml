@@ -1,0 +1,51 @@
+# A modder's update of their own mod in the Mod library: started by the library's server (services/mod-library) when one is
+# sent in Discord, approved or undone. Its number is all it gets: see .github/mod-library/update.py.
+name: Mod update
+run-name: "Mod update #${{ inputs.id }}"
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "The update's number (0: a test, changes nothing)"
+        required: true
+        type: number
+permissions: {}
+
+jobs:
+  # looks into a file from anywhere: may change nothing here
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: 7-Zip, with .rar
+        run: 7z i | grep -qi rar || (sudo apt-get update && (sudo apt-get install -y 7zip 7zip-rar || sudo apt-get install -y p7zip-full p7zip-rar))
+      - id: check
+        run: python3 .github/mod-library/update.py check "$ID"
+        env:
+          ID: ${{ inputs.id }}
+
+  # writes the list, only after the server said so (it is asked again)
+  publish:
+    needs: check
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: python3 .github/mod-library/update.py publish "$ID"
+        env:
+          ID: ${{ inputs.id }}
