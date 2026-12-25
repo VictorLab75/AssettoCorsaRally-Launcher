@@ -2,7 +2,7 @@
   "version": 1,
   "service": "https://acr-mod-library.acrlauncher.workers.dev",
   "submit": "https://discord.gg/TusAtcS5nK",
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "mods": [
     {
       "id": "tossa-sant-feliu",
@@ -190,6 +190,60 @@
         "file": "delta-s4-evo2-martini-2026-11-20.zip",
         "size": 2593751,
         "sha256": "64efd9d2792e5b021342dd6da48fde66fba06eb7b6effaa5c0c851b597490c30"
+      }
+    },
+    {
+      "id": "fabia-rs-van-deijne-2026",
+      "name": "Skoda Fabia RS Rally2 - Kevin van Deijne 2026",
+      "author": "Gui_Bandit",
+      "author_url": "https://www.overtake.gg/members/gui_bandit.4022554/",
+      "kind": "livery",
+      "version": "2026-12-24",
+      "description": "Kevin van Deijne's 2026 Fabia, in dark grey, black and red with Kroon-Oil and Unicorn logos.",
+      "image": "images/fabia-rs-van-deijne-2026-logo.jpg",
+      "page": "",
+      "paks": [],
+      "download": {
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/liveries/fabia-rs-van-deijne-2026-2026-12-24.zip",
+        "file": "fabia-rs-van-deijne-2026-2026-12-24.zip",
+        "size": 6480525,
+        "sha256": "d4b94f28c280220dcf415cc6460f6c9e1aa5ba8671cd826c94881e06bd70faab"
+      }
+    },
+    {
+      "id": "fabia-rs-hernandez-2024",
+      "name": "Skoda Fabia RS Rally2 - Raul Hernandez 2024",
+      "author": "Gui_Bandit",
+      "author_url": "https://www.overtake.gg/members/gui_bandit.4022554/",
+      "kind": "livery",
+      "version": "2026-12-24",
+      "description": "Raul Hernandez's 2024 Fabia, in the blue, white and yellow of Lanzarote and Skoda Canarias.",
+      "image": "images/fabia-rs-hernandez-2024-logo.jpg",
+      "page": "",
+      "paks": [],
+      "download": {
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/liveries/fabia-rs-hernandez-2024-2026-12-24.zip",
+        "file": "fabia-rs-hernandez-2024-2026-12-24.zip",
+        "size": 4105298,
+        "sha256": "da7c05e54dfafefc013a88bc05e2964253a820d2da593c00f46101b8ae4865eb"
+      }
+    },
+    {
+      "id": "fabia-rs-gill",
+      "name": "Skoda Fabia RS Rally2 - Taylor Gill",
+      "author": "Gui_Bandit",
+      "author_url": "https://www.overtake.gg/members/gui_bandit.4022554/",
+      "kind": "livery",
+      "version": "2026-12-24",
+      "description": "Taylor Gill's white and blue Fabia, with Ferratum and Skoda logos.",
+      "image": "images/fabia-rs-gill-logo.jpg",
+      "page": "",
+      "paks": [],
+      "download": {
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/liveries/fabia-rs-gill-2026-12-24.zip",
+        "file": "fabia-rs-gill-2026-12-24.zip",
+        "size": 1969609,
+        "sha256": "c3e6062418d6600b90470d1b36325c19f1bd6e54b439b30faf2c47b16e8e1ae6"
       }
     }
   ]
