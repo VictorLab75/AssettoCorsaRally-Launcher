@@ -261,8 +261,8 @@ def check_new(job, data, path):
     if new["kind"] in ("car", "stage") and not paks:
         team.append("It holds no .pak, as a car or a stage normally does")
     answer = {"size": size, "sha256": sha, "file": file_name(job["mod"], job["version"], kind), "paks": paks, "notes": notes}
-    if new.get("picture_url"):   # the first check: later the server has the picture
-        jpg, remark = picture(get_picture(new["picture_url"]), new)
+    if new.get("pictures"):   # the first check: later the server has the picture
+        jpg, remark = picture([(p["name"], opened(get_picture(p["url"]))) for p in new["pictures"]], new)
         answer["jpg"] = base64.b64encode(jpg).decode()
         if remark:
             team.append(remark)
@@ -281,26 +281,43 @@ def get_picture(url):
     return data
 
 
-def picture(data, new):
-    """(the launcher's JPEG, with the car's brand logo when there is one, a remark for the team or None)."""
+def opened(data):
     from PIL import Image, ImageOps   # only here: an update needs none of it
     try:
         im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
         w, h = im.size
         if w * h > 60_000_000:
             raise Refused("The picture has too many pixels: 7680 x 4320 is plenty.")
-        im = ImageOps.exif_transpose(im).convert("RGBA")
+        return ImageOps.exif_transpose(im).convert("RGBA")
     except Refused:
         raise
     except Exception as e:
         print("the picture:", type(e).__name__, e)
         raise Refused("The picture can't be opened: it must be a .png, .jpg or .webp file.")
+
+
+def which_plate(sent):
+    """Of a stage's two files, the picture and the rally plate: the plate is the see-through one, else the one called so."""
+    clear = [im.getchannel("A").getextrema()[0] < 128 for _, im in sent]
+    called = ["plate" in name.lower() for name, _ in sent]
+    for signs in (clear, called):
+        if len(sent) == 2 and signs[0] != signs[1]:
+            plate = signs.index(True)
+            return sent[1 - plate][1], sent[plate][1]
+    raise Refused("It isn't clear which of the two files is the rally plate: it must be a PNG with a transparent background, "
+                  "and the picture must have none. Or put \"plate\" in the plate's file name.")
+
+
+def picture(sent, new):
+    """From [(file name, image)]: (the launcher's JPEG, with the stage's rally plate or the car's brand logo, a remark for the team or None)."""
+    from PIL import Image, ImageOps
+    im, plate = which_plate(sent) if new["kind"] == "stage" else (sent[0][1], None)
     if im.width < PICTURE[0] or im.height < PICTURE[1]:
         raise Refused(f"The picture is too small ({im.width} x {im.height}): it must be {PICTURE[0]} x {PICTURE[1]} or larger.")
     im = ImageOps.fit(Image.alpha_composite(Image.new("RGBA", im.size, (0, 0, 0, 255)), im).convert("RGB"), PICTURE, Image.LANCZOS)
     remark = None
-    if new["kind"] == "stage":
-        remark = "The picture has no rally plate: the stages in the library have one"
+    if plate:
+        im = with_plate(im, plate)
     elif new["kind"] in ("car", "livery"):
         words = re.findall(r"[a-z0-9]+", simple(new["name"].split(" - ")[0]))
         brand = next((w for w in words if os.path.isfile(os.path.join(LOGOS, w + ".png"))), None)
@@ -313,19 +330,36 @@ def picture(data, new):
     return out.getvalue(), remark
 
 
+# the sizes are in the pixels of the picture as the launcher shows it, 176 wide
+
 def with_logo(im, logo):
     """The brand's logo, small, in the top left corner, as on the other pictures of the library."""
-    from PIL import Image, ImageFilter
-    k = im.width / 176   # the picture's width in the launcher; the sizes below are in its pixels
+    from PIL import Image
     p = Image.open(logo).convert("RGBA")
     p = p.crop(p.getchannel("A").getbbox())
     ratio = p.width / p.height
     h = min((430 / ratio) ** 0.5, 21)   # the same area for a wide logo and a tall one, their middles at one height
-    p = p.resize((round(h * ratio * k), round(h * k)), Image.LANCZOS)
-    at = (round(7 * k), round((6 + (21 - h) / 2) * k))
+    return stamp(im, p, 7, 6 + (21 - h) / 2, h * ratio, h, 75, 2)
+
+
+def with_plate(im, p):
+    """The rally plate, in the same corner, as on the other stages."""
+    box = p.getchannel("A").getbbox()
+    p = p.crop(box) if box else p
+    if p.width < 240 or p.height < 40:
+        raise Refused(f"The rally plate is too small ({p.width} x {p.height} without its empty border): it must be at least 240 pixels wide.")
+    w = min(66, 50 * p.width / p.height)   # a tall one stays inside the picture
+    return stamp(im, p, 5, 5, w, w * p.height / p.width, 55, 1.6)
+
+
+def stamp(im, p, x, y, w, h, dark, blur):
+    from PIL import Image, ImageFilter
+    k = im.width / 176
+    p = p.resize((round(w * k), round(h * k)), Image.LANCZOS)
+    at = (round(x * k), round(y * k))
     shade = Image.new("L", im.size)
-    shade.paste(p.getchannel("A").point(lambda a: a * 75 // 100), (at[0], at[1] + round(k)))
-    im.paste((0, 0, 0), mask=shade.filter(ImageFilter.GaussianBlur(2 * k)))
+    shade.paste(p.getchannel("A").point(lambda a: a * dark // 100), (at[0], at[1] + round(k)))
+    im.paste((0, 0, 0), mask=shade.filter(ImageFilter.GaussianBlur(blur * k)))
     im.paste(p, at, p)
     return im
 
