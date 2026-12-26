@@ -7,9 +7,9 @@ Launcher and mod manager for <b>Assetto Corsa Rally</b>.<br>
 Pick your stage, car and weather, chase medals, tune your setups and manage your mods, all before the game starts.
 </p>
 
-<p align="center"><b>Version 0.1.20</b> · Windows 10/11 (64-bit) · 10 languages</p>
+<p align="center"><b>Version 0.1.21</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
-<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.20</b></a></p>
+<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.21</b></a></p>
 
 <p align="center">
 <a href="https://discord.gg/EdbkwwVtxc" title="Join the Discord"><img src="docs/images/social-discord.svg" width="36" height="36" alt="Join the Discord"></a>&nbsp;&nbsp;
@@ -21,6 +21,16 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 ![Home page](docs/images/home.png)
 
 > Unofficial fan tool, not made or supported by the game's developers or publisher.
+
+## New in 0.1.21
+
+- **Works next to ACR Daily**.
+- **Mod library search**, and a car filter for the liveries.
+- **Drop a livery** and the launcher finds its car.
+- **Report a problem** sends us the logs in one click.
+- Fixes, including a crash at startup.
+
+[Everything that changed](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/tag/v0.1.21)
 
 ## New in 0.1.20
 
@@ -37,7 +47,7 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 
 ## At a glance
 
-- **Mod library**: get stages, cars and liveries from inside the launcher, and rate them. They're put in the right folder
+- **Mod library**: get stages, cars and liveries from inside the launcher, search them, and rate them. They're put in the right folder
   and can update by themselves.
 
 - **Plan your run**: rally, stage, car, livery, weather (road wetness and snow level included), assists and race settings.
@@ -53,13 +63,14 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 - **All your mods together**: car and stage mods that would hide each other are merged, so every one of them shows
   up in the game. It happens by itself when you start the game from the launcher. Stage mods that come without a menu
   entry get one.
+- **Works next to ACR Daily**: the stages of both show up in the game, and neither switches off the other's mods.
 - **10 languages**: English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文.
 - **Mods**: switch pak and UE4SS mods on and off with one click, or delete them. They are kept sorted in Cars, Stages,
   Co-drivers and Misc folders.
 - **Same mod twice?** The launcher warns you and lets you choose which copy to keep.
 - **Mod check**: a colored dot on each car and stage mod tells you if it has all it needs, and what's missing if not.
 - **Install by dropping a file**: drop a `.zip`, `.7z` or `.rar` on the window; pak mods, UE4SS mods and liveries
-  each go where the game reads them.
+  each go where the game reads them. A livery's car is found from its name or its picture.
 - **Mod profiles**: save the mods you have on as a profile, switch back to it in one click.
 - **Liveries**: your own liveries for every car, switched on and off, up to the game's 25 per car.
 - **After a game update**: mods made for the version before are checked, and those that need it get a small fix beside them.
@@ -173,6 +184,8 @@ You can change a car's or a stage's names and picture, in the launcher only: the
 
 To update, run the newer setup over the old one. Your settings, setups and mods are kept.
 
+If Windows 11's Smart App Control is on, it can block the launcher: the installer tells you.
+
 ## First start
 
 The launcher reads the game's files to show its cars and stages. For that it needs two things:
@@ -186,7 +199,8 @@ Switching mods and launching the game work without them.
 
 ## Good to know
 
-- Your game progress is only read, never written. Setups and display settings are written only while the game is
+- Your game progress is only read, with one exception: if the car you last selected comes from a mod that is gone, the launcher
+  selects a stock car instead, and keeps a copy of the save. Setups and display settings are written only while the game is
   closed, and a backup of the original is kept.
 - Switched-off mods are moved to `ACR-Disabled-Mods` in the game folder, never deleted.
 - Pak mods are kept sorted into `Cars`, `Stages`, `Co-drivers` and `Misc` folders in `~mods` (you can turn this off
@@ -195,8 +209,8 @@ Switching mods and launching the game work without them.
   the check off in Settings.
 - Mods you installed from the Mod library update by themselves while the game is closed. You can turn that off in Settings.
 - Rating a mod sends the mod, your stars and a random number, so that each player counts once. No name, no account.
-- Something wrong? **Settings → Help and feedback → Report a problem** makes a zip of the logs (your Windows user
-  name taken out) and opens a new issue here, for you to attach it.
+- Something wrong? **Settings → Help and feedback → Report a problem** sends us the logs (your Windows user name taken
+  out), or makes a zip of them for you to attach to an issue here. Nothing is sent by itself.
 
 ## More
 

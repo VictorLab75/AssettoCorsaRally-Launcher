@@ -5,7 +5,7 @@
 A Content Manager–style launcher for **Assetto Corsa Rally**: pick your stage, car and conditions, follow your
 medals, edit your setups and manage your mods, all outside the game.
 
-**Version 0.1.20** · Windows 10/11 (64-bit) · English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文
+**Version 0.1.21** · Windows 10/11 (64-bit) · English, Français, Deutsch, Español, Italiano, Polski, Português (Brasil), Русский, 日本語, 简体中文
 
 > **Download**: the installer is on the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest). (The *Car Studio* release is an add-on the launcher downloads by itself: nothing to do with it by hand.)
 
@@ -193,6 +193,7 @@ Stages, cars, liveries and other mods to install from inside the launcher. The l
 
 - **Download** gets the mod, checks that the file is the right one, puts it in the right folder and installs it. The game must be
   closed to install.
+- Search the cars and liveries by name, author or description, and narrow the liveries to one car.
 - Some mods have to be fetched from their author's site: the button opens it.
 - **Updates**: mods installed from here update by themselves while the game is closed. Turn it off for one mod on its line, or for
   all of them in **Settings → Mods**.
@@ -230,7 +231,7 @@ A mod that's switched off is moved to `ACR-Disabled-Mods` in the game folder, ke
 it back. Only the mod's pak files move. Switching deletes nothing, nothing moves while the game is running, and a move that
 fails halfway is rolled back.
 
-**Kept sorted.** Each mod goes in the folder of its category in `~mods` (and in `ACR-Disabled-Mods` when it's off):
+**Kept sorted.** (Tracks and mods that ACR Daily installed stay directly in `~mods`, where it looks for them.) Each mod goes in the folder of its category in `~mods` (and in `ACR-Disabled-Mods` when it's off):
 `Cars`, `Stages`, `Co-drivers` or `Misc`. A new mod is sorted when the launcher starts or when it's installed; changing a
 mod's category moves it to the new folder. The game loads mods by the names of their files, not their folders, so
 sorting changes nothing in game. Your choices (home car and stage, categories, pictures, profiles) follow the mods to
@@ -245,7 +246,9 @@ lists what it found before anything is copied:
 - **pak mods** (`.pak` / `.utoc` / `.ucas` sets) go into `~mods`, in a folder of their own, in their category's folder.
   A newer version of a mod you already have replaces it where it is, switched on or off as it was;
 - **UE4SS mods** (a folder with `Scripts\main.lua` or `dlls\main.dll`) go into `ue4ss\Mods`, switched on;
-- **liveries** go into the game's liveries folder for their car (pick the car if the archive doesn't say).
+- **liveries** go into the game's liveries folder for their car. The launcher finds the car in the names (the folder, the
+  archive, "Skoda Fabia 2024"), else it compares the livery's picture with the game's own templates. When it isn't certain it says
+  **Best guess: check the car**, and when it can't tell you pick the car.
 
 You can rename each item or leave it out. Readme files and pictures are left out. The archive is unpacked next to the
 game first, and only moved into place once all of it is out, so a broken archive changes nothing. The game must be
@@ -277,6 +280,9 @@ earlier, click **Merge now** on the Mods manager page. It builds one pak of the 
 The pak is checked before it goes into the mods folder. It's made again after a game update, or when you switch a table
 mod on or off. If it can't be made, the game isn't started and the launcher says why; start it again to play without it.
 
+With ACR Daily installed, the stages go in a second pak (`AcrLauncherTables_998_P`) that ACR Daily adds to its own stage list.
+After your mods change, the launcher has ACR Daily update that list before the game starts, which takes about a minute.
+
 A game started from Steam itself doesn't go through the launcher: merge before that with **Merge now**.
 
 Some stage mods bring only the stage, without the entry the game needs to list it in its menu. Merging the tables also
@@ -293,6 +299,7 @@ all of them.
 ![UE4SS mods page](images/ue4ss.png)
 
 The Lua mods run by UE4SS, with a toggle each. The toggles edit UE4SS's `mods.txt`.
+When ACR Daily installed UE4SS, a mod you switch on also gets an `enabled.txt`, because older versions of ACR Daily rewrite `mods.txt`.
 
 Click a mod to put it in a folder of the list (type a name, `/` makes a sub-folder, e.g. `Camera/Replay`); folders fold
 with their arrow like the pak mod groups. The folders are only in the launcher's list: UE4SS still loads every mod from
@@ -455,17 +462,20 @@ an update, after a 20-second countdown you can stop.
 
 #### Help and feedback
 
-**Report a problem** makes a zip with the launcher's logs and reports, the end of the game's and
-UE4SS's logs and your mod lists, with your Windows user name taken out. It shows the zip in Explorer and opens a new
-issue on GitHub for you to attach it to. Nothing is sent by itself. Links to the project page and to Discussions
+**Report a problem** opens a box to write what happened. **Send the report** sends it to the launcher's team with the
+launcher's logs and settings, the end of the game's and UE4SS's logs, what Windows noted about their crashes, and your
+mod lists, with your Windows user name taken out. You get a number to quote. **Make a zip instead** shows the same files
+as a zip in Explorer and opens a new issue on GitHub to attach it to. Nothing is sent by itself. When the launcher closed
+by itself, it offers a report at the next start. Links to the project page and to Discussions
 (questions and ideas).
 
 ## Install
 
-1. Download **`AcrLauncher-Setup-0.1.20.exe`** from the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest). A `.sha256` file comes with it: you can check
-   the download with `Get-FileHash AcrLauncher-Setup-0.1.20.exe` in PowerShell.
+1. Download **`AcrLauncher-Setup-0.1.21.exe`** from the [latest release](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest). A `.sha256` file comes with it: you can check
+   the download with `Get-FileHash AcrLauncher-Setup-0.1.21.exe` in PowerShell.
 2. Run it. The installer isn't code-signed yet, so Windows SmartScreen may warn on the first run: click
-   **More info**, then **Run anyway**.
+   **More info**, then **Run anyway**. If Windows 11's Smart App Control is on, it can block the launcher completely: the
+   installer tells you, and Windows has no exception for a single app.
 3. Answer the installer's questions:
     - **Install?** It shows the folder: `%LOCALAPPDATA%\Programs\ACR Launcher`.
     - **Desktop shortcut?** A Start menu shortcut is always added.
@@ -528,7 +538,7 @@ It asks first, then removes the shortcuts, the installed-apps entry, the install
 | `%LOCALAPPDATA%\AcrLauncher` | picture cache, mappings and Oodle copies, logs, your own car and stage pictures, your pacenotes, control profiles, speech models (only if you download one) | as needed |
 | `%LOCALAPPDATA%\AcrLauncher\CarStudio` | Car Studio | only if you download it |
 | `<game>\acr\Content\Paks\~mods` ↔ `<game>\ACR-Disabled-Mods` | mods moved when you switch them on or off | on your click, game closed |
-| `<game>\acr\Content\Paks\~mods\AcrLauncher Merged Tables` | the merged tables pak | when you start the game from the launcher and it's needed, or on **Merge now**, game closed |
+| `<game>\acr\Content\Paks\~mods\AcrLauncher Merged Tables`, and `AcrLauncherTables_998_P` with ACR Daily | the merged tables pak | when you start the game from the launcher and it's needed, or on **Merge now**, game closed |
 | `<game>\acr\Content\Paks\~mods\AcrLauncher Mod Fixes` | a small fix beside each mod an update of the game broke (see [Mod fixes](#mod-fixes)) | by itself, game closed |
 | `<game>\acr\Content\Paks\~mods\AcrLauncher Pacenotes` | your pacenotes | on **Put in game**, game closed |
 | `%LOCALAPPDATA%\acr\Saved\SaveGames` (`EnhancedInputUserSettings.sav`, `InputPreset*.sav`) | the game's bindings, from a control profile (the files before are kept) | when you restore a profile, game closed |
@@ -541,7 +551,7 @@ It asks first, then removes the shortcuts, the installed-apps entry, the install
 | `Documents\My Games\acr\Liveries` | liveries installed, switched on/off (`_` prefix) or sent to the Recycle Bin | on your click, game closed |
 | `%LOCALAPPDATA%\AcrLauncher\reports` | problem-report zips (the last 10) | on **Report a problem** |
 
-Your game progress (`PlayerDataSaveSlot.sav`) is only read.
+Your game progress (`PlayerDataSaveSlot.sav`) is only read, with one exception: if the car you last selected in the game comes from a mod that is gone, the launcher selects a stock car in its place, as the menu could otherwise be empty or crash. It keeps the save it replaces next to it (`.lastcar.bak`, `.lastcar.prev`).
 
 ## Troubleshooting
 
@@ -551,9 +561,12 @@ says whether the mappings or Oodle are missing. Use **Make mappings** or **Downl
 - **After a game update the cars are missing**: the game build changed and needs new mappings. Accept the offer, or
 use **Settings → Make mappings**.
 
+- **"Windows didn't let the launcher read the game"** (older versions: *access denied, 0x80070005*): Steam or the game
+probably runs as administrator. Start Steam normally, or click **Try as administrator**.
+
 - **"Tables not merged, so the game wasn't started"**: the message says why. Start the game again to play without the merge.
 - **A mod won't switch on or off**: close the game first; files can't be moved while it runs.
-- **Anything else**: **Settings → Help and feedback → Report a problem**, and attach the zip to the issue it opens.
+- **Anything else**: **Settings → Help and feedback → Report a problem**, then **Send the report**.
 - **Quick launch stopped halfway**: the launcher shows the last step it reached when the game closes. Use **Launch**
 meanwhile.
 
