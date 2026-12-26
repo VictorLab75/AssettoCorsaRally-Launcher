@@ -1,4 +1,4 @@
-# A modder's update of their own mod in the Mod library: started by the library's server (services/mod-library) when one is
+# A modder's update of their own mod in the Mod library, or a new mod of theirs: started by the library's server (services/mod-library) when one is
 # sent in Discord, approved or undone. Its number is all it gets: see .github/mod-library/update.py.
 name: Mod update
 run-name: "Mod update #${{ inputs.id }}"
@@ -28,6 +28,8 @@ jobs:
           persist-credentials: false
       - name: 7-Zip, with .rar
         run: 7z i | grep -qi rar || (sudo apt-get update && (sudo apt-get install -y 7zip 7zip-rar || sudo apt-get install -y p7zip-full p7zip-rar))
+      - name: Pillow, for a new mod's picture
+        run: python3 -c "import PIL" || (sudo apt-get update && sudo apt-get install -y python3-pil)
       - id: check
         run: python3 .github/mod-library/update.py check "$ID"
         env:

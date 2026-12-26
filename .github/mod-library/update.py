@@ -4,17 +4,22 @@
                            it, and tells the server. The server answers whether it may go online now.
   update.py publish <id>   writes the update (or its undoing) in catalog/mods.json on main, and tells the server.
 
+An update can also be a new mod ("Add a new mod"): then its picture is made here too, and it gets an entry of its own.
+
 Nothing of the update comes from the workflow's inputs but its number: the rest is read from the server, which only
 answers to this workflow on main (GitHub's own signed identity token, no shared key). The file's programs are never run.
 How the parts work together: services/mod-library/README.md.
 """
+import base64
 import datetime
 import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,6 +28,9 @@ LIST = "catalog/mods.json"
 MAX_FILE = 5 << 30          # what a player downloads
 MAX_UNPACKED = 30 << 30     # what it takes unpacked
 MAX_ENTRIES = 20000
+MAX_PICTURE = 10 << 20
+PICTURE = (640, 360)
+LOGOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logos")   # brand logos, transparent: <brand>.png
 SEVEN_ZIP = os.environ.get("SEVEN_ZIP", "7z")
 PAK = (".pak", ".utoc", ".ucas")
 LIVERY = {"icon.png", "livery.json", "body_livery_albedo.dds", "body_livery_roughness.dds", "body_livery_metallic.dds",
@@ -170,7 +178,7 @@ def look(files, entry):
     if gone := [p for p in entry.get("paks", []) if p.lower() not in stems]:
         raise Refused(f"The file doesn't hold {some(gone)} (.pak): it must be the same mod, with the same file names. "
                       "If you renamed the files, write to the launcher team.")
-    if new := stems - known:
+    if (new := stems - known) and "download" in entry:   # a new mod's are all new
         team.append("New .pak names: " + some(new))
 
     liveries = [p for p, _ in files if name(p).lower() in LIVERY]
@@ -206,6 +214,124 @@ def numbers(version):
     return [int(n) for n in re.findall(r"\d+", version)]
 
 
+def pak_names(files):
+    """The archive's paks as the list names them: no folder, no extension."""
+    return sorted({os.path.splitext(p.rsplit("/", 1)[-1])[0] for p, _ in files if p.lower().endswith(PAK)}, key=str.lower)
+
+
+def well_made(path):
+    r = seven_zip("t", "--", path)
+    if r.returncode != 0:
+        print(r.stdout[-2000:], r.stderr[-2000:])
+        raise Refused("The archive is damaged: some of its files can't be read.")
+
+
+def file_name(mod, version, kind):
+    return f"{mod}-{re.sub(r'[^0-9A-Za-z.]+', '-', version).strip('-.')}{kind}"
+
+
+# --- a new mod ---
+
+def simple(s):
+    return "".join(c for c in unicodedata.normalize("NFD", s) if not unicodedata.combining(c)).lower()
+
+
+def is_free(data, job):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", job["mod"]):
+        raise Refused("The name can't be used.")
+    if any(m["id"] == job["mod"] or simple(m["name"]) == simple(job["new"]["name"]) for m in data["mods"]):
+        raise Refused("A mod with this name is in the Mod library by now.")
+
+
+def check_new(job, data, path):
+    is_free(data, job)
+    new, team = job["new"], []
+    size, sha = download(job["url"], path)
+    if same := next((m for m in data["mods"] if ((m.get("download") or {}).get("sha256") or "").lower() == sha), None):
+        raise Refused(f"This file is already in the Mod library: {same['name']}.")
+    kind = kind_of(path)
+    files = listing(path)
+    found, notes = look(files, {"kind": new["kind"], "paks": []})
+    paks = pak_names(files)
+    for m in data["mods"]:
+        if both := {p.lower() for p in paks} & {p.lower() for p in m.get("paks", [])}:
+            raise Refused(f"{some(both)} (.pak) is the name of a file of {m['name']}, which is in the Mod library: two mods can't have the same file names. "
+                          "Is it a new version of that mod? Then use \"Update your mod\".")
+    well_made(path)
+    if new["kind"] in ("car", "stage") and not paks:
+        team.append("It holds no .pak, as a car or a stage normally does")
+    answer = {"size": size, "sha256": sha, "file": file_name(job["mod"], job["version"], kind), "paks": paks, "notes": notes}
+    if new.get("picture_url"):   # the first check: later the server has the picture
+        jpg, remark = picture(get_picture(new["picture_url"]), new)
+        answer["jpg"] = base64.b64encode(jpg).decode()
+        if remark:
+            team.append(remark)
+    return {**answer, "approval": found + team}
+
+
+def get_picture(url):
+    try:
+        with fetch(url) as r:
+            data = r.read(MAX_PICTURE + 1)
+    except (OSError, ValueError) as e:   # URLError, HTTPError and timeouts are OSErrors
+        print("the picture:", e)
+        raise Refused("The picture could not be read. Please send it again.")
+    if len(data) > MAX_PICTURE:
+        raise Refused(f"The picture is larger than {MAX_PICTURE >> 20} MB.")
+    return data
+
+
+def picture(data, new):
+    """(the launcher's JPEG, with the car's brand logo when there is one, a remark for the team or None)."""
+    from PIL import Image, ImageOps   # only here: an update needs none of it
+    try:
+        im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
+        w, h = im.size
+        if w * h > 60_000_000:
+            raise Refused("The picture has too many pixels: 7680 x 4320 is plenty.")
+        im = ImageOps.exif_transpose(im).convert("RGBA")
+    except Refused:
+        raise
+    except Exception as e:
+        print("the picture:", type(e).__name__, e)
+        raise Refused("The picture can't be opened: it must be a .png, .jpg or .webp file.")
+    if im.width < PICTURE[0] or im.height < PICTURE[1]:
+        raise Refused(f"The picture is too small ({im.width} x {im.height}): it must be {PICTURE[0]} x {PICTURE[1]} or larger.")
+    im = ImageOps.fit(Image.alpha_composite(Image.new("RGBA", im.size, (0, 0, 0, 255)), im).convert("RGB"), PICTURE, Image.LANCZOS)
+    remark = None
+    if new["kind"] == "stage":
+        remark = "The picture has no rally plate: the stages in the library have one"
+    elif new["kind"] in ("car", "livery"):
+        words = re.findall(r"[a-z0-9]+", simple(new["name"].split(" - ")[0]))
+        brand = next((w for w in words if os.path.isfile(os.path.join(LOGOS, w + ".png"))), None)
+        if brand:
+            im = with_logo(im, os.path.join(LOGOS, brand + ".png"))
+        else:
+            remark = "The picture has no brand logo: there is none for this car yet (.github/mod-library/logos)"
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=93, subsampling=0, optimize=True)
+    return out.getvalue(), remark
+
+
+def with_logo(im, logo):
+    """The brand's logo, small, in the top left corner, as on the other pictures of the library."""
+    from PIL import Image, ImageFilter
+    k = im.width / 176   # the picture's width in the launcher; the sizes below are in its pixels
+    p = Image.open(logo).convert("RGBA")
+    p = p.crop(p.getchannel("A").getbbox())
+    ratio = p.width / p.height
+    h = min((430 / ratio) ** 0.5, 21)   # the same area for a wide logo and a tall one, their middles at one height
+    p = p.resize((round(h * ratio * k), round(h * k)), Image.LANCZOS)
+    at = (round(7 * k), round((6 + (21 - h) / 2) * k))
+    shade = Image.new("L", im.size)
+    shade.paste(p.getchannel("A").point(lambda a: a * 75 // 100), (at[0], at[1] + round(k)))
+    im.paste((0, 0, 0), mask=shade.filter(ImageFilter.GaussianBlur(2 * k)))
+    im.paste(p, at, p)
+    return im
+
+
+# --- an update ---
+
 def check(job, entry, path):
     now = entry.get("version") or ""
     if job["version"].strip().lower() == now.strip().lower():
@@ -217,15 +343,11 @@ def check(job, entry, path):
         raise Refused(f"The file is the same as version {now}, the one in the Mod library.")
     kind = kind_of(path)
     files = listing(path)
-    team, notes = look(files, entry)
-    r = seven_zip("t", "--", path)
-    if r.returncode != 0:
-        print(r.stdout[-2000:], r.stderr[-2000:])
-        raise Refused("The archive is damaged: some of its files can't be read.")
+    team, notes = look(files, {"download": None, **entry})
+    well_made(path)
     if not entry.get("download"):
         team.append("Until now the launcher only opened this mod's page: this would be its first direct download")
-    slug = re.sub(r"[^0-9A-Za-z.]+", "-", job["version"]).strip("-.")
-    return {"size": size, "sha256": sha, "file": f"{entry['id']}-{slug}{kind}", "approval": team, "notes": notes}
+    return {"size": size, "sha256": sha, "file": file_name(entry["id"], job["version"], kind), "approval": team, "notes": notes}
 
 
 # --- the list ---
@@ -241,8 +363,10 @@ KEPT = ("version", "page", "download", "checked_file")   # what an update change
 
 
 def apply(text, job):
-    """mods.json with the update (or its undoing) in it, and what was there before."""
+    """mods.json with the update (or its undoing) in it, what was there before, the mod's name, and the picture that comes or goes."""
     data = json.loads(text)
+    if job.get("new"):
+        return apply_new(data, job)
     entry = find(data, job["mod"])
     before = {k: entry[k] for k in KEPT if k in entry}
     if job["action"] == "undo":
@@ -260,8 +384,35 @@ def apply(text, job):
     fields = sorted(entry.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else len(order))
     entry.clear()
     entry.update(fields)
+    return written(data), before, entry["name"], None
+
+
+def written(data):
     data["updated"] = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-    return json.dumps(data, indent=2, ensure_ascii=False) + "\n", before, entry["name"]
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+
+def apply_new(data, job):
+    new, mods = job["new"], data["mods"]
+    if job["action"] == "undo":
+        entry = find(data, job["mod"])
+        if entry.get("version") != job["version"] or (entry.get("download") or {}).get("sha256") != job["sha256"]:
+            raise Refused("Another version is online by now: undo that one first.")
+        mods.remove(entry)
+        image = entry.get("image", "")
+        used = any(m.get("image") == image for m in mods)
+        return written(data), {}, entry["name"], image if re.fullmatch(r"images/[\w-]+\.jpg", image) and not used else None
+    is_free(data, job)
+    # its own name each time: launchers keep the pictures they have by name
+    image = f"images/{job['mod']}-{hashlib.sha256(base64.b64decode(new['jpg'])).hexdigest()[:8]}.jpg"
+    entry = {"id": job["mod"], "name": new["name"], "author": new["author"], "author_url": new["author_url"], "kind": new["kind"],
+             "version": job["version"], "description": new["description"], "image": image, "page": "", "paks": new["paks"],
+             "download": {"url": job["url"], "file": job["file"], "size": job["size"], "sha256": job["sha256"]}}
+    if not entry["author_url"]:
+        del entry["author_url"]
+    at = max((n for n, m in enumerate(mods) if m["kind"] == entry["kind"]), default=len(mods) - 1) + 1
+    mods.insert(at, entry)
+    return written(data), {}, entry["name"], image
 
 
 def git(*args, fail=True):
@@ -280,11 +431,24 @@ def publish(job):
         git("fetch", "--depth=1", "origin", "main")
         git("reset", "--hard", "FETCH_HEAD")
         with open(LIST, encoding="utf-8", newline="") as f:
-            text, before, name = apply(f.read(), job)
+            text, before, name, image = apply(f.read(), job)
         with open(LIST, "w", encoding="utf-8", newline="") as f:
             f.write(text)
         git("add", LIST)
-        git("commit", "-m", f"Mod library: {name}, " + (f"back to {before_name(job)}" if job["action"] == "undo" else job["version"]))
+        what = job["version"]
+        if job["action"] == "undo":
+            what = "taken out" if job.get("new") else f"back to {before_name(job)}"
+        if image:
+            image = "catalog/" + image
+            if job["action"] == "undo":
+                git("rm", "-q", "--ignore-unmatch", "--", image)
+            else:
+                what += ", new"
+                os.makedirs(os.path.dirname(image), exist_ok=True)
+                with open(image, "wb") as f:
+                    f.write(base64.b64decode(job["new"]["jpg"]))
+                git("add", "--", image)
+        git("commit", "-m", f"Mod library: {name}, {what}")
         if git("push", "origin", "HEAD:main", fail=False):
             return before
     raise RuntimeError("push")
@@ -321,8 +485,8 @@ def main(what, number):
         if job["action"] == "undo":
             return output(True)
         try:
-            entry = find(json.load(open(LIST, encoding="utf-8")), job["mod"])
-            answer = {"ok": True, **check(job, entry, os.path.join(os.environ.get("RUNNER_TEMP", "."), "mod-update.bin"))}
+            data, path = json.load(open(LIST, encoding="utf-8")), os.path.join(os.environ.get("RUNNER_TEMP", "."), "mod-update.bin")
+            answer = {"ok": True, **(check_new(job, data, path) if job.get("new") else check(job, find(data, job["mod"]), path))}
         except Refused as e:
             answer = {"ok": False, "error": str(e)}
         except Exception as e:
@@ -333,7 +497,7 @@ def main(what, number):
     try:
         before = publish(job)
         warning = ""
-        if job["action"] == "undo" and job["prev"].get("download") and not still_there(job["prev"]["download"]):
+        if job["action"] == "undo" and (job["prev"] or {}).get("download") and not still_there(job["prev"]["download"]):
             warning = "The earlier version's file isn't at its address any more: players can't download the mod until a new version comes."
         answer = {"ok": True, "prev": before, "warning": warning}
     except Refused as e:
