@@ -103,20 +103,22 @@ internal sealed class MaterialShaders
             var all = Path.Combine(work, "stockmi-all");
             ModConvert.Extract(retoc, stage, all, ["/MI_"], ct);
             var groups = new Dictionary<string, (string Rel, string Hash, bool Same)>(StringComparer.Ordinal);
-            foreach (var f in Directory.EnumerateFiles(all, "*.uasset", SearchOption.AllDirectories))
+            using var local = new ThreadLocal<Usmap>(() => ModConvert.LoadUsmap(usmapPath));
+            ModConvert.InParallel(Directory.EnumerateFiles(all, "*.uasset", SearchOption.AllDirectories), ct, f =>
             {
-                ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var a = new UAsset(f, EngineVersion.VER_UE5_6, usmap);
-                    if (Instance(a) is not { } e) continue;
+                    ModConvert.Tidy();
+                    var a = new UAsset(f, EngineVersion.VER_UE5_6, local.Value!);
+                    if (Instance(a) is not { } e) return;
                     var key = Key(a, e);
                     var hash = Convert.ToHexString(SHA1.HashData(e.Extras));
                     var rel = Path.GetRelativePath(all, f).Replace('\\', '/');
-                    groups[key] = groups.TryGetValue(key, out var g) ? g with { Same = g.Same && g.Hash == hash } : (rel, hash, true);
+                    lock (groups)
+                        groups[key] = groups.TryGetValue(key, out var g) ? g with { Same = g.Same && g.Hash == hash } : (rel, hash, true);
                 }
                 catch { }
-            }
+            });
             TableMerge.DeleteDir(all);
             index = groups.ToDictionary(kv => kv.Key, kv => kv.Value.Same ? kv.Value.Rel : null, StringComparer.Ordinal);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

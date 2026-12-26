@@ -22,6 +22,29 @@ src\AcrLauncher.App\bin\Debug\net10.0\AcrLauncher.exe
 
 Both take `--game <install folder>`; otherwise `ACR_GAME_DIR`, then the Steam libraries.
 
+### Linux build
+
+```bash
+tools/build-linux.sh
+./dist/AcrLauncher-linux-x64/AcrLauncher
+./dist/AcrLauncher-linux-x64/acrl --help
+```
+
+Needs the .NET 10 SDK on `PATH` (`DOTNET=/path/to/dotnet` otherwise); Linux x64 only. It writes
+`dist/AcrLauncher-linux-x64/` and its `.tar.gz`: self-contained, with the app, `acrl`, the bundled
+UE4SS mods, `tools/retoc/retoc` (Linux retoc v0.1.5, MIT, fetched if missing), `acr-launcher.png`
+and `install-desktop.sh` (run it from the extracted folder to install the menu entry with that
+folder's absolute executable and icon paths). The Windows setup stays `tools/build-installer.ps1`.
+Set `ACR_MAPPINGS_EXE=/path/to/acr-mappings` to embed the mappings tool (the private `acr` repo ships a Windows exe
+only); without it Settings → Make mappings needs a tool path, or point `acrl config usmap` at a `.usmap`.
+Under Steam/Proton the game's `%LOCALAPPDATA%` is read from
+`<library>/steamapps/compatdata/3917090/pfx/drive_c/users/steamuser/AppData/Local` for saves, setups, input
+profiles, `GameUserSettings.ini` and the UE4SS hand-off files (`quicklaunch.txt`, `restart.flag`, `gamedefaults.txt`).
+Not ported yet: the HID controller list (Devices page), microphone capture (voice pacenotes; Whisper.net itself has
+Linux natives) and display-mode enumeration (video settings still edit the ini). Oodle is downloaded on the
+Download Oodle click as `liboodle-data-shared.so` (CUE4Parse handles the Linux download). UE4SS runs under Proton and
+usually needs `WINEDLLOVERRIDES="dwmapi=n,b" %command%` as a launch option.
+
 ## Installer (shareable)
 
 ```powershell

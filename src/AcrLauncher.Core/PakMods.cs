@@ -276,13 +276,31 @@ public static class ModStore
 
 public static class GameProcess
 {
-    static readonly string[] Names = ["acr", "acr-Win64-Shipping"];
+    // Proton runs the Windows game as acr.exe; Linux names its processes by the executable (15-char comm),
+    // Wine/Proton's own helper processes don't carry the game's name.
+    static readonly string[] Names = OperatingSystem.IsWindows()
+        ? ["acr", "acr-Win64-Shipping"]
+        : ["acr.exe", "acr-Win64-Shipp", "acr", "acr-Win64-Shipping", "acr-Win64-Shipping.exe"];
 
     public static bool IsRunning() =>
         Names.Any(n => System.Diagnostics.Process.GetProcessesByName(n).Length > 0);
 
     /// <summary>Starts the game through Steam so the Steam overlay and DRM work.</summary>
-    public static void LaunchViaSteam() =>
+    public static void LaunchViaSteam()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("steam")
+                {
+                    UseShellExecute = false, ArgumentList = { "-applaunch", GameInstall.SteamAppId },
+                });
+                return;
+            }
+            catch (System.ComponentModel.Win32Exception) { /* no steam on PATH (e.g. Flatpak): try the URI handler */ }
+        }
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"steam://rungameid/{GameInstall.SteamAppId}")
         { UseShellExecute = true });
+    }
 }

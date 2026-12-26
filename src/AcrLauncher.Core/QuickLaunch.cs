@@ -24,7 +24,7 @@ public static class QuickLaunch
 {
     public const string ModName = "AcrQuickLaunch";
 
-    static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AcrLauncher");
+    static string Dir => GameInstall.HandoffDir;
     public static string RequestPath => Path.Combine(Dir, "quicklaunch.txt");
     /// <summary>What the mod did, step by step (it appends; the launcher clears it before each quick launch).</summary>
     public static string LogPath => Path.Combine(Dir, "quicklaunch.log");

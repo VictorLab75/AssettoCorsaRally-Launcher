@@ -12,6 +12,7 @@
     <ProjectReference Include="..\AcrLauncher.Content\AcrLauncher.Content.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*.dll;../../tools/retoc/oodle*.dll" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*;../../tools/retoc/oodle*;../../tools/retoc/liboo2core*;../../tools/retoc/liboodle*;../../tools/retoc/retoc.exe" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*;../../tools/retoc/oodle*;../../tools/retoc/liboo2core*;../../tools/retoc/liboodle*;../../tools/retoc/retoc" Condition="$([MSBuild]::IsOSPlatform('Windows'))" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

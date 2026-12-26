@@ -1,3 +1,4 @@
+using AcrLauncher.Content;
 using AcrLauncher.Core;
 
 namespace AcrLauncher.Core.Tests;
@@ -140,5 +141,22 @@ public class ModFixesTests
             Assert.Equal(ModFixes.Verdict.Fixed, back.Mods[CarId.ToUpperInvariant()].Verdict); // ids compare without case
         }
         finally { ModFixes.StatePath = keep; }
+    }
+
+    [Fact]
+    public void Link_makes_a_hard_link()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "acrl-link-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var from = Path.Combine(dir, "from.bin");
+            var to = Path.Combine(dir, "to.bin");
+            File.WriteAllText(from, "a");
+            TableMerge.Link(from, to);
+            File.WriteAllText(from, "b");
+            Assert.Equal("b", File.ReadAllText(to));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
     }
 }

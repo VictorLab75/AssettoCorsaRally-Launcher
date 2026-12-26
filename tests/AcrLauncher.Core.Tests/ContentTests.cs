@@ -69,7 +69,7 @@ public class ToolsLocatorTests
         var s = new LauncherSettings { OodleDll = @"X:\mine\oodle-data-shared.dll" };
         var list = ToolsLocator.OodleCandidates(fg.Game, s).Take(40).ToList();
         Assert.Equal(s.OodleDll, list[0]);
-        Assert.Contains(Path.Combine(fg.Game.Win64Dir, "oodle-data-shared.dll"), list);
+        Assert.Contains(Path.Combine(fg.Game.Win64Dir, CUE4Parse.Compression.OodleHelper.OodleFileName), list);
     }
 }
 
@@ -131,8 +131,161 @@ public class BundledToolTests
     [Fact]
     public void The_launcher_build_carries_the_tool()
     {
-        // Built from the acr repo's release exe; if this fails the build did not find acr-mappings.exe.
+        // The private acr repo's release exe is expected on Windows; elsewhere only when a mappings tool was available.
+        if (!OperatingSystem.IsWindows() && !BundledTools.BuildExpectsBundle) return;
         Assert.True(BundledTools.HasBundle);
+    }
+
+    [Fact]
+    public void Uses_the_platform_tool_name_and_marks_it_executable_on_unix()
+    {
+        Assert.Equal(OperatingSystem.IsWindows() ? "acr-mappings.exe" : "acr-mappings", MappingsMaker.ToolExe);
+        var dir = TempDir();
+        try
+        {
+            var p = BundledTools.PlaceIn(dir, [1], null);
+            Assert.Equal(Path.Combine(dir, MappingsMaker.ToolExe), p);
+            if (!OperatingSystem.IsWindows())
+                Assert.True(File.GetUnixFileMode(p!).HasFlag(UnixFileMode.UserExecute));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Tool_candidates_include_the_platform_name_and_both_names_on_unix()
+    {
+        string[] names = OperatingSystem.IsWindows()
+            ? ["acr-mappings.exe"]
+            : ["acr-mappings", "acr-mappings.exe"];
+        var list = MappingsMaker.ToolCandidates(new LauncherSettings()).ToList();
+        var app = AppContext.BaseDirectory;
+        foreach (var name in names)
+        {
+            Assert.Contains(Path.Combine(app, name), list);
+            Assert.Contains(Path.Combine(app, "tools", name), list);
+            Assert.Contains(Path.Combine(app, "tools", "acr-mappings", name), list);
+            Assert.Contains(Path.Combine(BundledTools.StoreToolsDir, name), list);
+        }
+        var pathDir = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+            .FirstOrDefault(d => d.Length > 0);
+        if (pathDir != null)
+            foreach (var name in names)
+                Assert.Contains(Path.Combine(pathDir.Trim('"'), name), list);
+        if (OperatingSystem.IsWindows())
+            Assert.DoesNotContain(Path.Combine(app, "acr-mappings"), list);
+    }
+}
+
+public class ModConvertFileCompareTests
+{
+    [Fact]
+    public void Compares_a_stream_with_a_file()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "acrl-same-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            File.WriteAllBytes(path, [1, 2, 3, 4]);
+            Assert.True(ModConvert.SameAsFile(path, new MemoryStream([1, 2, 3, 4])));
+            Assert.False(ModConvert.SameAsFile(path, new MemoryStream([1, 2, 3, 5])));
+            Assert.False(ModConvert.SameAsFile(path, new MemoryStream([1, 2, 3])));
+            Assert.False(ModConvert.SameAsFile(path + ".missing", new MemoryStream([1, 2, 3, 4])));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Compares_large_visible_and_hidden_buffers()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "acrl-same-" + Guid.NewGuid().ToString("N"));
+        var data = new byte[200_000];
+        new Random(7).NextBytes(data);
+        try
+        {
+            File.WriteAllBytes(path, data);
+            Assert.True(ModConvert.SameAsFile(path, new MemoryStream(data, 0, data.Length, writable: true, publiclyVisible: true)));
+            Assert.True(ModConvert.SameAsFile(path, new MemoryStream(data, 0, data.Length, writable: true, publiclyVisible: false)));
+            var changed = (byte[])data.Clone();
+            changed[^1] ^= 1;
+            Assert.False(ModConvert.SameAsFile(path, new MemoryStream(changed, 0, changed.Length, writable: true, publiclyVisible: true)));
+        }
+        finally { File.Delete(path); }
+    }
+}
+
+public class ModConvertFilterTests
+{
+    static HashSet<string> Set(params string[] paths) => paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    [Fact]
+    public void Uses_a_folder_filter_only_when_every_staged_package_in_it_is_the_mods()
+    {
+        var a = "acr/Content/Env/Map/Meshes/A.uasset";
+        var b = "acr/Content/Env/Map/Meshes/B.uasset";
+        var stock = "acr/Content/Env/Map/Meshes/Stock.uasset";
+        var sibling = "acr/Content/Env/Map/Meshes2/C.uasset";
+
+        Assert.Equal(["acr/Content/Env/Map/Meshes/"], ModConvert.ExtractFilters([a, b], Set(a, b, sibling)));
+        Assert.Equal(["A.uasset", "B.uasset"], ModConvert.ExtractFilters([a, b], Set(a, b, stock)));
+    }
+
+    [Fact]
+    public void Falls_back_to_file_names_without_a_complete_inventory()
+    {
+        var a = "acr/Content/Env/Map/Meshes/A.uasset";
+        Assert.Equal(["A.uasset", "C.umap"], ModConvert.ExtractFilters([a, "acr/Content/Foo/C.umap"], null));
+    }
+
+    [Fact]
+    public void Falls_back_for_single_file_folders_and_root_packages()
+    {
+        var a = "acr/Content/Env/Map/Meshes/A.uasset";
+        var root = "Root.umap";
+        Assert.Equal(["A.uasset"], ModConvert.ExtractFilters([a], Set(a)));
+        Assert.Equal(["Root.umap"], ModConvert.ExtractFilters([root], Set(root)));
+        Assert.Equal(["A.uasset", "Root.umap"], ModConvert.ExtractFilters([a, root], Set(a, root)));
+    }
+
+    [Fact]
+    public void Retries_a_failed_folder_filter_with_its_package_file_names()
+    {
+        var a = "acr/Content/Env/Map/Meshes/A.uasset";
+        var b = "acr/Content/Env/Map/Meshes/B.uasset";
+        var c = "acr/Content/Other/C.uasset";
+        Assert.Equal(["A.uasset", "B.uasset"], ModConvert.FileFiltersForFolders([a, b, c], ["acr/Content/Env/Map/Meshes/"]));
+        Assert.Equal(["A.uasset", "B.uasset"], ModConvert.FileFiltersForFolders([a, b, c], ["acr/Content/Env/Map/Meshes/", "C.uasset"]));
+        Assert.Empty(ModConvert.FileFiltersForFolders([a, b, c], ["C.uasset"]));
+    }
+
+    [Fact]
+    public void Only_global_may_lack_a_stock_file_list()
+    {
+        Assert.True(ModConvert.IsKnownEmptyStockContainer(Path.Combine("paks", "global.utoc"), "container has no file list"));
+        Assert.False(ModConvert.IsKnownEmptyStockContainer(Path.Combine("paks", "pakchunk0-Windows.utoc"), "container has no file list"));
+        Assert.False(ModConvert.IsKnownEmptyStockContainer(Path.Combine("paks", "global.utoc"), "not a .utoc"));
+        Assert.False(ModConvert.IsKnownEmptyStockContainer(Path.Combine("paks", "global.utoc"), null));
+    }
+
+    [Fact]
+    public void A_mod_utoc_that_cannot_be_listed_makes_its_packages_unknown()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "acrl-path-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var utoc = Path.Combine(dir, "m.utoc");
+        try
+        {
+            File.WriteAllText(utoc, "not a utoc");
+            var mod = new PakMod
+            {
+                Id = "m",
+                Enabled = true,
+                Directory = dir,
+                Set = new PakSet { BaseName = "m", Files = [utoc] },
+            };
+            var (paths, known) = ModConvert.PackagePaths(mod);
+            Assert.False(known);
+            Assert.Empty(paths);
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }
 

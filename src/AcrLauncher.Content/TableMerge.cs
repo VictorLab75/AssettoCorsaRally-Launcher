@@ -41,7 +41,7 @@ public static class TableMerge
 
     public static string? FindRetoc()
     {
-        var p = Path.Combine(AppContext.BaseDirectory, "tools", "retoc", "retoc.exe");
+        var p = Path.Combine(AppContext.BaseDirectory, "tools", "retoc", OperatingSystem.IsWindows() ? "retoc.exe" : "retoc");
         return File.Exists(p) ? p : null;
     }
 
@@ -681,12 +681,15 @@ public static class TableMerge
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool CreateHardLink(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
+    [DllImport("libc", EntryPoint = "link", SetLastError = true)]
+    static extern int LibcLink(string oldpath, string newpath);
 
     /// <summary>A hard link (same drive: no copy of a 2 GB container), else a copy.</summary>
     internal static void Link(string from, string to)
     {
         if (File.Exists(to)) File.Delete(to);
-        if (!OperatingSystem.IsWindows() || !CreateHardLink(to, from, IntPtr.Zero)) File.Copy(from, to);
+        var linked = OperatingSystem.IsWindows() ? CreateHardLink(to, from, IntPtr.Zero) : LibcLink(from, to) == 0;
+        if (!linked) File.Copy(from, to);
     }
 
     internal static void DeleteDir(string dir)
@@ -696,7 +699,7 @@ public static class TableMerge
         Directory.Delete(dir, true);
     }
 
-    const string RetocOodle = "oo2core_9_win64.dll";
+    static string RetocOodle => !OperatingSystem.IsLinux() ? "oo2core_9_win64.dll" : "liboo2corelinux64.so.9";
 
     /// <summary>
     /// The retoc to run, with an Oodle runtime next to it. retoc downloads Oodle by itself when none is there; the
@@ -713,10 +716,17 @@ public static class TableMerge
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var dir = Path.Combine(ToolsLocator.StoreDir, "retoc");
         Directory.CreateDirectory(dir);
-        var copy = Path.Combine(dir, "retoc.exe");
+        var copy = Path.Combine(dir, OperatingSystem.IsWindows() ? "retoc.exe" : "retoc");
         var src = new FileInfo(exe);
         var dst = new FileInfo(copy);
-        if (!dst.Exists || dst.Length != src.Length || dst.LastWriteTimeUtc != src.LastWriteTimeUtc) File.Copy(exe, copy, true);
+        if (!dst.Exists || dst.Length != src.Length || dst.LastWriteTimeUtc != src.LastWriteTimeUtc)
+        {
+            File.Copy(exe, copy, true);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                                          UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                                          UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
         var lic = Path.Combine(Path.GetDirectoryName(exe)!, "LICENSE");
         if (File.Exists(lic)) File.Copy(lic, Path.Combine(dir, "LICENSE"), true);
         if (!File.Exists(Path.Combine(dir, RetocOodle))) File.Copy(oodle, Path.Combine(dir, RetocOodle));
@@ -728,7 +738,7 @@ public static class TableMerge
     {
         string? set = null;
         try { set = LauncherSettings.Load().OodleDll; } catch { }
-        var names = new[] { RetocOodle, "oodle-data-shared.dll" };
+        var names = new[] { RetocOodle, "oodle-data-shared.dll", "liboodle-data-shared.so" };
         var all = new List<string>();
         if (set != null) all.Add(set);
         all.AddRange(names.Select(n => Path.Combine(ToolsLocator.OodleStore, n)));

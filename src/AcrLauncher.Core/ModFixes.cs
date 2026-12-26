@@ -96,7 +96,9 @@ public static partial class ModFixes
     public static void SaveState(State s)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
-        File.WriteAllText(StatePath, JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }));
+        var temp = StatePath + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, StatePath, overwrite: true);
     }
 
     public enum Need { None, Unchecked, StaleFix }

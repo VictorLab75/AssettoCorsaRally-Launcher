@@ -34,8 +34,8 @@ public sealed class PlayerSave
     public string? FilePath { get; private set; }
     public DateTime WrittenUtc { get; private set; }
 
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "acr", "Saved", "SaveGames", "PlayerDataSaveSlot.sav");
+    public static string DefaultPath =>
+        Path.Combine(GameInstall.SavedDir, "SaveGames", "PlayerDataSaveSlot.sav");
 
     public static PlayerSave? TryLoad(string? path, out string? error)
     {

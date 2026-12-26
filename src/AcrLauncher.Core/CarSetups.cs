@@ -53,9 +53,8 @@ public sealed class CarSetupFile
     /// <summary>False when the file didn't read back byte for byte; such a file is only shown, never written.</summary>
     public bool CanWrite { get; private set; }
 
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "acr", "Saved", "SaveGames",
-        "CarSetupsDataSaveSlot.sav");
+    public static string DefaultPath =>
+        Path.Combine(GameInstall.SavedDir, "SaveGames", "CarSetupsDataSaveSlot.sav");
 
     public static CarSetupFile? TryLoad(string path, out string? error)
     {
@@ -223,11 +222,15 @@ public sealed class CarSetupFile
         return s;
     }
 
+    /// <summary>Characters Windows refuses in a file name (same on every OS, so shared names stay portable).</summary>
+    static readonly char[] BadNameChars = Path.GetInvalidFileNameChars()
+        .Concat("<>:\"/\\|?*").Concat(Enumerable.Range(0, 32).Select(i => (char)i)).Distinct().ToArray();
+
     /// <summary>A file name for a setup ("Car - Name.acrsetup") with characters Windows refuses taken out.</summary>
     public static string ShareFileName(CarSetup s)
     {
         var n = $"{s.Car} - {s.Name}";
-        foreach (var c in Path.GetInvalidFileNameChars()) n = n.Replace(c, '_');
+        foreach (var c in BadNameChars) n = n.Replace(c, '_');
         return n + ShareExtension;
     }
 

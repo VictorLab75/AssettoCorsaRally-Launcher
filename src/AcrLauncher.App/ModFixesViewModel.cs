@@ -15,9 +15,11 @@ public sealed class ModFixesViewModel(Func<GameInstall?> game, Func<bool> gameRu
 {
     ModFixes.Status? _status;
     CancellationTokenSource? _cts;
-    /// <summary>What was run for (mods to check, stale fixes) this session: a run that fails isn't started again by itself.</summary>
+    /// <summary>What was run for (mods to check, stale fixes) this session: a run that fails or is stopped isn't started again by itself.</summary>
     readonly HashSet<string> _tried = [];
     string? _runKey;
+
+    public void OnGameClosed() => _tried.Clear();
 
     public bool Visible => Busy || Done;
     public bool Busy { get; private set { field = value; Raise(); RaiseAll(); } }
@@ -105,7 +107,6 @@ public sealed class ModFixesViewModel(Func<GameInstall?> game, Func<bool> gameRu
         if (stopped)
         {
             // nothing was written; checked again when the game closes (or the next start)
-            if (_runKey != null) _tried.Remove(_runKey);
             _runKey = null;
             if (forLaunch) { Done = false; modsChanged(); return; } // the game is starting: no banner over it
         }

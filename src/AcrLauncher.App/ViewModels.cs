@@ -346,6 +346,7 @@ public sealed class MainViewModel : Observable
         Home.ReloadSave();   // new stage times
         Home.ReloadDefaults(); // option defaults the mod read in game
         _ = Tables.CheckAsync(_allMods); // an update while it ran makes the mods' table copies stale
+        Fixes.OnGameClosed();
         _ = Fixes.CheckAsync(_allMods);  // and mods made for the old version need their fixes
         if (_quickPending)
         {

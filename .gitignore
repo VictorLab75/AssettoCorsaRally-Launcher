@@ -10,5 +10,9 @@ dist/
 # Oodle is not ours to share: the launcher hands retoc the player's own copy
 tools/retoc/oo2core*.dll
 tools/retoc/oodle*.dll
+# retoc Linux binary fetched by tools/build-linux.sh
+tools/retoc/retoc
+tools/retoc/liboo2core*
+tools/retoc/liboodle*
 # test runs of the parked livery-shots mod
 ue4ss/AcrLiveryShots/parked_install/

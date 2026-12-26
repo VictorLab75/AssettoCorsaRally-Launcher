@@ -21,7 +21,8 @@
     <!-- the quick launch UE4SS mod, installed into the game by the launcher -->
     <None Include="../../ue4ss/AcrQuickLaunch/**/*" LinkBase="ue4ss/AcrQuickLaunch" CopyToOutputDirectory="PreserveNewest" />
     <!-- retoc (MIT, github.com/trumank/retoc v0.1.5): IoStore <-> legacy assets for the merged tables pak -->
-    <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*.dll;../../tools/retoc/oodle*.dll" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*;../../tools/retoc/oodle*;../../tools/retoc/liboo2core*;../../tools/retoc/liboodle*;../../tools/retoc/retoc.exe" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*;../../tools/retoc/oodle*;../../tools/retoc/liboo2core*;../../tools/retoc/liboodle*;../../tools/retoc/retoc" Condition="$([MSBuild]::IsOSPlatform('Windows'))" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
     <!-- brand logos the game lacks (Simple Icons, CC0; Assets/BrandLogos/SOURCE.txt) -->
     <AvaloniaResource Include="Assets/BrandLogos/*.svg" />
     <AvaloniaResource Include="Assets/app.ico" />

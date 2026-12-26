@@ -11,7 +11,11 @@ namespace AcrLauncher.Content;
 /// </summary>
 public static class MappingsMaker
 {
-    public const string ToolExe = "acr-mappings.exe";
+    public static string ToolExe => OperatingSystem.IsWindows() ? "acr-mappings.exe" : "acr-mappings";
+
+    static readonly string[] ToolNames = OperatingSystem.IsWindows()
+        ? [ToolExe]
+        : [ToolExe, "acr-mappings.exe"];
 
     /// <summary>Where acr-mappings keeps its own cache (usmap + its sidecar); kept apart from the launcher's store.</summary>
     public static string ToolCache => Path.Combine(ToolsLocator.StoreDir, "acr-mappings");
@@ -21,12 +25,17 @@ public static class MappingsMaker
         if (!string.IsNullOrWhiteSpace(s.MappingsTool)) yield return s.MappingsTool;
         if (Environment.GetEnvironmentVariable("ACR_MAPPINGS_TOOL") is { Length: > 0 } env) yield return env;
         var app = AppContext.BaseDirectory;
-        yield return Path.Combine(app, ToolExe);
-        yield return Path.Combine(app, "tools", ToolExe);
-        yield return Path.Combine(app, "tools", "acr-mappings", ToolExe);
-        yield return Path.Combine(BundledTools.StoreToolsDir, ToolExe); // where the bundled copy goes if tools\ is read-only
+        foreach (var name in ToolNames)
+        {
+            yield return Path.Combine(app, name);
+            yield return Path.Combine(app, "tools", name);
+            yield return Path.Combine(app, "tools", "acr-mappings", name);
+            yield return Path.Combine(BundledTools.StoreToolsDir, name); // where the bundled copy goes if tools\ is read-only
+        }
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-            if (dir.Length > 0) yield return Path.Combine(dir.Trim('"'), ToolExe);
+            if (dir.Length > 0)
+                foreach (var name in ToolNames)
+                    yield return Path.Combine(dir.Trim('"'), name);
     }
 
     public static string? FindTool(LauncherSettings s)

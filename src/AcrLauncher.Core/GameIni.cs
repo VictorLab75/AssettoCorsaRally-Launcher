@@ -12,8 +12,8 @@ public sealed class GameIni
 
     GameIni(string path, List<string> lines) { Path = path; _lines = lines; }
 
-    public static string UserSettingsPath => System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "acr", "Saved", "Config", "Windows", "GameUserSettings.ini");
+    public static string UserSettingsPath =>
+        System.IO.Path.Combine(GameInstall.SavedDir, "Config", "Windows", "GameUserSettings.ini");
 
     public static GameIni Load(string path) =>
         new(path, File.Exists(path) ? File.ReadAllLines(path).ToList() : []);

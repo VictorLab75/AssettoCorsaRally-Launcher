@@ -35,6 +35,14 @@ public static class BundledTools
 
     public static bool HasBundle => typeof(BundledTools).Assembly.GetManifestResourceInfo(ExeResource) != null;
 
+    /// <summary>Whether the build had an acr-mappings file available to embed.</summary>
+    public const bool BuildExpectsBundle =
+#if ACR_MAPPINGS_BUNDLED
+        true;
+#else
+        false;
+#endif
+
     static string? Place()
     {
         var asm = typeof(BundledTools).Assembly;
@@ -75,6 +83,10 @@ public static class BundledTools
             Directory.CreateDirectory(dir);
             var tmp = target + ".new";
             File.WriteAllBytes(tmp, exe);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                                          UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                                          UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
             File.Move(tmp, target, overwrite: true);
             File.WriteAllText(state, JsonSerializer.Serialize(new { sha256 = bundled, writtenAt = DateTime.UtcNow }));
             foreach (var (name, bytes) in extras ?? new Dictionary<string, byte[]>())

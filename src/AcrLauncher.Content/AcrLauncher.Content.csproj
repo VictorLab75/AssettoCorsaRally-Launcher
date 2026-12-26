@@ -25,6 +25,9 @@
     <AcrMappingsRepo Condition="'$(AcrMappingsRepo)' == ''">$(MSBuildThisFileDirectory)..\..\..\repo\acr</AcrMappingsRepo>
     <AcrMappingsExe Condition="'$(AcrMappingsExe)' == ''">$(AcrMappingsRepo)\tools\acr-mappings\target\release\acr-mappings.exe</AcrMappingsExe>
   </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(AcrMappingsExe)')">
+    <DefineConstants>$(DefineConstants);ACR_MAPPINGS_BUNDLED</DefineConstants>
+  </PropertyGroup>
   <ItemGroup Condition="Exists('$(AcrMappingsExe)')">
     <EmbeddedResource Include="$(AcrMappingsExe)" LogicalName="bundled/acr-mappings.exe" Link="Bundled\acr-mappings.exe" />
     <EmbeddedResource Include="$(AcrMappingsRepo)\LICENSE-MIT" LogicalName="bundled/acr-mappings.LICENSE-MIT.txt"

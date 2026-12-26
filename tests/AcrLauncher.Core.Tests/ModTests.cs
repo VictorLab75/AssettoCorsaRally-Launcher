@@ -362,4 +362,74 @@ public class VdfTests
         File.WriteAllText(Path.Combine(steamapps, "appmanifest_3917090.acf"), "\"buildid\"\t\t\"42\"");
         Assert.Equal("42", GameInstall.FromFolder(root).BuildId);
     }
+
+    [Fact]
+    public void Proton_prefix_is_where_the_game_sees_its_app_data()
+    {
+        var lib = Path.Combine(Path.GetTempPath(), "acrl-steamlib-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var root = Path.Combine(lib, "steamapps", "common", "Assetto Corsa Rally");
+            Directory.CreateDirectory(root);
+            var pfx = Path.Combine(lib, "steamapps", "compatdata", GameInstall.SteamAppId, "pfx");
+            Directory.CreateDirectory(pfx);
+            var expected = OperatingSystem.IsWindows() ? null
+                : Path.Combine(pfx, "drive_c", "users", "steamuser", "AppData", "Local");
+            Assert.Equal(expected, GameInstall.ProtonAppDataLocal(root));
+        }
+        finally { try { Directory.Delete(lib, true); } catch { } }
+    }
+
+    [Fact]
+    public void Proton_app_data_path_is_resolved_before_the_prefix_exists()
+    {
+        var lib = Path.Combine(Path.GetTempPath(), "acrl-steamlib-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var root = Path.Combine(lib, "steamapps", "common", "Assetto Corsa Rally");
+            Directory.CreateDirectory(root);
+            var pfx = Path.Combine(lib, "steamapps", "compatdata", GameInstall.SteamAppId, "pfx");
+            Assert.False(Directory.Exists(pfx));
+            var expected = OperatingSystem.IsWindows() ? null
+                : Path.Combine(pfx, "drive_c", "users", "steamuser", "AppData", "Local");
+            Assert.Equal(expected, GameInstall.ProtonAppDataLocal(root));
+        }
+        finally { try { Directory.Delete(lib, true); } catch { } }
+    }
+
+    [Fact]
+    public void Non_steam_folder_falls_back_to_native_app_data()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "acrl-nonsteam-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(root);
+            Assert.Null(GameInstall.ProtonAppDataLocal(root));
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public void Static_paths_use_the_install_resolved_by_Find()
+    {
+        var lib = Path.Combine(Path.GetTempPath(), "acrl-steamlib-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var root = Path.Combine(lib, "steamapps", "common", "Assetto Corsa Rally");
+            Directory.CreateDirectory(Path.Combine(root, "acr", "Content", "Paks"));
+            Assert.NotNull(GameLocator.Find(root));
+            Directory.Delete(root, true); // a fresh lookup would no longer find it
+            var appData = OperatingSystem.IsWindows()
+                ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                : Path.Combine(lib, "steamapps", "compatdata", GameInstall.SteamAppId, "pfx",
+                    "drive_c", "users", "steamuser", "AppData", "Local");
+            Assert.Equal(Path.Combine(appData, "acr", "Saved"), GameInstall.SavedDir);
+            Assert.Equal(Path.Combine(appData, "AcrLauncher"), GameInstall.HandoffDir);
+        }
+        finally
+        {
+            GameLocator.Find(Path.Combine(lib, "missing"));
+            try { Directory.Delete(lib, true); } catch { }
+        }
+    }
 }

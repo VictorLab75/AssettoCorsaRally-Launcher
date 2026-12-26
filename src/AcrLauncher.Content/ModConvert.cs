@@ -1,3 +1,4 @@
+using System.Buffers;
 using AcrLauncher.Core;
 using Newtonsoft.Json.Linq;
 using UAssetAPI;
@@ -68,7 +69,8 @@ public static class ModConvert
 
         // on the game's drive (hard links to its containers); a test build's beside its output
         // (another drive can't hard-link: the containers would be copied, tens of GB)
-        var work = testOut != null && string.Equals(Path.GetPathRoot(Path.GetFullPath(testOut)), Path.GetPathRoot(Path.GetFullPath(game.Root)), StringComparison.OrdinalIgnoreCase)
+        var work = OperatingSystem.IsWindows() && testOut != null &&
+            string.Equals(Path.GetPathRoot(Path.GetFullPath(testOut)), Path.GetPathRoot(Path.GetFullPath(game.Root)), StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(testOut, "work")
             : Path.Combine(game.Root, testOut != null ? "AcrLauncher-fixwork-test" : "AcrLauncher-fixwork");
         var built = new List<(PakMod Mod, string Dir, string Stem)>();
@@ -98,9 +100,9 @@ public static class ModConvert
                 void Part(double f) => fraction?.Invoke((i + Math.Clamp(f, 0, 1)) / Math.Max(1, todo.Count));
                 Part(0);
                 var entry = new ModFixes.Entry { Fingerprint = ModFixes.Fingerprint(m) };
+                var dir = Path.Combine(work, "m" + i);
                 try
                 {
-                    var dir = Path.Combine(work, "m" + i);
                     var stem = previous[m.Id] ?? ModFixes.StemFor(m);
                     var taken = OthersFixes(m.Id);
                     taken.UnionWith(built.Select(b => b.Stem));
@@ -114,7 +116,23 @@ public static class ModConvert
                     failed.Add(m.Id);
                     report.Problem(L.F("{0}: the check failed ({1}); the mod is left as it is.", m.Name, ex.Message));
                 }
-                if (!failed.Contains(m.Id)) state.Mods[m.Id] = entry;
+                finally { try { TableMerge.DeleteDir(dir); } catch { } }
+                if (!failed.Contains(m.Id))
+                {
+                    state.Mods[m.Id] = entry;
+                    if (testOut == null)
+                    {
+                        var pending = built.Select(b => b.Mod.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        ModFixes.SaveState(new ModFixes.State
+                        {
+                            BuildId = state.BuildId,
+                            Version = state.Version,
+                            Checked = state.Checked,
+                            Mods = state.Mods.Where(kv => !pending.Contains(kv.Key))
+                                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase)
+                        });
+                    }
+                }
                 Part(1);
             }
 
@@ -216,7 +234,40 @@ public static class ModConvert
         public CancellationToken Ct => ct;
         public Dictionary<string, Dictionary<string, string>>? Cars => cars;
         MaterialShaders? _shaders;
+        readonly Dictionary<string, (IReadOnlyList<string> Paths, bool Known)> _paths = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string>? _staged;
+        bool _stagedRead;
         public MaterialShaders Shaders(Action<string> say) => _shaders ??= MaterialShaders.Open(game, usmapPath, retoc, work, say, ct);
+        public IReadOnlyList<string> Paths(PakMod mod) => PathsInfo(mod).Paths;
+        public (IReadOnlyList<string> Paths, bool Known) PathsInfo(PakMod mod)
+        {
+            if (!_paths.TryGetValue(mod.Id, out var p)) _paths[mod.Id] = p = PackagePaths(mod);
+            return p;
+        }
+        /// <summary>The game's stock packages, or null when a stock container can't be listed.</summary>
+        public HashSet<string>? StockPackages()
+        {
+            if (_stagedRead) return _staged;
+            _stagedRead = true;
+            try
+            {
+                var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var f in Directory.EnumerateFiles(game.PaksDir))
+                {
+                    if (!f.EndsWith(".utoc", StringComparison.OrdinalIgnoreCase) || !ModScanner.IsStock(Path.GetFileNameWithoutExtension(f))) continue;
+                    var res = IoStoreToc.Read(f);
+                    if (res.Error != null)
+                    {
+                        if (IsKnownEmptyStockContainer(f, res.Error)) continue;
+                        return null;
+                    }
+                    foreach (var p in res.Files)
+                        if (PackagePath(res.MountPoint + p) is { } q) all.Add(q);
+                }
+                return _staged = all;
+            }
+            catch { return null; }
+        }
     }
 
     /// <returns>the folder with the built fix container, or null when there is nothing to fix (or it can't be).</returns>
@@ -224,13 +275,20 @@ public static class ModConvert
         string dir, string stem, ModFixes.Entry entry, TableMerge.Report report, Action<string> say, Action<double> part)
     {
         var (game, usmapPath, retoc, ct) = (ctx.Game, ctx.UsmapPath, ctx.Retoc, ctx.Ct);
-        var paths = PackagePaths(mod);
+        var paths = ctx.Paths(mod);
         if (paths.Count == 0) { entry.Verdict = ModFixes.Verdict.Current; report.Line($"{mod.Name}: no packages"); return null; }
-
         // 1. unpack: the mod's packages, then the game's blueprints they derive from
-        var stage = Stage(game, mods, mod, Path.Combine(dir, "stage"));
+        var (stage, staged) = Stage(ctx, mods, mod, Path.Combine(dir, "stage"));
         var legacy = Path.Combine(dir, "legacy");
-        var unpacked = Extract(retoc, stage, legacy, paths.Select(Path.GetFileName).OfType<string>(), ct);
+        var unpacked = Extract(retoc, stage, legacy, ExtractFilters(paths, staged), ct);
+        var failedFolders = unpacked.Where(f => f.EndsWith('/')).ToList();
+        if (failedFolders.Count > 0)
+        {
+            // retoc can't split a folder filter: retry its files by name so one bad package doesn't lose the rest
+            var retry = FileFiltersForFolders(paths, failedFolders);
+            if (retry.Count > 0)
+                unpacked = unpacked.Where(f => !f.EndsWith('/')).Concat(Extract(retoc, stage, legacy, retry, ct)).ToList();
+        }
         // nothing unpacked can't be called "made for this build": a failed check, tried again next time
         if (!paths.Any(p => File.Exists(Path.Combine(legacy, p))))
             throw new InvalidOperationException(L.F("retoc unpacked none of its {0} package(s)", paths.Count));
@@ -372,7 +430,7 @@ public static class ModConvert
 
         // 4. pack, verify, read back
         say(L.F("Packing the fix for {0}…", mod.Name));
-        var outDir = Path.Combine(dir, "built");
+        var outDir = Path.Combine(Path.GetDirectoryName(dir)!, "built", Path.GetFileName(dir));
         Directory.CreateDirectory(outDir);
         var utoc = Path.Combine(outDir, stem + ".utoc");
         TableMerge.Run(retoc, "to-zen", conv, utoc, "--version", UeVersion);
@@ -409,7 +467,7 @@ public static class ModConvert
     /// to give them. Instances no stock one is set up like, or whose stock ones differ, are left (in the report).
     /// </summary>
     /// <param name="mine">the mod's material instances with switches of their own (read with the current layout).</param>
-    static Dictionary<string, (byte[] Extras, string From)> StaleShaders(Context ctx, PakMod mod, List<string> paths, List<(string Rel, string Key, byte[] Extras)> mine,
+    static Dictionary<string, (byte[] Extras, string From)> StaleShaders(Context ctx, PakMod mod, IReadOnlyList<string> paths, List<(string Rel, string Key, byte[] Extras)> mine,
         TableMerge.Report report, Action<string> say)
     {
         var order = paths.Select((p, i) => (p, i)).ToDictionary(x => x.p, x => x.i, StringComparer.OrdinalIgnoreCase);
@@ -473,15 +531,60 @@ public static class ModConvert
     }
 
     /// <summary>The mod's packages as "acr/Content/…/X.uasset".</summary>
-    static List<string> PackagePaths(PakMod mod) =>
-        IoStoreToc.PathsOf(mod.Set).Select(p =>
+    internal static (IReadOnlyList<string> Paths, bool Known) PackagePaths(PakMod mod)
+    {
+        var utoc = mod.Set.Files.FirstOrDefault(f => f.EndsWith(".utoc", StringComparison.OrdinalIgnoreCase));
+        if (utoc == null) return ([], !mod.Set.IsIoStore);
+        var res = IoStoreToc.Read(utoc);
+        if (res.Error != null) return ([], false);
+        return (res.Files.Select(f => PackagePath(res.MountPoint + f)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList(), true);
+    }
+
+    internal static bool IsKnownEmptyStockContainer(string file, string? error) =>
+        error == "container has no file list" &&
+        string.Equals(Path.GetFileName(file), "global.utoc", StringComparison.OrdinalIgnoreCase);
+
+    static string? PackagePath(string path)
+    {
+        var p = path.Replace('\\', '/');
+        while (p.StartsWith("../")) p = p[3..];
+        p = p.TrimStart('/');
+        return p.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".umap", StringComparison.OrdinalIgnoreCase) ? p : null;
+    }
+
+    internal static List<string> FileFiltersForFolders(IReadOnlyList<string> paths, IEnumerable<string> failedFilters) =>
+        paths.Where(p => failedFilters.Any(f => f.EndsWith('/') && p.StartsWith(f, StringComparison.OrdinalIgnoreCase)))
+            .Select(Path.GetFileName).OfType<string>().ToList();
+
+    /// <summary>
+    /// retoc filters that unpack the mod's packages: a whole folder when every package staged in it is one of the
+    /// mod's (one filter for thousands of files), file names otherwise (a same name elsewhere comes out too,
+    /// harmless). Null staged inventory: file names only.
+    /// </summary>
+    internal static List<string> ExtractFilters(IReadOnlyList<string> paths, HashSet<string>? staged)
+    {
+        if (staged == null) return paths.Select(Path.GetFileName).OfType<string>().ToList();
+        var targets = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var groups = paths.GroupBy(p => p[..(p.LastIndexOf('/') + 1)], StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Dir: g.Key, Files: g.ToList())).ToList();
+        var safe = groups.Where(g => g.Dir.Length > 0 && g.Files.Count > 1)
+            .Select(g => g.Dir).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (safe.Count > 0)
+            foreach (var p in staged)
             {
-                p = p.Replace('\\', '/');
-                while (p.StartsWith("../")) p = p[3..];
-                return p.TrimStart('/');
-            })
-            .Where(p => p.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".umap", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (targets.Contains(p)) continue;
+                for (var i = p.IndexOf('/'); i >= 0; i = p.IndexOf('/', i + 1))
+                    safe.Remove(p[..(i + 1)]);
+                if (safe.Count == 0) break;
+            }
+        var filters = new List<string>();
+        foreach (var (dir, files) in groups)
+        {
+            if (safe.Contains(dir)) filters.Add(dir);
+            else filters.AddRange(files.Select(Path.GetFileName).OfType<string>());
+        }
+        return filters;
+    }
 
     static bool IsContainer(string f) => f.EndsWith(".utoc", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ucas", StringComparison.OrdinalIgnoreCase);
 
@@ -489,21 +592,29 @@ public static class ModConvert
     /// What a mod is unpacked from: the game's containers, the switched-on mods that ship none of its packages, and
     /// the mod (references then resolve, and the copy unpacked is this mod's). The launcher's fixes stay out.
     /// </summary>
-    static string Stage(GameInstall game, List<PakMod> mods, PakMod mod, string stage)
+    static (string Dir, HashSet<string>? Packages) Stage(Context ctx, List<PakMod> mods, PakMod mod, string stage)
     {
+        var game = ctx.Game;
+        var pathsOf = ctx.Paths;
         Directory.CreateDirectory(stage);
+        var staged = ctx.StockPackages();
+        if (staged != null) staged = new HashSet<string>(staged, StringComparer.OrdinalIgnoreCase);
+        var mine = pathsOf(mod).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var f in Directory.EnumerateFiles(game.PaksDir))
             if (ModScanner.IsStock(Path.GetFileNameWithoutExtension(f)) && IsContainer(f)) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)));
-        var mine = PackagePaths(mod).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var m in mods.Where(m => m.Enabled && m.Set.IsIoStore && !ModFixes.IsFix(m) && m != mod))
         {
-            if (PackagePaths(m).Any(mine.Contains)) continue;
+            var (paths, known) = ctx.PathsInfo(m);
+            if (!known) staged = null;
+            if (paths.Any(mine.Contains)) continue;
             var files = m.Files.Where(IsContainer).ToList();
             if (files.Any(f => File.Exists(Path.Combine(stage, Path.GetFileName(f))))) continue; // same file name as one staged
             foreach (var f in files) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)));
+            staged?.UnionWith(paths);
         }
         foreach (var f in mod.Files.Where(IsContainer)) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)));
-        return stage;
+        staged?.UnionWith(pathsOf(mod));
+        return (stage, staged);
     }
 
     /// <summary>retoc to-legacy of the named packages (file names: the same name elsewhere comes out too, harmless).</summary>
@@ -526,14 +637,29 @@ public static class ModConvert
                 Batch(batch[(batch.Count / 2)..]);
             }
         }
-        // a few hundred per run: Windows command lines stop at 32 767 characters. One run at a time: retoc uses every
-        // core already (several at once were slower, 2026-12-03)
-        for (int i = 0; i < names.Count; i += 300) Batch(names.Skip(i).Take(300).ToList());
+        // Windows command lines stop at 32 767 characters. One run at a time: retoc uses every core already
+        // (several at once were slower, 2026-12-03)
+        var (maxChars, maxCount) = OperatingSystem.IsWindows() ? (30_000, 300) : (500_000, int.MaxValue);
+        var list = new List<string>();
+        var chars = 0;
+        foreach (var n in names)
+        {
+            var cost = n.Length + 16;
+            if (list.Count > 0 && (list.Count >= maxCount || chars + cost > maxChars))
+            {
+                Batch(list);
+                list = [];
+                chars = 0;
+            }
+            list.Add(n);
+            chars += cost;
+        }
+        if (list.Count > 0) Batch(list);
         return failed;
     }
 
     /// <summary>The game's blueprints the mod's packages derive from (and theirs), unpacked beside them.</summary>
-    static void AddParents(string retoc, string stage, string legacy, List<string> paths, CancellationToken ct)
+    static void AddParents(string retoc, string stage, string legacy, IReadOnlyList<string> paths, CancellationToken ct)
     {
         var mine = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var look = paths.ToList();
@@ -542,23 +668,26 @@ public static class ModConvert
         {
             ct.ThrowIfCancellationRequested();
             var want = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var rel in look)
+            InParallel(look, ct, rel =>
             {
                 var f = Path.Combine(legacy, rel);
-                if (!File.Exists(f)) continue;
+                if (!File.Exists(f)) return;
                 Tidy();
                 UAsset a;
-                try { a = new UAsset(f, Engine, null, CustomSerializationFlags.SkipParsingExports); } catch { continue; }
-                foreach (var im in a.Imports)
+                try { a = new UAsset(f, Engine, null, CustomSerializationFlags.SkipParsingExports); } catch { return; }
+                lock (want)
                 {
-                    if (!im.ClassName.ToString().EndsWith("BlueprintGeneratedClass", StringComparison.Ordinal) || !im.OuterIndex.IsImport()) continue;
-                    var pkg = im.OuterIndex.ToImport(a).ObjectName.ToString();
-                    if (!pkg.StartsWith("/Game/", StringComparison.Ordinal)) continue;
-                    var p = "acr/Content/" + pkg["/Game/".Length..] + ".uasset";
-                    if (mine.Contains(p) || File.Exists(Path.Combine(legacy, p)) || !seen.Add(p)) continue;
-                    want.Add(p);
+                    foreach (var im in a.Imports)
+                    {
+                        if (!im.ClassName.ToString().EndsWith("BlueprintGeneratedClass", StringComparison.Ordinal) || !im.OuterIndex.IsImport()) continue;
+                        var pkg = im.OuterIndex.ToImport(a).ObjectName.ToString();
+                        if (!pkg.StartsWith("/Game/", StringComparison.Ordinal)) continue;
+                        var p = "acr/Content/" + pkg["/Game/".Length..] + ".uasset";
+                        if (mine.Contains(p) || File.Exists(Path.Combine(legacy, p)) || !seen.Add(p)) continue;
+                        want.Add(p);
+                    }
                 }
-            }
+            });
             if (want.Count == 0) break;
             Extract(retoc, stage, legacy, want.Select(Path.GetFileName).OfType<string>(), ct);
             look = want.ToList();
@@ -574,7 +703,7 @@ public static class ModConvert
     /// allocated since the last one. Aggressive: a plain collection frees the memory but keeps it all committed.
     /// </summary>
     static long _allocAtGc;
-    static void Tidy()
+    internal static void Tidy()
     {
         if (GC.GetTotalAllocatedBytes() - Interlocked.Read(ref _allocAtGc) < (2L << 30) * Workers) return;
         GiveBackMemory();
@@ -611,9 +740,14 @@ public static class ModConvert
     static void ForEachPackage(IEnumerable<string> paths, Func<Usmap> mappings, CancellationToken ct, Action<string, Usmap> body)
     {
         using var local = new ThreadLocal<Usmap>(mappings);
+        InParallel(paths, ct, rel => body(rel, local.Value!));
+    }
+
+    internal static void InParallel(IEnumerable<string> items, CancellationToken ct, Action<string> body)
+    {
         try
         {
-            Parallel.ForEach(paths, new ParallelOptions { MaxDegreeOfParallelism = Workers, CancellationToken = ct }, rel => body(rel, local.Value!));
+            Parallel.ForEach(items, new ParallelOptions { MaxDegreeOfParallelism = Workers, CancellationToken = ct }, body);
         }
         catch (AggregateException ae) when (ae.InnerExceptions.Count > 0)
         {
@@ -622,7 +756,7 @@ public static class ModConvert
     }
 
     /// <summary>Mappings read one thread at a time: UAssetAPI opens the file for itself alone.</summary>
-    static Usmap LoadUsmap(string path)
+    internal static Usmap LoadUsmap(string path)
     {
         lock (UsmapFile) return new Usmap(path);
     }
@@ -661,11 +795,36 @@ public static class ModConvert
         try
         {
             a.Write(out var head, out var data);
-            return head.ToArray().AsSpan().SequenceEqual(File.ReadAllBytes(file)) &&
-                   data.ToArray().AsSpan().SequenceEqual(File.ReadAllBytes(Path.ChangeExtension(file, ".uexp")));
+            return SameAsFile(file, head) && SameAsFile(Path.ChangeExtension(file, ".uexp"), data);
         }
         catch (OutOfMemoryException) { throw; }
         catch { return false; }
+    }
+
+    internal static bool SameAsFile(string file, MemoryStream data)
+    {
+        try
+        {
+            ReadOnlySpan<byte> bytes;
+            if (data.TryGetBuffer(out var seg)) bytes = seg.AsSpan(0, (int)data.Length);
+            else bytes = data.ToArray();
+            if (!File.Exists(file)) return false;
+            using var fs = File.OpenRead(file);
+            if (fs.Length != bytes.Length) return false;
+            var buf = ArrayPool<byte>.Shared.Rent(64 * 1024);
+            try
+            {
+                for (int off = 0; off < bytes.Length;)
+                {
+                    var n = fs.Read(buf, 0, Math.Min(buf.Length, bytes.Length - off));
+                    if (n <= 0 || !buf.AsSpan(0, n).SequenceEqual(bytes.Slice(off, n))) return false;
+                    off += n;
+                }
+                return true;
+            }
+            finally { ArrayPool<byte>.Shared.Return(buf); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
     static string Values(UAsset a) => JObject.Parse(a.SerializeJson(false))["Exports"]!.ToString(Newtonsoft.Json.Formatting.None);

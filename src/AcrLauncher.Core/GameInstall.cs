@@ -16,8 +16,32 @@ public sealed record GameInstall(string Root, string? BuildId)
     public string Ue4ssModsDir => Path.Combine(Ue4ssDir, "Mods");
     public string GameExe => Path.Combine(Win64Dir, "acr.exe");
 
-    public static string SavedDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "acr", "Saved");
+    /// <summary>
+    /// %LOCALAPPDATA% as the game sees it. On Linux ACR runs under Steam's Proton, which keeps Windows' app data
+    /// inside the game's Steam library (steamapps/compatdata/&lt;appid&gt;/pfx/drive_c/users/steamuser/AppData/Local);
+    /// the native launcher's own ~/.local/share is a different folder. Elsewhere, the PC's own.
+    /// </summary>
+    public static string GameLocalAppData => ProtonAppDataLocal(GameLocator.ResolvedRoot) ?? LocalAppDataNative;
+
+    static string LocalAppDataNative => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    /// <summary>%LOCALAPPDATA% as the game sees it when <paramref name="gameRoot"/> is a Steam install; null on
+    /// Windows or for a non-Steam folder. Does not require Proton to have created the prefix yet.</summary>
+    internal static string? ProtonAppDataLocal(string? gameRoot)
+    {
+        if (OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(gameRoot)) return null;
+        var common = Directory.GetParent(Path.GetFullPath(gameRoot));
+        var steamapps = common?.Parent;
+        if (common == null || steamapps == null
+            || !common.Name.Equals("common", StringComparison.OrdinalIgnoreCase)
+            || !steamapps.Name.Equals("steamapps", StringComparison.OrdinalIgnoreCase)) return null;
+        var pfx = Path.Combine(steamapps.FullName, "compatdata", SteamAppId, "pfx");
+        return Path.Combine(pfx, "drive_c", "users", "steamuser", "AppData", "Local");
+    }
+
+    public static string SavedDir => Path.Combine(GameLocalAppData, "acr", "Saved");
+    /// <summary>%LOCALAPPDATA%\AcrLauncher: files the game's UE4SS mods exchange with the launcher.</summary>
+    public static string HandoffDir => Path.Combine(GameLocalAppData, "AcrLauncher");
 
     public bool LooksValid => File.Exists(GameExe) || Directory.Exists(PaksDir);
 
@@ -39,14 +63,18 @@ public sealed record GameInstall(string Root, string? BuildId)
 
 public static class GameLocator
 {
+    /// <summary>Root of the install found by the last <see cref="Find"/>, cached so static paths never rediscover.</summary>
+    internal static string? ResolvedRoot { get; private set; }
+
     /// <summary>Finds the install: explicit folder, then ACR_GAME_DIR, then the Steam libraries.</summary>
     public static GameInstall? Find(string? explicitFolder = null)
     {
         foreach (var candidate in Candidates(explicitFolder))
         {
             var g = GameInstall.FromFolder(candidate);
-            if (g.LooksValid) return g;
+            if (g.LooksValid) { ResolvedRoot = g.Root; return g; }
         }
+        ResolvedRoot = null;
         return null;
     }
 
@@ -79,10 +107,13 @@ public static class GameLocator
                 try { if (hive.OpenSubKey(key)?.GetValue(name) is string p) roots.Add(p); } catch { /* ignore */ }
             }
         }
-        roots.Add(@"C:\Program Files (x86)\Steam");
+        if (OperatingSystem.IsWindows()) roots.Add(@"C:\Program Files (x86)\Steam");
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         roots.Add(Path.Combine(home, ".local", "share", "Steam"));
         roots.Add(Path.Combine(home, ".steam", "steam"));
+        // Flatpak Steam
+        roots.Add(Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"));
+        roots.Add(Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".steam", "steam"));
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var r in roots)

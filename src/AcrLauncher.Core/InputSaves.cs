@@ -21,7 +21,7 @@ public sealed record InputBinding(string Action, string Key, string InputClass, 
 /// </summary>
 public static class InputSaves
 {
-    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "acr", "Saved", "SaveGames");
+    public static string Dir => Path.Combine(GameInstall.SavedDir, "SaveGames");
     public static string BindingsPath => Path.Combine(Dir, "EnhancedInputUserSettings.sav");
     const string ProfileClass = "/Script/acr.AcrEnhancedPlayerMappableKeyProfile";
     const string ProfilePrefix = "InputUserSettings.Profiles.";

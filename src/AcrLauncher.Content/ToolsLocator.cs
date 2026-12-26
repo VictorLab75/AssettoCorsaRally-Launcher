@@ -18,7 +18,9 @@ public static class ToolsLocator
     public static string MappingsStore => Path.Combine(StoreDir, "mappings");
     public static string OodleStore => Path.Combine(StoreDir, "oodle");
 
-    static readonly string[] OodleNames = ["oodle-data-shared.dll", "oo2core_9_win64.dll", "oo2core_8_win64.dll", "oo2core_7_win64.dll"];
+    static readonly string[] OodleNames = OperatingSystem.IsLinux()
+        ? ["liboodle-data-shared.so", "liboo2corelinux64.so.9"]
+        : ["oodle-data-shared.dll", "oo2core_9_win64.dll", "oo2core_8_win64.dll", "oo2core_7_win64.dll"];
 
     public sealed record Result(string? Usmap, string? Oodle, List<string> Log)
     {
@@ -126,7 +128,7 @@ public static class ToolsLocator
     /// </summary>
     public static async Task<(bool ok, string message)> DownloadOodleAsync(LauncherSettings settings, CancellationToken ct = default)
     {
-        var target = Path.Combine(OodleStore, "oodle-data-shared.dll");
+        var target = Path.Combine(OodleStore, CUE4Parse.Compression.OodleHelper.OodleFileName);
         var part = target + ".download";
         try
         {
