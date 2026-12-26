@@ -22,16 +22,6 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 
 > Unofficial fan tool, not made or supported by the game's developers or publisher.
 
-## New in 0.1.21
-
-- **Works next to ACR Daily**.
-- **Mod library search**, and a car filter for the liveries.
-- **Drop a livery** and the launcher finds its car.
-- **Report a problem** sends us the logs in one click.
-- Fixes, including a crash at startup.
-
-[Everything that changed](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/tag/v0.1.21)
-
 ## New in 0.1.20
 
 <p align="center"><img src="catalog/images/poland-gmina-mragowo.jpg" width="32%" alt="Rally Poland"> <img src="catalog/images/ford-focus-wrc-2001.jpg" width="32%" alt="Ford Focus WRC 2001"> <img src="catalog/images/audi-quattro-s1-e2-1986.jpg" width="32%" alt="Audi Quattro S1 E2 1986"></p>
