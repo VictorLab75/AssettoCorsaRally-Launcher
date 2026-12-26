@@ -7,7 +7,7 @@ Launcher and mod manager for <b>Assetto Corsa Rally</b>.<br>
 Pick your stage, car and weather, chase medals, tune your setups and manage your mods, all before the game starts.
 </p>
 
-<p align="center"><b>Version 0.1.21</b> · Windows 10/11 (64-bit) · 10 languages</p>
+<p align="center"><b>Version 0.1.22</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
 <p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.21</b></a></p>
 
