@@ -9,7 +9,7 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 
 <p align="center"><b>Version 0.1.22</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
-<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.21</b></a></p>
+<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.22</b></a></p>
 
 <p align="center">
 <a href="https://discord.gg/EdbkwwVtxc" title="Join the Discord"><img src="docs/images/social-discord.svg" width="36" height="36" alt="Join the Discord"></a>&nbsp;&nbsp;
