@@ -298,6 +298,24 @@
         "size": 1082043,
         "sha256": "adef9f94c3cf39382251defdbc6cf9dd5830114a4e4484bdcb42c22cda78e26b"
       }
+    },
+    {
+      "id": "hyundai-i20-n-rally2-oliver-solberg-2021",
+      "name": "Hyundai i20 N Rally2 - Oliver Solberg, 2021",
+      "author": "Altepm",
+      "author_url": "https://www.overtake.gg/members/iskeletbabba.4668451/",
+      "kind": "livery",
+      "version": "1.0",
+      "description": "Hyundai i20 N Rally2 Oliver Solberg 2021",
+      "image": "images/hyundai-i20-n-rally2-oliver-solberg-2021-c6d16d8b.jpg",
+      "page": "",
+      "paks": [],
+      "download": {
+        "url": "https://github.com/user-attachments/files/36976935/Solberg.2021.zip",
+        "file": "hyundai-i20-n-rally2-oliver-solberg-2021-1.0.zip",
+        "size": 743140,
+        "sha256": "c63d1f221e4f0c29f8b9de887633bc91ca78861cd597864808a5b91f303256d9"
+      }
     }
   ]
 }
