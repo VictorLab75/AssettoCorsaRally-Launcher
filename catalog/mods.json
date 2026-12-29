@@ -2,7 +2,7 @@
   "version": 1,
   "service": "https://acr-mod-library.acrlauncher.workers.dev",
   "submit": "https://discord.gg/TusAtcS5nK",
-  "updated": "2026-12-25",
+  "updated": "2026-12-29",
   "mods": [
     {
       "id": "tossa-sant-feliu",
@@ -244,6 +244,24 @@
         "file": "fabia-rs-gill-2026-12-24.zip",
         "size": 1969609,
         "sha256": "c3e6062418d6600b90470d1b36325c19f1bd6e54b439b30faf2c47b16e8e1ae6"
+      }
+    },
+    {
+      "id": "skoda-fabia-rs-rally-2-robert-kolcak-2026",
+      "name": "Skoda Fabia RS Rally 2 - Robert Kolčák 2026",
+      "author": "PRNJ",
+      "author_url": "https://patreon.com/prnj?utm_medium=unknown&utm_source=join_link&utm_campaign=creatorshare_creator&utm_content=copyLink",
+      "kind": "livery",
+      "version": "1.0",
+      "description": "Robert Kolčák Chooligan Racing Team ,Rally Martin 26, Number 2",
+      "image": "images/skoda-fabia-rs-rally-2-robert-kolcak-2026-0bc2b5a0.jpg",
+      "page": "",
+      "paks": [],
+      "download": {
+        "url": "https://github.com/420nice23-bit/acr/releases/download/v1.0/Chooligan.Racing.Team.rar",
+        "file": "skoda-fabia-rs-rally-2-robert-kolcak-2026-1.0.rar",
+        "size": 2459360,
+        "sha256": "02560edac602177c3f005fc720fc0c42e5ed6fcc2262772634482a58504ddcff"
       }
     }
   ]
