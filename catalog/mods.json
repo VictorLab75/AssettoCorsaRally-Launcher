@@ -281,6 +281,23 @@
         "size": 312020,
         "sha256": "e86fb392db162a1143f2cf4ec9957f7f2a5eaa0d368c88eade646dfed3215cc6"
       }
+    },
+    {
+      "id": "skoda-fabia-rs-rally2-adam-sroka-barborka-2026",
+      "name": "Skoda Fabia RS Rally2 - Adam Sroka, Barbórka 2026",
+      "author": "VicRattlehead84",
+      "kind": "livery",
+      "version": "1.0",
+      "description": "Adam Sroka's livery from Rally Barbórka Warsaw 2026. Original design made by SDL.Studio Motorsport Design.",
+      "image": "images/skoda-fabia-rs-rally2-adam-sroka-barborka-2026-c7dc949d.jpg",
+      "page": "",
+      "paks": [],
+      "download": {
+        "url": "https://www.dropbox.com/scl/fi/lp4tk5bk5f4j17bs34ink/Fabia-Barborka-Sroka.zip?rlkey=dazgaaupt0xht60gdlvi3r2rr&st=iggbmrt8&dl=1",
+        "file": "skoda-fabia-rs-rally2-adam-sroka-barborka-2026-1.0.zip",
+        "size": 1082043,
+        "sha256": "adef9f94c3cf39382251defdbc6cf9dd5830114a4e4484bdcb42c22cda78e26b"
+      }
     }
   ]
 }
