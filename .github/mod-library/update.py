@@ -31,6 +31,8 @@ MAX_ENTRIES = 20000
 MAX_PICTURE = 10 << 20
 PICTURE = (640, 360)
 LOGOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logos")   # brand logos, transparent: <brand>.png
+SHINE = os.path.join(os.path.dirname(LOGOS), "shine_48.png")   # the light and the edges the game's own livery icons have
+MAX_ICON = 1 << 20
 SEVEN_ZIP = os.environ.get("SEVEN_ZIP", "7z")
 PAK = (".pak", ".utoc", ".ucas")
 LIVERY = {"icon.png", "livery.json", "body_livery_albedo.dds", "body_livery_roughness.dds", "body_livery_metallic.dds",
@@ -205,6 +207,11 @@ def look(files, entry):
     if notes:
         notes = ["The sound files are in one of the game's own FMod folders: players who already have the mod keep their old sound files, "
                  "because the launcher replaces nothing there. Put them in a folder of your own to be able to update them."]
+    folder = lambda p: p.lower().rpartition("/")[0]
+    folders = {folder(p) for p in liveries}
+    if bare := folders - {folder(p) for p in liveries if name(p).lower() == "icon.png"}:
+        notes.append(("The livery has no icon" if len(folders) == 1 else f"{len(bare)} of the {len(folders)} liveries in the file {'has' if len(bare) == 1 else 'have'} no icon")
+                     + ": the game shows a default one, and the Mod library shows none. Please add an icon.png of 48 x 48 pixels next to livery.json and send the file as a new version.")
     if not (stems or liveries or scripts or banks):
         raise Refused("The file holds nothing the launcher can install.")
     return team, notes
@@ -243,6 +250,25 @@ def is_free(data, job):
         raise Refused("A mod with this name is in the Mod library by now.")
 
 
+def icon_of(path, files):
+    """The icon.png of the archive's livery (the first one's, as Car Studio draws it), None when it has none that opens."""
+    from PIL import Image
+    folder = lambda p: p.lower().rpartition("/")[0]
+    painted = {folder(p) for p, _ in files if p.lower().rsplit("/", 1)[-1] == "body_livery_albedo.dds"}
+    all_ = sorted({folder(p) for p, _ in files if p.rsplit("/", 1)[-1].lower() in LIVERY}, key=lambda d: (d not in painted, d))
+    found = next((f for f in files if all_ and f[0].lower() == (all_[0] + "/icon.png").lstrip("/")), None)
+    if not found or found[1] > MAX_ICON:
+        return None
+    r = subprocess.run([SEVEN_ZIP, "x", "-so", "-spd", "-p", "--", path, found[0].replace("/", os.sep)], stdin=subprocess.DEVNULL, capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        im = Image.open(io.BytesIO(r.stdout), formats=("PNG", "JPEG"))
+        return im.convert("RGBA") if im.width * im.height <= 4_000_000 else None
+    except Exception as e:
+        print("the icon:", type(e).__name__, e)
+        return None
+
+
 def check_new(job, data, path):
     is_free(data, job)
     new, team = job["new"], []
@@ -262,7 +288,8 @@ def check_new(job, data, path):
         team.append("It holds no .pak, as a car or a stage normally does")
     answer = {"size": size, "sha256": sha, "file": file_name(job["mod"], job["version"], kind), "paks": paks, "notes": notes}
     if new.get("pictures"):   # the first check: later the server has the picture
-        jpg, remark = picture([(p["name"], opened(get_picture(p["url"]))) for p in new["pictures"]], new)
+        jpg, remark = picture([(p["name"], opened(get_picture(p["url"]))) for p in new["pictures"]], new,
+                              icon_of(path, files) if new["kind"] == "livery" else None)
         answer["jpg"] = base64.b64encode(jpg).decode()
         if remark:
             team.append(remark)
@@ -308,8 +335,8 @@ def which_plate(sent):
                   "and the picture must have none. Or put \"plate\" in the plate's file name.")
 
 
-def picture(sent, new):
-    """From [(file name, image)]: (the launcher's JPEG, with the stage's rally plate or the car's brand logo, a remark for the team or None)."""
+def picture(sent, new, icon=None):
+    """From [(file name, image)]: (the launcher's JPEG, with the stage's rally plate or the car's brand logo and the livery's icon, a remark for the team or None)."""
     from PIL import Image, ImageOps
     im, plate = which_plate(sent) if new["kind"] == "stage" else (sent[0][1], None)
     if im.width < PICTURE[0] or im.height < PICTURE[1]:
@@ -325,6 +352,8 @@ def picture(sent, new):
             im = with_logo(im, os.path.join(LOGOS, brand + ".png"))
         else:
             remark = "The picture has no brand logo: there is none for this car yet (.github/mod-library/logos)"
+    if icon:
+        im = stamp(im, shining(icon), 176 - 7 - 26, 6, 26, 26, 75, 2)   # the other corner
     out = io.BytesIO()
     im.save(out, "JPEG", quality=93, subsampling=0, optimize=True)
     return out.getvalue(), remark
@@ -350,6 +379,29 @@ def with_plate(im, p):
         raise Refused(f"The rally plate is too small ({p.width} x {p.height} without its empty border): it must be at least 240 pixels wide.")
     w = min(66, 50 * p.width / p.height)   # a tall one stays inside the picture
     return stamp(im, p, 5, 5, w, w * p.height / p.width, 55, 1.6)
+
+
+def shining(icon):
+    """A livery's icon, 48 x 48, with the shine of the game's own ones: put on when it isn't there yet (LiveryShine in the launcher does the same)."""
+    from PIL import Image
+    shine = Image.open(SHINE).convert("RGBA")
+    if icon.size != shine.size:
+        icon = icon.resize(shine.size, Image.LANCZOS)
+    icon = Image.alpha_composite(Image.new("RGBA", icon.size, (0, 0, 0, 255)), icon.convert("RGBA"))
+    n, px, over = shine.width, icon.load(), shine.load()
+    clear = [(x, y) for y in range(n) for x in range(n) if over[x, y][3] == 0]
+    left, right, top, bottom = min(x for x, _ in clear), max(x for x, _ in clear), min(y for _, y in clear), max(y for _, y in clear)
+    plain = lit = 0   # how far the edges are from the colours beside them, as they are and with the shine over them
+    for y in range(n):
+        for x in range(n):
+            a = over[x, y][3] / 255
+            if a < 0.12:
+                continue
+            beside = px[min(max(x, left), right), min(max(y, top), bottom)]
+            for c in range(3):
+                plain += abs(px[x, y][c] - beside[c])
+                lit += abs(px[x, y][c] - (beside[c] * (1 - a) + over[x, y][c] * a))
+    return icon if lit < plain / 2 else Image.alpha_composite(icon, shine)
 
 
 def stamp(im, p, x, y, w, h, dark, blur):
