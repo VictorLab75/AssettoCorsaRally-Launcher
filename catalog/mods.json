@@ -263,6 +263,24 @@
         "size": 2459360,
         "sha256": "02560edac602177c3f005fc720fc0c42e5ed6fcc2262772634482a58504ddcff"
       }
+    },
+    {
+      "id": "lancia-fulvia-coupe-hf-sandro-munari-monte-carlo-1973",
+      "name": "Lancia Fulvia Coupe HF - Sandro Munari, Monte Carlo 1973",
+      "author": "Altepm",
+      "author_url": "https://www.overtake.gg/members/iskeletbabba.4668451/",
+      "kind": "livery",
+      "version": "1.0",
+      "description": "Lancia Fulvia HF - S.Munari 1973 Monte Carlo",
+      "image": "images/lancia-fulvia-coupe-hf-sandro-munari-monte-carlo-1973-b443bfa4.jpg",
+      "page": "",
+      "paks": [],
+      "download": {
+        "url": "https://github.com/user-attachments/files/36975770/S.Munari.1973.Marlboro.zip",
+        "file": "lancia-fulvia-coupe-hf-sandro-munari-monte-carlo-1973-1.0.zip",
+        "size": 312020,
+        "sha256": "e86fb392db162a1143f2cf4ec9957f7f2a5eaa0d368c88eade646dfed3215cc6"
+      }
     }
   ]
 }
