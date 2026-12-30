@@ -2,7 +2,7 @@
   "version": 1,
   "service": "https://acr-mod-library.acrlauncher.workers.dev",
   "submit": "https://discord.gg/TusAtcS5nK",
-  "updated": "2026-12-29",
+  "updated": "2026-12-30",
   "mods": [
     {
       "id": "tossa-sant-feliu",
@@ -42,6 +42,27 @@
         "file": "PolandGminaMragowo-1.0.zip",
         "size": 1316944183,
         "sha256": "fcc3dd04dc859ef47d221b8180a74ddd10e0de15ca3a2ca8d41d4f11603f80fc"
+      }
+    },
+    {
+      "id": "barum-rally-zlin",
+      "name": "Barum Rally Zlín",
+      "author": "Albert Palahí",
+      "author_url": "https://www.patreon.com/AlbertPalahi",
+      "kind": "stage",
+      "version": "0.9",
+      "description": "One of the most iconic tarmac stages from the Barum Rally and a long-time favorite in Richard Burns Rally (RBR), rebuilt for Assetto Corsa Rally.",
+      "image": "images/barum-rally-zlin-aaa54dfd.jpg",
+      "page": "",
+      "paks": [
+        "semetin_30_P",
+        "tramosmenu_41_P"
+      ],
+      "download": {
+        "url": "https://www.mx5worldsimseries.com/mod/ACR_Semetin_Installer_v0.9.0.zip",
+        "file": "barum-rally-zlin-0.9.zip",
+        "size": 974569640,
+        "sha256": "de20db3e18eb2a9d5d191b794f8b08714265cf821a5377cf9e6a5565ca4bf828"
       }
     },
     {
