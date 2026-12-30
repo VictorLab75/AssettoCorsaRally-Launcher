@@ -337,6 +337,24 @@
         "size": 743140,
         "sha256": "c63d1f221e4f0c29f8b9de887633bc91ca78861cd597864808a5b91f303256d9"
       }
+    },
+    {
+      "id": "hyundai-i20n-rally-2-h-solberg-focusrs-expert-livery",
+      "name": "Hyundai i20N Rally 2 - H. Solberg FocusRS expert Livery",
+      "author": "Sn0w",
+      "author_url": "https://www.twitch.tv/sn0wde",
+      "kind": "livery",
+      "version": "1.2",
+      "description": "A reimagined 2000s era livery comes in 2 versions, one with and without license plates.",
+      "image": "images/hyundai-i20n-rally-2-h-solberg-focusrs-expert-livery-5b1deb32.jpg",
+      "page": "",
+      "paks": [],
+      "download": {
+        "url": "https://github.com/sn0wde/Hyundai-i20N-Rally-2---H.-Solberg-FocusRS-expert-Livery/releases/download/v1.2/HyundaiI20NRally2.rar",
+        "file": "hyundai-i20n-rally-2-h-solberg-focusrs-expert-livery-1.2.rar",
+        "size": 5278672,
+        "sha256": "57cf14807c60d865d559d72940a010cdb872161b609a49d5acc6b6ccdca0c7c8"
+      }
     }
   ]
 }
