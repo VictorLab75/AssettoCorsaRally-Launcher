@@ -2,7 +2,7 @@
   "version": 1,
   "service": "https://acr-mod-library.acrlauncher.workers.dev",
   "submit": "https://discord.gg/TusAtcS5nK",
-  "updated": "2026-12-30",
+  "updated": "2026-12-31",
   "mods": [
     {
       "id": "tossa-sant-feliu",
@@ -354,6 +354,24 @@
         "file": "hyundai-i20n-rally-2-h-solberg-focusrs-expert-livery-1.2.rar",
         "size": 5278672,
         "sha256": "57cf14807c60d865d559d72940a010cdb872161b609a49d5acc6b6ccdca0c7c8"
+      }
+    },
+    {
+      "id": "subaru-impreza-s4-swrt-1995-uncensored",
+      "name": "Subaru Impreza S4 - SWRT 1995 Uncensored",
+      "author": "Altepm",
+      "author_url": "https://www.overtake.gg/members/iskeletbabba.4668451/",
+      "kind": "livery",
+      "version": "1.0",
+      "description": "Subaru WRT 1995 Uncensored",
+      "image": "images/subaru-impreza-s4-swrt-1995-uncensored-ff8f6d5e.jpg",
+      "page": "",
+      "paks": [],
+      "download": {
+        "url": "https://github.com/user-attachments/files/36973246/Subaru.WRT.1995.555.Uncensored.zip",
+        "file": "subaru-impreza-s4-swrt-1995-uncensored-1.0.zip",
+        "size": 636743,
+        "sha256": "7bfaa50974a01351ca3fa47313e580267e5ee1b8330fcd78a7212e495219693d"
       }
     }
   ]
