@@ -2,7 +2,7 @@
   "version": 1,
   "service": "https://acr-mod-library.acrlauncher.workers.dev",
   "submit": "https://discord.gg/TusAtcS5nK",
-  "updated": "2026-12-31",
+  "updated": "2027-01-01",
   "mods": [
     {
       "id": "tossa-sant-feliu",
@@ -103,6 +103,42 @@
         "file": "AudiQuattroS1E2-1.0.zip",
         "size": 61592782,
         "sha256": "8c0a0f73e94afd67d8d637519cf0a8faf9ef3ef8047653eb83863612cc636b36"
+      }
+    },
+    {
+      "id": "toyota-gr-yaris-rally1",
+      "name": "Toyota GR Yaris Rally1 - 2026",
+      "author": "ViK, LF Simracing and ACRLauncher",
+      "author_url": "https://www.patreon.com/cw/Viko00",
+      "authors": [
+        {
+          "name": "ViK",
+          "url": "https://www.patreon.com/cw/Viko00"
+        },
+        {
+          "name": "LF Simracing",
+          "url": "https://www.patreon.com/cw/LFSimRacingMods"
+        },
+        {
+          "name": "ACRLauncher",
+          "url": "https://www.patreon.com/cw/ACRLauncher"
+        }
+      ],
+      "kind": "car",
+      "version": "1.0",
+      "description": "Toyota's Rally1 car in its 2026 form: 1.6-litre turbo engine with over 370 PS, four-wheel drive and a five-speed gearbox. Three liveries: TGR 2026, TGR 2025 and Ogier 2026.",
+      "image": "images/toyota-gr-yaris-rally1-logo.jpg",
+      "page": "",
+      "paks": [
+        "pakchunk100-ToyotaGRYarisRally1Tires_P",
+        "pakchunk98-ToyotaGRYarisRally1_P",
+        "pakchunk99-ToyotaGRYarisRally1Diff_P"
+      ],
+      "download": {
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/cars/Toyota%20GR%20Yaris%20Rally1%20-%201.0.zip",
+        "file": "ToyotaGRYarisRally1-1.0.zip",
+        "size": 89462767,
+        "sha256": "95931440679e326c12ba6fdd64355e9376e64da2da7e4aeb250f04be8a13700d"
       }
     },
     {
