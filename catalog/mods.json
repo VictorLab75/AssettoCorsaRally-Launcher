@@ -125,20 +125,18 @@
         }
       ],
       "kind": "car",
-      "version": "1.0",
+      "version": "1.1",
       "description": "Toyota's Rally1 car in its 2026 form: 1.6-litre turbo engine with over 370 PS, four-wheel drive and a five-speed gearbox.",
       "image": "images/toyota-gr-yaris-rally1-logo.jpg",
       "page": "",
       "paks": [
-        "pakchunk100-ToyotaGRYarisRally1Tires_P",
-        "pakchunk98-ToyotaGRYarisRally1_P",
-        "pakchunk99-ToyotaGRYarisRally1Diff_P"
+        "ToyotaGRYarisRally1_P"
       ],
       "download": {
-        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/cars/Toyota%20GR%20Yaris%20Rally1%20-%201.0.zip",
-        "file": "ToyotaGRYarisRally1-1.0.zip",
-        "size": 89462767,
-        "sha256": "95931440679e326c12ba6fdd64355e9376e64da2da7e4aeb250f04be8a13700d"
+        "url": "https://acr-mod-library.acrlauncher.workers.dev/files/cars/Toyota%20GR%20Yaris%20Rally1%20-%201.1.zip",
+        "file": "ToyotaGRYarisRally1-1.1.zip",
+        "size": 83340969,
+        "sha256": "b0296cd7ca6786a7d03de6633b289654771f13f73412c1570ab5bcd353b1b337"
       }
     },
     {
