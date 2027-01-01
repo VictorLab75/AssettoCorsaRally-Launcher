@@ -7,9 +7,9 @@ Launcher and mod manager for <b>Assetto Corsa Rally</b>.<br>
 Pick your stage, car and weather, chase medals, tune your setups and manage your mods, all before the game starts.
 </p>
 
-<p align="center"><b>Version 0.1.24</b> · Windows 10/11 (64-bit) · 10 languages</p>
+<p align="center"><b>Version 0.1.25</b> · Windows 10/11 (64-bit) · 10 languages</p>
 
-<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.24</b></a></p>
+<p align="center"><a href="https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/latest"><b>⬇ Download ACR Launcher 0.1.25</b></a></p>
 
 <p align="center">
 <a href="https://discord.gg/EdbkwwVtxc" title="Join the Discord"><img src="docs/images/social-discord.svg" width="36" height="36" alt="Join the Discord"></a>&nbsp;&nbsp;
@@ -22,18 +22,17 @@ Pick your stage, car and weather, chase medals, tune your setups and manage your
 
 > Unofficial fan tool, not made or supported by the game's developers or publisher.
 
-## New in 0.1.20
+## New in 0.1.25
 
-<p align="center"><img src="catalog/images/poland-gmina-mragowo.jpg" width="32%" alt="Rally Poland"> <img src="catalog/images/ford-focus-wrc-2001.jpg" width="32%" alt="Ford Focus WRC 2001"> <img src="catalog/images/audi-quattro-s1-e2-1986.jpg" width="32%" alt="Audi Quattro S1 E2 1986"></p>
+<p align="center"><img src="docs/images/yaris-rally1.jpg" alt="Toyota GR Yaris Rally1 jumping on a snow stage"></p>
 
-- **Rally Poland**, a new gravel stage, and two new cars: the **Ford Focus WRC 2001** and the **Audi Quattro S1 E2 1986**.
-  All free, from the launcher.
-- **Mod library**: stages, cars and liveries to download and install in one click.
-- **Pacenotes editor** reworked, with the stage's scenery on the map.
-- **Car setups** redone to look and work like the game's own page.
-- **Car Studio pictures in the game's menus**: each car appears in the livery you picked.
+**Toyota GR Yaris Rally1**: the car that dominated the World Rally Championship from 2022 to 2026 is here. 1.6-litre turbo, over
+370 PS, four-wheel drive, 1,180 kg.
 
-[Everything that changed](https://github.com/VictorLab75/AssettoCorsaRally-Launcher/releases/tag/v0.1.20)
+Three liveries included: TGR 2026, TGR 2025 and Ogier 2026. Launch control and automatic anti-lag work in offline Free Practice.
+
+By [ViK](https://www.patreon.com/cw/Viko00), [LF Simracing](https://www.patreon.com/cw/LFSimRacingMods) and
+[Victor from ACRLauncher](https://www.patreon.com/c/ACRLauncher). Free, from the launcher: **Mod library**, **Cars** tab.
 
 ## At a glance
 
