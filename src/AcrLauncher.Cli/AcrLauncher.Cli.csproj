@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- server GC (sized to the load by DATAS, .NET 9+): the mod check reads packages on several threads and only
-         gets faster with it -->
-    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- the standard (workstation) GC, as .NET desktop apps use by default. Server GC (one heap per CPU thread:
+         32 on an i9-14900K) made startup wait 36-85 s whenever other programs held cores, against ~4 s here
+         (2026-12-14); the launcher is shared, so nothing tuned to one CPU -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
     <OutputType>Exe</OutputType>
     <AssemblyName>acrl</AssemblyName>
     <RootNamespace>AcrLauncher.Cli</RootNamespace>

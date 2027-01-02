@@ -1,0 +1,261 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.ModLibraryPage"
+         x:DataType="vm:MainViewModel">
+  <vm:Page.Styles>
+    <Style Selector="Path.rate, Path.unrate">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Fill" Value="#33FFFFFF" />
+    </Style>
+    <Style Selector="Path.rate">
+      <Setter Property="Fill" Value="#F5C46A" />
+    </Style>
+    <Style Selector="Button.vote">
+      <Setter Property="Padding" Value="1,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.vote:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.vote:pointerover Path">
+      <Setter Property="Fill" Value="White" />
+    </Style>
+    <Style Selector="Button.author">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.author:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="#FF3347" />
+    </Style>
+  </vm:Page.Styles>
+  <!-- the vetted community mods of the launcher's repo (catalog/mods.json on GitHub), a tab per kind; two sorts: the
+       launcher downloads and installs it (Download / Update), or it comes from its own site (Get it) -->
+  <Grid RowDefinitions="Auto,*" Margin="24,0,24,22" DataContext="{Binding Catalog}" x:DataType="vm:CatalogViewModel">
+    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="24" Margin="0,0,0,12">
+      <StackPanel VerticalAlignment="Bottom">
+        <TextBlock Classes="lbl" Text="{vm:T 'MODS'}" />
+        <TextBlock Text="{vm:T 'Mod library'}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0" />
+      </StackPanel>
+      <Border Grid.Column="1" Classes="glass" Padding="5" VerticalAlignment="Bottom">
+        <Border Background="{StaticResource Fill1}" Padding="2">
+          <ItemsControl ItemsSource="{Binding Tabs}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CatalogTab">
+                <vm:PickButton Classes="seg" IsChecked="{Binding IsOn}">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <TextBlock Text="{Binding Label}" />
+                    <TextBlock Text="{Binding Count}" Opacity="0.6" />
+                  </StackPanel>
+                </vm:PickButton>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </Border>
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+        <Button Classes="accent" Content="{vm:T 'Submit your mod'}" Command="{Binding Submit}" Height="36" MinHeight="36"
+                ToolTip.Tip="{vm:T 'Opens the launcher\'s Discord: the form is there'}" />
+        <ComboBox ItemsSource="{Binding Sources}" SelectedIndex="{Binding SourceIndex}" Width="160" Height="36" />
+        <Button Classes="icon" Command="{Binding Reload}" Background="{StaticResource Fill1}" Width="36" Height="36" ToolTip.Tip="{vm:T 'Read the list again'}">
+          <Path Classes="ico" Data="{StaticResource IcoRefresh}" />
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="glass">
+      <DockPanel>
+        <!-- what the page is, then the search bar (Cars, Liveries) and the car list (Liveries) -->
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="18,12" MinHeight="22">
+          <TextBlock FontSize="12.5" Classes="dim" TextWrapping="Wrap" VerticalAlignment="Center"
+                     Text="{vm:T 'Community mods checked by the launcher team. Download puts the mod in the right folder and installs it.'}" />
+          <Border Grid.Column="1" Background="{StaticResource Fill1}" Padding="12,0,4,0" Height="36" Width="240" Margin="16,0,0,0" IsVisible="{Binding CanSearch}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <Path Classes="ico" Data="{StaticResource IcoSearch}" RenderTransform="scale(0.7)" Margin="-4,0" />
+              <TextBox x:Name="LibrarySearch" Grid.Column="1" Classes="bare search" Text="{Binding Search}" Watermark="{Binding SearchHint}" />
+              <Button Grid.Column="2" Classes="icon" Width="26" Height="26" Command="{Binding ClearSearch}" IsVisible="{Binding HasSearch}">
+                <Path Classes="ico" Data="{StaticResource IcoClose}" RenderTransform="scale(0.7)" />
+              </Button>
+            </Grid>
+          </Border>
+          <ComboBox x:Name="LibraryCar" Grid.Column="2" ItemsSource="{Binding Cars}" SelectedItem="{Binding CarChoice}" Width="250" Height="36" Margin="8,0,0,0"
+                    MaxDropDownHeight="420" IsVisible="{Binding CanPickCar}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:CatalogCar">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding Label}" />
+                  <TextBlock Text="{Binding Count}" Opacity="0.6" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
+        <StackPanel DockPanel.Dock="Top" Margin="18,0" Spacing="6">
+          <TextBlock Text="{vm:T 'Reading the list…'}" Classes="dim" FontSize="12.5" Margin="0,0,0,10" IsVisible="{Binding Loading}" />
+          <TextBlock Text="{Binding Note}" Classes="dim" FontSize="12.5" Margin="0,0,0,10" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
+          <TextBlock Text="{Binding EmptyText}" Classes="dim" FontSize="12.5" Margin="0,0,0,10" IsVisible="{Binding NoMatch}" />
+        </StackPanel>
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Rows}" Margin="18,0,18,10">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CatalogRow">
+                <Border Background="{StaticResource Fill1}" Margin="0,0,0,8">
+                  <StackPanel>
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="16">
+                      <!-- the picture: it gives the line its height, the rest is laid out to fit in it -->
+                      <Panel Width="176" Height="99" VerticalAlignment="Center" Background="#14FFFFFF">
+                        <Path Classes="ico" Data="{StaticResource IcoImage}" Opacity="0.4" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding NoPreview}" />
+                        <Image Source="{Binding Preview}" Stretch="UniformToFill" />
+                      </Panel>
+                      <StackPanel Grid.Column="1" Spacing="4" Margin="0,3" VerticalAlignment="Center">
+                        <WrapPanel Orientation="Horizontal">
+                          <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                          <Border Background="#1AFFFFFF" Padding="6,1" Margin="0,0,10,0" VerticalAlignment="Center" IsVisible="{Binding HasVersion}">
+                            <TextBlock Text="{Binding VersionText}" FontSize="11.5" />
+                          </Border>
+                          <!-- who made it: each name opens its website or profile -->
+                          <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,0" VerticalAlignment="Center" IsVisible="{Binding HasAuthor}">
+                            <TextBlock Text="{Binding ByBefore}" FontSize="12.5" Classes="dim" VerticalAlignment="Center" />
+                            <ItemsControl ItemsSource="{Binding Authors}" VerticalAlignment="Center">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:CatalogAuthor">
+                                  <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Before}" FontSize="12.5" Classes="dim" Margin="0,0,4,0" VerticalAlignment="Center" IsVisible="{Binding HasBefore}" />
+                                    <TextBlock Text="{Binding Name}" FontSize="12.5" VerticalAlignment="Center" IsVisible="{Binding Plain}" />
+                                    <Button Classes="author" Command="{Binding Open}" IsVisible="{Binding Linked}" ToolTip.Tip="{Binding Address}" VerticalAlignment="Center">
+                                      <TextBlock Text="{Binding Name}" FontSize="12.5" TextDecorations="Underline" />
+                                    </Button>
+                                    <TextBlock Text="{Binding After}" FontSize="12.5" Classes="dim" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                          <TextBlock Text="{Binding KindText}" FontSize="12" Classes="dim" Margin="0,0,10,0" VerticalAlignment="Center" IsVisible="{Binding ShowKind}" />
+                          <Border BorderBrush="#40FFFFFF" BorderThickness="1" Padding="6,0" Margin="0,0,10,0" VerticalAlignment="Center" IsVisible="{Binding Manual}">
+                            <TextBlock Text="{Binding SourceText}" FontSize="11" Classes="dim" />
+                          </Border>
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8" Background="Transparent" ToolTip.Tip="{Binding RatingTip}">
+                          <Panel HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                              <Path Data="{StaticResource IcoStar}" Classes="unrate" />
+                              <Path Data="{StaticResource IcoStar}" Classes="unrate" />
+                              <Path Data="{StaticResource IcoStar}" Classes="unrate" />
+                              <Path Data="{StaticResource IcoStar}" Classes="unrate" />
+                              <Path Data="{StaticResource IcoStar}" Classes="unrate" />
+                            </StackPanel>
+                            <Border Width="{Binding RatingWidth}" HorizontalAlignment="Left" ClipToBounds="True">
+                              <StackPanel Orientation="Horizontal" Spacing="2" Width="78" HorizontalAlignment="Left">
+                              <Path Data="{StaticResource IcoStar}" Classes="rate" />
+                              <Path Data="{StaticResource IcoStar}" Classes="rate" />
+                              <Path Data="{StaticResource IcoStar}" Classes="rate" />
+                              <Path Data="{StaticResource IcoStar}" Classes="rate" />
+                              <Path Data="{StaticResource IcoStar}" Classes="rate" />
+                              </StackPanel>
+                            </Border>
+                          </Panel>
+                          <TextBlock Text="{Binding RatingText}" FontSize="12" Classes="dim" VerticalAlignment="Center" />
+                          <!-- the player's own stars, once they have the mod -->
+                          <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" IsVisible="{Binding CanVote}">
+                            <TextBlock Text="{vm:T 'Your rating:'}" FontSize="12" Classes="dim" VerticalAlignment="Center" />
+                            <ItemsControl ItemsSource="{Binding Stars}" VerticalAlignment="Center">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:VoteStar">
+                                  <Button Classes="vote" Command="{Binding Pick}" ToolTip.Tip="{Binding Tip}">
+                                    <Path Data="{StaticResource IcoStar}" Classes="unrate" Classes.rate="{Binding Lit}" />
+                                  </Button>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Description}" FontSize="12.5" Classes="dim" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Description}" IsVisible="{Binding ShowDescription}" />
+                        <TextBlock Text="{Binding UpdatedNote}" FontSize="12" Foreground="#5FD38D" IsVisible="{Binding HasUpdatedNote}" />
+                        <TextBlock Text="{vm:T 'Downloaded. It goes in by itself when the game is closed.'}" FontSize="12.5" Foreground="#F5C46A" TextWrapping="Wrap" IsVisible="{Binding Pending}" />
+                        <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="12.5" Foreground="#FF6B6B" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}" />
+                      </StackPanel>
+                      <!-- the lesser buttons, beside the main one -->
+                      <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
+                        <Button Classes="soft" Content="{Binding GoBackText}" Command="{Binding GoBack}" IsVisible="{Binding CanGoBack}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Width="150" Height="28" MinHeight="28" Padding="8,0" />
+                        <Button Classes="soft" Content="{vm:T 'Install anyway'}" Command="{Binding InstallAnyway}" IsVisible="{Binding HasUnchecked}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Width="150" Height="28" MinHeight="28" Padding="8,0" />
+                        <Button Classes="soft" Content="{vm:T 'Open page'}" Command="{Binding OpenPage}" IsVisible="{Binding ShowPage}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Width="150" Height="28" MinHeight="28" Padding="8,0" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Background="Transparent" IsVisible="{Binding CanAutoUpdate}"
+                                    ToolTip.Tip="{Binding AutoUpdateTip}">
+                          <TextBlock Text="{vm:T 'Auto update'}" FontSize="12.5" VerticalAlignment="Center" />
+                          <ToggleSwitch Classes="small" IsChecked="{Binding AutoUpdate}" IsEnabled="{Binding AutoUpdateAllowed}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </StackPanel>
+                      <!-- the button, at the right of the line -->
+                      <StackPanel Grid.Column="3" Spacing="4" Margin="0,3,16,3" MinWidth="210" VerticalAlignment="Center">
+                        <StackPanel Spacing="5" Width="210" IsVisible="{Binding Downloading}">
+                          <TextBlock Text="{Binding PercentText}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+                          <ProgressBar Value="{Binding Percent}" Maximum="100" Height="4" MinWidth="0" />
+                          <Button Classes="soft" Content="{vm:T 'Stop'}" Command="{Binding Stop}" HorizontalAlignment="Right" Height="32" MinHeight="32"
+                                  ToolTip.Tip="{vm:T 'What is downloaded is kept: Download carries on from there'}" />
+                        </StackPanel>
+                        <StackPanel Spacing="6" Width="210" IsVisible="{Binding Working}">
+                          <TextBlock Text="{vm:T 'Installing…'}" Classes="dim" FontSize="12" />
+                          <ProgressBar IsIndeterminate="True" Height="4" MinWidth="0" />
+                        </StackPanel>
+                        <!-- a mod with Auto update off: its Update stays there, but grey -->
+                        <Button Classes.accent="{Binding !Held}" Classes.soft="{Binding Held}" Height="40" HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center" Command="{Binding Action}" IsVisible="{Binding ShowAction}">
+                          <TextBlock Text="{Binding ActionText}" />
+                        </Button>
+                        <Border Background="#14FFFFFF" Height="40" IsVisible="{Binding ComingSoon}">
+                          <TextBlock Text="{vm:T 'Coming soon'}" Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="{Binding StateText}" FontSize="12" Foreground="#5FD38D" HorizontalAlignment="Center" IsVisible="{Binding HasStateText}" />
+                        <TextBlock Text="{Binding SizeText}" FontSize="12" Classes="dim" HorizontalAlignment="Center" IsVisible="{Binding ShowSize}" />
+                      </StackPanel>
+                    </Grid>
+                  <!-- a mod from its own site: the three steps -->
+                  <Border IsVisible="{Binding Open}" Background="#0FFFFFFF" Padding="12,10">
+                    <StackPanel Spacing="8">
+                      <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="8">
+                        <TextBlock Text="1" FontWeight="Bold" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{vm:T 'Open the mod\'s page and download it there (the author keeps their downloads).'}" TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Classes="soft" Content="{vm:T 'Open page'}" Command="{Binding OpenPage}" Height="34" />
+                      </Grid>
+                      <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="8">
+                        <TextBlock Text="2" FontWeight="Bold" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+                        <TextBlock IsVisible="{OnPlatform True, Linux=False}" Grid.Column="1" Text="{vm:T 'Install the file you downloaded: pick it here, or drop it on the window.'}" TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" />
+                        <TextBlock IsVisible="{OnPlatform False, Linux=True}" Grid.Column="1" Text="{vm:T 'Install the file you downloaded: pick it here.'}" TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Classes="accent" Content="{vm:T 'Install downloaded file'}" Click="OnCatalogPick" Height="34" />
+                      </Grid>
+                      <Grid ColumnDefinitions="24,*" ColumnSpacing="8">
+                        <TextBlock Text="3" FontWeight="Bold" Foreground="{StaticResource Accent}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding CheckText}" TextWrapping="Wrap" FontSize="12.5" Classes="dim" VerticalAlignment="Center" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Grid>
+</vm:Page>

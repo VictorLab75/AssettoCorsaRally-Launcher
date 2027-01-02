@@ -1,0 +1,62 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.WhatsNewView"
+         x:DataType="vm:MainViewModel">
+  <vm:Page.DataTemplates>
+    <DataTemplate DataType="vm:ReleaseNote">
+      <Grid ColumnDefinitions="18,*" Margin="0,0,0,7">
+        <Border Width="5" Height="5" Background="{StaticResource Accent}" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="2,7,0,0" />
+        <TextBlock Grid.Column="1" FontSize="13.5" LineHeight="19" TextWrapping="Wrap"><Run Text="{Binding Text}" /><Run Text="{Binding DetailText, Mode=OneWay}" Foreground="#9A9DA4" /></TextBlock>
+      </Grid>
+    </DataTemplate>
+  </vm:Page.DataTemplates>
+  <Border Background="#B3000000">
+    <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="640" Margin="24" Background="#0B0D12" BorderThickness="2" BorderBrush="#FF0018">
+      <DockPanel>
+        <!-- always in sight, however long the notes are -->
+        <WrapPanel DockPanel.Dock="Bottom" Margin="28,14,28,18" DataContext="{Binding WhatsNew}" x:DataType="vm:WhatsNewViewModel">
+          <Button Classes="soft" Height="40" Content="{vm:T 'Close'}" Command="{Binding CloseCommand}" Margin="0,0,8,0" />
+          <Button Classes="soft" Content="{vm:T 'See all changes'}" Command="{Binding AllChangesCommand}" Height="40" />
+        </WrapPanel>
+      <ScrollViewer>
+        <StackPanel Margin="28,24,28,0" DataContext="{Binding WhatsNew}" x:DataType="vm:WhatsNewViewModel">
+          <TextBlock Text="{Binding Title}" FontSize="12" Classes="dim" />
+          <TextBlock Text="{vm:T 'What\'s new'}" FontSize="36" FontWeight="Bold" TextWrapping="Wrap" Margin="0,2,0,14" />
+          <!-- a new car, made and published by others -->
+          <Border Background="#14171D" BorderBrush="#383D48" BorderThickness="1" Margin="0,0,0,18">
+            <StackPanel>
+              <Image Source="{Binding CarPicture}" IsVisible="{Binding HasCarPicture}" Stretch="Uniform" />
+              <StackPanel Margin="18,15" Spacing="8">
+                <TextBlock Text="{vm:T 'New car'}" FontSize="12" Classes="dim" />
+                <TextBlock Text="Toyota GR Yaris Rally1" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding CarText}" FontSize="13.5" LineHeight="21" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding CarLiveries}" FontSize="13.5" LineHeight="21" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding CarCredits}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:CreditPart">
+                      <Panel>
+                        <TextBlock Text="{Binding Text}" FontSize="13.5" IsVisible="{Binding !IsLink}" />
+                        <Button Command="{Binding Open}" IsVisible="{Binding IsLink}" ToolTip.Tip="{Binding Url}" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="0" MinWidth="0" Cursor="Hand">
+                          <TextBlock Text="{Binding Text}" FontSize="13.5" FontWeight="SemiBold" TextDecorations="Underline" Foreground="White" />
+                        </Button>
+                      </Panel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding CarThanks}" FontSize="13.5" LineHeight="21" TextWrapping="Wrap" Classes="dim" />
+                <Button Classes="accent" Content="{vm:T 'See it in the Mod library'}" Command="{Binding CarCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <TextBlock Text="{vm:T 'New in this update'}" FontSize="12" Classes="dim" Margin="0,0,0,8" />
+          <ItemsControl ItemsSource="{Binding Added}" Margin="0,0,0,11" />
+          <TextBlock Text="{vm:T 'Fixed in this update'}" FontSize="12" Classes="dim" Margin="0,0,0,8" />
+          <ItemsControl ItemsSource="{Binding Fixed}" Margin="0,0,0,11" />
+        </StackPanel>
+      </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Border>
+</vm:Page>

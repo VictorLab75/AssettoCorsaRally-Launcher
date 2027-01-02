@@ -110,56 +110,6 @@ public class PlayerSaveTests
         Assert.Equal("06:33.000", RaceTime.Format(393));
 }
 
-public class GameIniTests
-{
-    const string Sample = """
-        ;METADATA=(Diff=true, UseCommands=true)
-        [Internationalization]
-        Culture=en-US
-
-        [/Script/dmengine.DMGameUserSettings]
-        bUseVSync=False
-        ResolutionSizeX=1920
-        ResolutionSizeY=1080
-        FullscreenMode=1
-        FrameRateLimit=60.000000
-
-        [Other]
-        Keep=1
-        """;
-
-    [Fact]
-    public void Edits_keys_and_keeps_everything_else()
-    {
-        var ini = GameIni.Parse(Sample);
-        var v = new VideoSettings(ini);
-        Assert.Equal((1920, 1080, 1, false, 60.0), (v.Width, v.Height, v.WindowMode, v.VSync, v.FrameRateLimit));
-
-        v.Width = 2560; v.Height = 1440; v.WindowMode = 0; v.VSync = true; v.FrameRateLimit = 0; v.Hdr = true;
-        v.Apply(ini);
-        var text = ini.ToString();
-        Assert.Contains(";METADATA=(Diff=true, UseCommands=true)", text);
-        Assert.Contains("Culture=en-US", text);
-        Assert.Contains("[Other]", text);
-        Assert.Contains("Keep=1", text);
-
-        var back = new VideoSettings(GameIni.Parse(text));
-        Assert.Equal((2560, 1440, 0, true, true, 0.0), (back.Width, back.Height, back.WindowMode, back.VSync, back.Hdr, back.FrameRateLimit));
-        // a new key lands in its own section, not after [Other]
-        Assert.True(text.IndexOf("bUseHDRDisplayOutput", StringComparison.Ordinal) < text.IndexOf("[Other]", StringComparison.Ordinal));
-        Assert.Equal("1", GameIni.Parse(text).Get("Other", "Keep"));
-    }
-
-    [Fact]
-    public void Creates_a_missing_section()
-    {
-        var ini = GameIni.Parse("[A]\nx=1");
-        ini.Set("B", "y", "2");
-        Assert.Equal("2", GameIni.Parse(ini.ToString()).Get("B", "y"));
-        Assert.Equal("1", ini.Get("A", "x"));
-    }
-}
-
 public class ChallengeTests
 {
     static Challenge Make(Dictionary<Medal, double>? secs = null, Dictionary<Medal, int>? pos = null) =>

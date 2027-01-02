@@ -20,7 +20,7 @@ acrl — Assetto Corsa Rally launcher CLI
   acrl mappings make [--cached]  make this build's mappings with acr-mappings: STARTS ACR through Steam, reads it
                                  read-only and closes it (--cached: reuse acr-mappings' cached file if it has one;
                                  --allow-build-mismatch: try even if its signatures are for another build)
-  acrl content [--images <dir>]  cars and stages, stock and per mod (optionally decode every menu image)
+  acrl content [--checks] [--images <dir>]  cars and stages, stock and per mod (--checks: what each mod lacks; --images: decode every menu image)
   acrl events [--all]            the game's events (challenges): medal targets and your results from the save
                                  (--all: every event, not only the first of each group)
   acrl profile                   driver / co-driver and medal totals from the save
@@ -30,8 +30,6 @@ acrl — Assetto Corsa Rally launcher CLI
         export <car> <name> <out>  write it as a shareable .acrsetup file
         import <file.acrsetup>...  add setups to the save (game closed; keeps .launcher.bak / .launcher.prev)
         delete <car> <name>        remove one (game closed)
-  acrl video [key=value ...]     show (or set, game closed) GameUserSettings.ini display keys:
-                                 res=1920x1080 mode=0|1|2 vsync=on|off fps=<limit, 0 = none> hdr=on|off
   acrl ue4ss                     UE4SS mods and their mods.txt state
   acrl ue4ss-set <name> on|off   switch a UE4SS mod
   acrl launch                    start the game through Steam
@@ -48,7 +46,7 @@ acrl — Assetto Corsa Rally launcher CLI
   acrl fixes run [--out <dir>] [--mod <id>]...  check the mods due a check and build their fixes into ~mods (game
                                  closed); --out: into <dir> instead, nothing written in the game; --mod: check these
 
-options: --game <install folder>  (default: ACR_GAME_DIR, then Steam libraries)
+options: --game <install folder>  (default: ACR_GAME_DIR, the folder chosen in the launcher, then Steam libraries)
 """;
 
 var argList = args.ToList();
@@ -59,6 +57,7 @@ var li = argList.IndexOf("--lang"); // the game's text in this language (e.g. fr
 if (li >= 0 && li + 1 < argList.Count) { AcrLauncher.Core.L.Set(argList[li + 1]); argList.RemoveRange(li, 2); }
 if (argList.Count == 0 || argList[0] is "-h" or "--help") { Console.WriteLine(Usage); return 0; }
 
+GameLocator.Chosen = LauncherSettings.Load().GameDir;
 var game = GameLocator.Find(gameArg);
 if (game == null) { Console.Error.WriteLine("Assetto Corsa Rally not found; pass --game <folder>."); return 2; }
 
@@ -78,7 +77,7 @@ try
         case "mods":
         {
             var overrides = LauncherSettings.Load().Categories;
-            var tops = ModTree.Build(ModScanner.ScanAll(game)).Select(n => (n, cat: ModCategories.Of(n, overrides))).ToList();
+            var tops = ModTree.Build(ModScanner.ScanAll(game), ModOrganizer.IsCategoryFolder).Select(n => (n, cat: ModCategories.Of(n, overrides))).ToList();
             foreach (var cat in Enum.GetValues<ModCategory>())
             {
                 var inCat = tops.Where(t => t.cat == cat).ToList();
@@ -167,7 +166,8 @@ try
                 var retoc = TableMerge.FindRetoc();
                 if (retoc == null) { Console.Error.WriteLine("tools/retoc/retoc.exe not found next to acrl."); return 2; }
                 var oi = argList.IndexOf("--out");
-                var r = TableMerge.Run(game, usmap, retoc, Console.WriteLine, default, oi >= 0 && oi + 1 < argList.Count ? Path.GetFullPath(argList[oi + 1]) : null);
+                var r = TableMerge.Run(game, usmap, retoc, Console.WriteLine, default, oi >= 0 && oi + 1 < argList.Count ? Path.GetFullPath(argList[oi + 1]) : null,
+                    testSharing: argList.Contains("--acr-daily") ? TableMods.Sharing.StagesListed : null); // a test build as beside ACR Daily
                 Console.WriteLine();
                 Console.WriteLine(r.Text);
                 Console.WriteLine();
@@ -217,6 +217,7 @@ try
             Console.WriteLine($"state: {st.Need}; to check: {string.Join(", ", st.Mods.Select(m => m.Name))}");
             return 0;
         }
+
 
         case "mappings" when argList.Count >= 2 && argList[1] == "make":
         {
@@ -268,13 +269,24 @@ try
             using var reader = opened;
             var cat = reader.Read(ModScanner.ScanAll(game), msg => Console.Error.WriteLine(msg));
             Console.WriteLine($"read in {sw.Elapsed.TotalSeconds:0.0} s");
+            if (argList.Contains("--checks"))
+            {
+                foreach (var (id, check) in cat.Checks.OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"\n{(check.Ok ? "ok " : "BAD")} {id}");
+                    foreach (var i in check.Items) Console.WriteLine($"      [{(i.Met ? "x" : " ")}] {i.Label}{(i.Main ? "" : " (optional)")}{(i.Detail == "" ? "" : ": " + i.Detail)}");
+                }
+                return 0;
+            }
 
             foreach (var g in cat.Cars.GroupBy(c => c.Source.ToString()))
             {
                 Console.WriteLine($"\n== Cars from {g.Key}{(g.First().Source.Enabled ? "" : " (disabled)")}: {g.Count()}");
                 foreach (var c in g)
                 {
-                    Console.WriteLine($"   {c.Row,-34} {c.Name,-28} {c.ManufacturerName,-16} {c.Class,-8} {c.Year}  images: {string.Join(",", c.Images.Select(i => i.Kind))}");
+                    Console.WriteLine($"   {c.Row,-34} {c.Name,-28} {c.ManufacturerName,-16} {c.Class,-8} {c.Year}  images: {string.Join(",", c.Images.Select(i => i.Kind))}  logo: {c.BrandLogo?.AssetPath ?? "-"}");
+                    if (argList.Contains("--image-paths"))
+                        foreach (var i in c.Images) Console.WriteLine($"        image {i.Kind}={i.AssetPath}");
                     if (argList.Contains("--liveries"))
                         foreach (var l in c.Liveries) Console.WriteLine($"        livery {l.Row,-34} {l.Name}{(l.Icon == null ? "" : "  (icon)")}{(l.IsStock ? "" : "  (not stock)")}");
                 }
@@ -323,7 +335,8 @@ try
             {
                 sw.Restart();
                 int ok = 0, fail = 0;
-                foreach (var img in cat.Cars.SelectMany(c => c.Images).Concat(cat.Stages.SelectMany(x => x.Images)))
+                foreach (var img in cat.Cars.SelectMany(c => c.Images).Concat(cat.Stages.SelectMany(x => x.Images))
+                             .Concat(cat.Cars.Select(c => c.BrandLogo).OfType<ContentImage>().DistinctBy(i => (i.AssetPath, i.Source.ToString()))))
                 {
                     var png = reader.GetPng(img, out var err);
                     if (png == null) { fail++; Console.WriteLine($"! {img.Source} {img.AssetPath}: {err}"); continue; }
@@ -486,10 +499,12 @@ try
                 var t = reader.ReadPacenotes(other.Row, out var w2);
                 if (t?.Source.Road is not { } tr) { Console.WriteLine($"  {other.Row,-40} no pacenotes ({w2})"); continue; }
                 if (t.Source.Table == pn.Source.Table) { Console.WriteLine($"  {other.Row,-40} same table"); continue; }
-                var res = PacenoteCopy.Apply(road, pn.Calls, tr, t.Calls, t.Calls, out var copied);
+                var res = PacenoteCopy.Apply(road, pn.Calls, pn.Calls, tr, t.Calls, t.Calls, out var copied);
                 Console.WriteLine(res == null
                     ? $"  {other.Row,-40} shares no road this way"
-                    : $"  {other.Row,-40} {copied} calls copied, {res.Count - copied} of its {t.Calls.Count} kept -> {res.Count}");
+                    : $"  {other.Row,-40} {copied} calls copied, {res.Count - copied} of its {t.Calls.Count} kept -> {res.Count}" +
+                      $"; {string.Join(" | ", res.Take(2).Concat(res.TakeLast(2)).Select(c => $"{c.DistanceM:0} {string.Join(' ', c.Tokens)}"))}" +
+                      $"; game: {string.Join(" | ", t.Calls.Take(2).Concat(t.Calls.TakeLast(2)).Select(c => $"{c.DistanceM:0} {string.Join(' ', c.Tokens)}"))}");
             }
             return 0;
         }
@@ -517,6 +532,26 @@ try
             }
             var tokens = reader.ReadPacenoteTokens();
             Console.WriteLine($"{tokens.Count} words, categories: {string.Join(", ", tokens.Select(t => t.Category).Distinct())}");
+            return 0;
+        }
+
+        case "scenery" when argList.Count >= 2:
+        {
+            // scenery <variant> [out dir] [--fresh]: the Pacenotes map's scenery of its level (made when not kept yet, or always)
+            var fresh = argList.Remove("--fresh");
+            using var reader = OpenContent();
+            if (reader == null) return 2;
+            var cat = reader.Read(ModScanner.ScanAll(game), _ => { });
+            var entry = cat.Stages.FirstOrDefault(st => (st.Source.IsStock || st.Source.Enabled) && st.Row == argList[1]);
+            var stage = reader.FindPacenoteSource(argList[1], out var why, Console.WriteLine, entry?.Source);
+            if (stage == null) { Console.WriteLine("no pacenotes: " + why); return 1; }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var lastStep = -1; var sc = reader.ReadScenery(stage, entry?.Source, fresh: fresh, progress: f => { var s = (int)(f * 20); if (s != Interlocked.Exchange(ref lastStep, s)) Console.Error.WriteLine($"  {f:P0} at {sw.Elapsed.TotalSeconds:0.0} s, {GC.GetTotalMemory(false) >> 20} MB held, {Environment.WorkingSet >> 20} MB working set"); });
+            if (sc == null) { Console.WriteLine("no scenery in " + stage.Level); return 1; }
+            Console.WriteLine($"{stage.Level}: {sc.Objects.Length} objects ({string.Join(", ", sc.Objects.GroupBy(o => o.Kind).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key}{(g.Key >= SceneryKind.Bale ? $" ({g.Count(o => o.Layers == 0)} in every variant)" : "")}"))}), " +
+                $"{sc.Objects.Count(o => o.OverRoad)} over the road, {sc.LayerSets.Count} layer sets, tiles {string.Join(" / ", sc.Tiles.Select(t => $"{t.Count} ({t.Values.Sum(v => (long)v.Length) / 1e6:0.0} MB)"))} " +
+                $"in {sw.Elapsed.TotalSeconds:0.0} s, peak {System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MB");
+            if (argList.Count >= 3) sc.Save(Path.Combine(Path.GetFullPath(argList[2]), stage.Level + ".scenery"));
             return 0;
         }
 
@@ -641,7 +676,15 @@ try
                             var missing = values.Where(v => v.Value == null).Select(v => v.Key).ToList();
                             Console.WriteLine($"{car,-28} {surface,-7} {values.Count - missing.Count}/{values.Count}" +
                                               (missing.Count > 0 ? "  not in the game data: " + string.Join(", ", missing) : ""));
-                            if (rest.Count >= 2) foreach (var (k, v) in values) Console.WriteLine($"    {k,-44} {v ?? "?"}");
+                            if (rest.Count >= 2)
+                                foreach (var (k, v) in values)
+                                {
+                                    var opts = labels.OptionsFor(car, k, surface, x => values.FirstOrDefault(y => y.Key == x).Value);
+                                    var r = labels.Ranges.GetValueOrDefault(car)?.For(k, surface);
+                                    Console.WriteLine($"    {k,-44} {v ?? "?",-24} " + (opts.Count > 0
+                                        ? $"{(opts.Any(o => o.Raw == v) ? "" : "NOT IN LIST ")}[{string.Join(" | ", opts.Select(o => o.Name))}]"
+                                        : r?.Kind == SetupValueKind.List ? "no list" : $"[{r?.Min?.ToString() ?? "?"} .. {r?.Max?.ToString() ?? "?"} step {r?.Step?.ToString() ?? "?"}]"));
+                                }
                         }
                     return 0;
                 }
@@ -701,38 +744,6 @@ try
             return 0;
         }
 
-        case "video":
-        {
-            var ini = GameIni.Load(GameIni.UserSettingsPath);
-            var video = new VideoSettings(ini);
-            var sets = argList.Skip(1).Where(a => a.Contains('=')).ToList();
-            if (sets.Count > 0)
-            {
-                if (GameProcess.IsRunning()) { Console.Error.WriteLine("Close the game first: it rewrites this file when it exits."); return 1; }
-                foreach (var kv in sets)
-                {
-                    var (k, v) = (kv[..kv.IndexOf('=')], kv[(kv.IndexOf('=') + 1)..]);
-                    bool On(string x) => x is "on" or "true" or "1";
-                    switch (k)
-                    {
-                        case "res" when v.Split('x') is [var w, var h] && int.TryParse(w, out var wi) && int.TryParse(h, out var hi):
-                            video.Width = wi; video.Height = hi; break;
-                        case "mode" when int.TryParse(v, out var m) && m is >= 0 and <= 2: video.WindowMode = m; break;
-                        case "vsync": video.VSync = On(v); break;
-                        case "hdr": video.Hdr = On(v); break;
-                        case "fps" when double.TryParse(v, System.Globalization.CultureInfo.InvariantCulture, out var f): video.FrameRateLimit = f; break;
-                        default: Console.Error.WriteLine($"? {kv}"); return 1;
-                    }
-                }
-                video.Apply(ini);
-                ini.Save();
-                Console.WriteLine("saved " + ini.Path);
-            }
-            Console.WriteLine($"resolution {video.Width}x{video.Height} · mode {video.WindowMode} ({VideoSettings.ModeNames[video.WindowMode]}) · " +
-                              $"vsync {video.VSync} · fps limit {video.FrameRateLimit} · HDR {video.Hdr}");
-            return 0;
-        }
-
         case "ue4ss":
             if (!Ue4ssMods.Installed(game)) { Console.WriteLine("UE4SS not installed."); return 0; }
             foreach (var m in Ue4ssMods.List(game))
@@ -742,6 +753,15 @@ try
         case "ue4ss-set" when argList.Count >= 3 && argList[2] is "on" or "off":
             Ue4ssMods.SetEnabled(game, argList[1], argList[2] == "on");
             Console.WriteLine($"{argList[1]} -> {argList[2]}");
+            return 0;
+
+        case "last-car": // the car last selected in the game; with a DT_Cars row: selects that one
+            if (argList.Count >= 2)
+            {
+                if (GameProcess.IsRunning()) { Console.Error.WriteLine("The game is running: close it first."); return 1; }
+                if (!LastCar.Set(argList[1])) { Console.Error.WriteLine("The save was left alone: it isn't there, or not laid out as this launcher knows it."); return 1; }
+            }
+            Console.WriteLine($"last car: {LastCar.Read() ?? "?"}, in the menu: {LastCar.ReadMenu() ?? "?"}");
             return 0;
 
         case "launch":

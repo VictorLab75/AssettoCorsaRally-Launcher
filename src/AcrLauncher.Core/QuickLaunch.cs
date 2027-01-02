@@ -4,7 +4,8 @@ namespace AcrLauncher.Core;
 
 /// <summary>A race option for the mod to write in the game: where (Target: "WeatherOptions", "RaceOptions",
 /// "HardCoreOptions", "RacePenaltyOptions" on the Single Stage settings, or "DrivingAids"), the field path inside it
-/// ("CarDamage.Wear"), its kind ("Bool", "Enum", "Weather", "Time") and the value (number, 0/1, seconds, "random").</summary>
+/// ("CarDamage.Wear"), its kind ("Bool", "Enum", "Weather", "Time", "Percent") and the value (number, 0/1, seconds, "random",
+/// a level from 0 to 1).</summary>
 public sealed record QuickOption(string Target, string Path, string Kind, string Value);
 
 /// <summary>A game mode other than Single Stage: "timeattack" (car + stage), or "rally" (a rally weekend: a stock preset
@@ -24,7 +25,8 @@ public static class QuickLaunch
 {
     public const string ModName = "AcrQuickLaunch";
 
-    static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AcrLauncher");
+    /// <summary>%LOCALAPPDATA%\AcrLauncher as the mod sees it (on Linux in the game's Proton prefix).</summary>
+    static string Dir => Path.Combine(GameFolders.LocalAppData, "AcrLauncher");
     public static string RequestPath => Path.Combine(Dir, "quicklaunch.txt");
     /// <summary>What the mod did, step by step (it appends; the launcher clears it before each quick launch).</summary>
     public static string LogPath => Path.Combine(Dir, "quicklaunch.log");
@@ -48,24 +50,30 @@ public static class QuickLaunch
 
     /// <summary>The mod as shipped with the launcher: <c>ue4ss\AcrQuickLaunch</c> next to the exe.
     /// (A dev build run from the source tree also finds the repo's <c>ue4ss\AcrQuickLaunch</c> above it.)</summary>
-    public static string BundledModDir
+    public static string BundledModDir => BundledDir(ModName);
+
+    internal static string BundledDir(string mod)
     {
-        get
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
         {
-            for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
-            {
-                var dir = Path.Combine(d.FullName, "ue4ss", ModName);
-                if (File.Exists(Path.Combine(dir, "Scripts", "main.lua"))) return dir;
-            }
-            return Path.Combine(AppContext.BaseDirectory, "ue4ss", ModName);
+            var dir = Path.Combine(d.FullName, "ue4ss", mod);
+            if (File.Exists(Path.Combine(dir, "Scripts", "main.lua"))) return dir;
         }
+        return Path.Combine(AppContext.BaseDirectory, "ue4ss", mod);
     }
 
     /// <summary>Copies the bundled mod into the game's UE4SS Mods folder (when missing or different) and switches it on
-    /// in mods.txt. Returns what was done, for the status line.</summary>
-    public static string InstallMod(GameInstall g, string? bundledDir = null)
+    /// in mods.txt; UE4SS itself first, when the game has none (<see cref="Ue4ssRuntime.Ensure"/>). Returns what was
+    /// done, for the status line.</summary>
+    public static string InstallMod(GameInstall g, string? bundledDir = null, string? ue4ssDir = null)
     {
-        if (!Ue4ssMods.Installed(g)) throw new InvalidOperationException(L.T("UE4SS isn't installed in the game: quick launch needs it to run its mod."));
+        var ue4ss = Ue4ssRuntime.Ensure(g, ue4ssDir);
+        var mod = InstallModOnly(g, bundledDir);
+        return string.Join(", ", new[] { ue4ss, mod }.Where(s => s != ""));
+    }
+
+    static string InstallModOnly(GameInstall g, string? bundledDir)
+    {
         var src = bundledDir ?? BundledModDir;
         var srcLua = Path.Combine(src, "Scripts", "main.lua");
         if (!File.Exists(srcLua)) throw new FileNotFoundException(L.T("The quick launch mod isn't next to the launcher."), srcLua);
@@ -76,7 +84,7 @@ public static class QuickLaunch
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
             File.Copy(srcLua, dst, overwrite: true);
         }
-        var on = Ue4ssMods.ReadModsTxt(Ue4ssMods.ModsTxt(g)).TryGetValue(ModName, out var enabled) && enabled;
+        var on = Ue4ssMods.IsOn(g, ModName);
         if (!on) Ue4ssMods.SetEnabled(g, ModName, true);
         return copied ? L.T("quick launch mod installed") : on ? "" : L.T("quick launch mod switched on");
     }
@@ -121,6 +129,7 @@ public static class QuickLaunch
         IEnumerable<QuickOption>? options = null, string? livery = null, string? eventId = null, IEnumerable<QuickOption>? asks = null,
         QuickMode? mode = null)
     {
+        if (!GameFolders.Ready) throw new InvalidOperationException(L.T("Start the game once with Launch first: Proton makes the game's Windows folders on its first start."));
         Directory.CreateDirectory(Dir);
         File.WriteAllLines(RequestPath, RequestLines(car, stage, skipSplash, quitOnExit, options, livery, eventId, asks: asks, mode: mode));
         try { File.Delete(LogPath); } catch (IOException) { }
@@ -129,10 +138,14 @@ public static class QuickLaunch
     /// <summary>Drops a request the game never picked up (so a later normal start doesn't use it).</summary>
     public static void CancelRequest()
     {
-        try { File.Delete(RequestPath); } catch (IOException) { }
+        try { File.Delete(RequestPath); } catch (IOException) { } // also when its folder isn't there yet
     }
 
     public static bool RequestPending => File.Exists(RequestPath);
+
+    /// <summary>The settings the mod's own check found missing or different once the stage started ("NOT SET WeatherOptions.Preset …").</summary>
+    public static IReadOnlyList<string> NotSet(IEnumerable<string> log) =>
+        log.Select(l => System.Text.RegularExpressions.Regex.Match(l, @"NOT SET (\S+)")).Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct().ToList();
 
     public static string[] ReadLog() => File.Exists(LogPath) ? File.ReadAllLines(LogPath) : [];
 }

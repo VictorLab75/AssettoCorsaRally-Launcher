@@ -1,0 +1,6 @@
+Lettering of the rally plates the launcher draws (Mod presentation). Unchanged files; each may be shipped with a program.
+
+Oswald Bold                                         SIL Open Font License 1.1   Copyright the Oswald Project Authors
+Lato Black                                          SIL Open Font License 1.1   Copyright (c) 2011-2015 tyPoland Lukasz Dziedzic, with Reserved Font Name "Lato"
+Roboto Black, Black Italic, Bold Condensed, Light   Apache License 2.0          Copyright Google
+DejaVu Serif Bold, Bold Italic                      Bitstream Vera licence      see LICENSE-DejaVu.txt

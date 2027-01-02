@@ -13,6 +13,8 @@ public sealed class FakeGame : IDisposable
         Game = new GameInstall(Root, "123");
         Directory.CreateDirectory(Game.ModsDir);
         Directory.CreateDirectory(Game.Ue4ssModsDir);
+        // a UE4SS of the player's: features that need one don't put the launcher's in (Ue4ssRuntime)
+        File.WriteAllText(Path.Combine(Game.Ue4ssDir, "UE4SS.dll"), "stub");
     }
 
     public string Write(string path, string content = "x")
@@ -31,6 +33,90 @@ public sealed class FakeGame : IDisposable
     public PakMod Mod(string id) => Scan().Single(m => m.Id == id);
 
     public void Dispose() { try { Directory.Delete(Root, true); } catch { } }
+}
+
+public class ModTwinsTests
+{
+    /// <summary>Real files on disk; what each set holds is given by its folder and name.</summary>
+    static List<ModTwin> Find(FakeGame f, Func<PakMod, string[]> holds) => ModTwins.Find(f.Scan(), m => holds(m).ToHashSet());
+
+    [Fact]
+    public void A_new_version_beside_the_old_one_is_found_and_one_is_kept_on()
+    {
+        using var f = new FakeGame();
+        var old = Path.Combine(f.Game.DisabledModsDir, "Stages", "Lake");
+        var fresh = Path.Combine(f.Game.ModsDir, "Lake v2");
+        foreach (var s in new[] { "Lake_P", "LakeExtra_P" }) { f.IoStoreSet(old, s); f.IoStoreSet(fresh, s); }
+        foreach (var x in Directory.GetFiles(old)) File.SetLastWriteTime(x, DateTime.Now.AddDays(-3));
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "Cars"), "Other_P");
+
+        var twin = Assert.Single(Find(f, m => ["a", "b", m.Name]));
+        Assert.Equal(["Lake v2", "Stages/Lake"], twin.Copies.Select(c => c.Folder)); // newest first
+        Assert.All(twin.Copies, c => Assert.Equal(2, c.Mods.Count));
+
+        ModTwins.Keep(f.Game, twin, twin.Copies[1], () => false); // the old one, which was off
+        Assert.Equal(["Stages/Lake/LakeExtra_P", "Stages/Lake/Lake_P"], f.Scan().Where(m => m.Folder != "Cars").Select(m => m.Id).Order(StringComparer.OrdinalIgnoreCase));
+        Assert.All(f.Scan(), m => Assert.True(m.Enabled && m.Set.IsComplete));
+        Assert.Empty(Find(f, m => ["a", "b", m.Name]));
+    }
+
+    [Fact]
+    public void Other_mods_with_the_same_name_are_left_alone()
+    {
+        using var f = new FakeGame();
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "A"), "pakchunk99-Mods_P");
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "B"), "pakchunk99-Mods_P");
+        Assert.Empty(Find(f, m => [m.Folder + "1", m.Folder + "2", "shared", m.Folder + "3"]));
+    }
+
+    [Fact]
+    public void Copies_that_are_all_off_ask_nothing()
+    {
+        using var f = new FakeGame();
+        f.IoStoreSet(Path.Combine(f.Game.DisabledModsDir, "A"), "X_P");
+        f.IoStoreSet(Path.Combine(f.Game.DisabledModsDir, "B"), "X_P");
+        Assert.Empty(Find(f, _ => ["a"]));
+    }
+
+    [Fact]
+    public void A_stage_under_two_names_and_a_copy_in_the_same_folder_are_found()
+    {
+        using var f = new FakeGame();
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "Stages", "V1"), "StageV1_P");
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "Stages", "V2"), "StageV2_P");
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "Stages", "Light"), "StageLight_P"); // changes the same level, little else
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "Cars"), "Car_P");
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "Cars"), "Car_P - Copy");
+        var found = Find(f, m => m.Folder == "Cars" ? ["car"] : m.Name == "StageLight_P" ? ["Levels/S.umap"] : ["Levels/S.umap", "x", "y", "z", m.Name]);
+        Assert.Equal(["Car_P", "StageV1_P"], found.Select(t => t.Name).Select(n => n == "StageV2_P" ? "StageV1_P" : n));
+        Assert.All(found, t => Assert.Equal(2, t.Copies.Count));
+        Assert.NotEqual(found[0].Key, found[1].Key);
+    }
+
+    [Fact]
+    public void A_copy_deleted_meanwhile_is_no_error()
+    {
+        using var f = new FakeGame();
+        var gone = Path.Combine(f.Game.ModsDir, "A");
+        f.IoStoreSet(gone, "X_P");
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "B"), "X_P");
+        var twin = Assert.Single(Find(f, _ => ["a"]));
+        var before = twin.Key;
+        Directory.Delete(gone, true);
+        Assert.NotEqual(before, twin.Key); // read again on every scan: it threw, and the box stayed with dead buttons
+        Assert.Empty(Find(f, _ => ["a"]));
+    }
+
+    [Fact]
+    public void Nothing_is_deleted_while_the_game_runs()
+    {
+        using var f = new FakeGame();
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "A"), "X_P");
+        f.IoStoreSet(Path.Combine(f.Game.ModsDir, "B"), "X_P");
+        var twin = Assert.Single(Find(f, _ => ["a"]));
+        Assert.Throws<ModOperationException>(() => ModTwins.Keep(f.Game, twin, twin.Copies[0], () => true));
+        Assert.Equal(2, f.Scan().Count);
+    }
 }
 
 public class ScanTests
@@ -302,6 +388,26 @@ public class Ue4ssTests
         """;
 
     [Fact]
+    public void Launcher_folders_group_ue4ss_mods_without_moving_them()
+    {
+        using var f = new FakeGame();
+        f.Write(Ue4ssMods.ModsTxt(f.Game), Txt);
+        foreach (var n in new[] { "Rally1Effects", "FreeCam" })
+            Directory.CreateDirectory(Path.Combine(f.Game.Ue4ssModsDir, n));
+        Ue4ssMods.SetFolder(f.Game, "FreeCam", @" Debug\ Probes/ ");
+        Ue4ssMods.SetFolder(f.Game, "Rally1Effects", "Visual");
+        var mods = Ue4ssMods.List(f.Game).ToDictionary(m => m.Name);
+        Assert.Equal("Debug/Probes", mods["FreeCam"].Folder);
+        Assert.Equal("Visual", mods["Rally1Effects"].Folder);
+        Assert.True(Directory.Exists(Path.Combine(f.Game.Ue4ssModsDir, "FreeCam"))); // the mod stays where UE4SS loads it
+
+        Ue4ssMods.SetFolder(f.Game, "Rally1Effects", " ");
+        mods = Ue4ssMods.List(f.Game).ToDictionary(m => m.Name);
+        Assert.Equal("", mods["Rally1Effects"].Folder);
+        Assert.Equal("Debug/Probes", mods["FreeCam"].Folder);
+    }
+
+    [Fact]
     public void Lists_folders_with_mods_txt_state()
     {
         using var f = new FakeGame();
@@ -361,5 +467,13 @@ public class VdfTests
         Directory.CreateDirectory(root);
         File.WriteAllText(Path.Combine(steamapps, "appmanifest_3917090.acf"), "\"buildid\"\t\t\"42\"");
         Assert.Equal("42", GameInstall.FromFolder(root).BuildId);
+    }
+
+    [Fact]
+    public void A_mod_there_on_and_off_counts_once_as_the_one_that_is_on()
+    {
+        static PakMod Mod(string id, bool on, string dir) => new() { Id = id, Enabled = on, Directory = dir, Set = new PakSet { BaseName = id.Split('/')[^1], Files = [] } };
+        var one = ModScanner.OnePerId([Mod("[Paks]/Stage_P", false, "off"), Mod("[Paks]/stage_p", true, "on"), Mod("Cars/A_P", false, "off")]);
+        Assert.Equal(["on", "off"], one.Select(m => m.Directory));
     }
 }

@@ -1,6 +1,7 @@
 using AcrLauncher.Core;
 using BCnEncoder.Decoder;
 using BCnEncoder.Shared;
+using CUE4Parse.UE4.IO.Objects;
 using CUE4Parse.Compression;
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.FileProvider;
@@ -29,12 +30,40 @@ public sealed record ContentImage(string Kind, string AssetPath, ContentSource S
 
 /// <summary>A livery of a car (DT_Liveries): its row, the game's name and its preview icon. Stock: the row is in
 /// the stock DT_Liveries.</summary>
-public sealed record LiveryEntry(string Row, string Name, ContentImage? Icon, bool IsStock = true);
+public sealed record LiveryEntry(string Row, string Name, ContentImage? Icon, bool IsStock = true)
+{
+    /// <summary>A livery of the player's own (Documents\My Games\acr\Liveries): its folder.</summary>
+    public string? Folder { get; init; }
+    /// <summary>The picture file of the player's own livery (its icon.png), if it has one.</summary>
+    public string? IconFile { get; init; }
+}
 
 public sealed record CarEntry(string Row, string Name, string Manufacturer, string Class, int? Year,
     ContentSource Source, IReadOnlyList<ContentImage> Images)
 {
     public IReadOnlyList<LiveryEntry> Liveries { get; init; } = [];
+    /// <summary>The car's folder under Data/Vehicles (its DT_Cars Asset path), if known.</summary>
+    public string? VehicleId { get; init; }
+    /// <summary>The package its DT_Cars row opens ("acr/Content/Data/Vehicles/…/BC_….uasset"), if known.</summary>
+    public string? Package { get; init; }
+    /// <summary>The mods that hold <see cref="Package"/>; null when the game has it, or when it can't be told.</summary>
+    public IReadOnlyList<string>? FilesIn { get; init; }
+    /// <summary>Whether the car's own files are there: a mod can list a car another mod brings, which may be gone.</summary>
+    /// <param name="on">whether a mod (its id) is switched on</param>
+    public bool Installed(Func<string, bool> on) => FilesIn == null || FilesIn.Any(on);
+
+    /// <summary>The mods holding a car's package; null: the game has it, or it can't be told (no package, a mod whose list of files
+    /// can't be read).</summary>
+    public static IReadOnlyList<string>? ModsWith(string? package, Func<string, bool> inGame, IReadOnlyDictionary<string, HashSet<string>> paths) =>
+        package == null || inGame(package) || paths.Values.Any(p => p.Count == 0) ? null
+            : [.. paths.Where(m => m.Value.Contains(package)).Select(m => m.Key)];
+
+    /// <summary>"/Game/X/BC_Y.BC_Y_C" → "acr/Content/X/BC_Y.uasset"; null for anything else.</summary>
+    public static string? PackageOf(string? asset) => asset != null && asset.StartsWith("/Game/", StringComparison.OrdinalIgnoreCase)
+        ? "acr/Content/" + asset[6..].Split('.')[0] + ".uasset" : null;
+
+    /// <summary>Its default setups: the DT_CarsPresets row its DT_Cars row names.</summary>
+    public string? SetupPresets { get; init; }
     /// <summary>The class as the game names it ("Rally2/R5"; Class is its row, "Rally2").</summary>
     public string ClassName { get; init; } = "";
     /// <summary>The brand as the game names it (DT_Manufacturers; Manufacturer is its row, "AlfaRomeo").</summary>
@@ -68,6 +97,10 @@ public sealed record StageEntry(string Row, string Name, string StageName, strin
     public int? Difficulty { get; init; }
     /// <summary>The weather location of its track (DT_Tracks.WeatherTypesDistribution row), e.g. "Alsace".</summary>
     public string WeatherLocation { get; init; } = "";
+    /// <summary>The level it is driven on: its DT_Levels row, and the package that row names ("acr/Content/Levels/X", no
+    /// extension; the row may be another mod's: one registry pak for several stages).</summary>
+    public string? LevelRow { get; init; }
+    public string? Level { get; init; }
 }
 
 public sealed class ContentCatalog
@@ -79,6 +112,10 @@ public sealed class ContentCatalog
     public List<string> Problems { get; } = [];
     /// <summary>Surface row ("Tarmac") → the game's name for it in the launcher's language ("Asphalte").</summary>
     public Dictionary<string, string> SurfaceNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The game's countries (DT_Countries), by the name it shows, with their flags.</summary>
+    public Dictionary<string, ContentImage> CountryFlags { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Mod id → what it should bring, checked (car and stage mods only).</summary>
+    public Dictionary<string, ModCheck> Checks { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -105,11 +142,19 @@ public sealed partial class ContentReader : IDisposable
     readonly GameInstall _game;
     readonly string _usmap;
     readonly string _imageCache;
-    readonly Lazy<DefaultFileProvider> _stock;
+    /// <summary>The build's mappings, read once: a copy per open mod was some 25 MB each (over 1 GB with 46 mods open).</summary>
+    readonly Lazy<FileUsmapTypeMappingsProvider> _mappings;
+    /// <summary>The game's own containers, opened when first needed and again after <see cref="LetGoOfStock"/>.</summary>
+    volatile Lazy<DefaultFileProvider> _stock;
     readonly Dictionary<string, DefaultFileProvider> _modProviders = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, PakMod> _modsById = new(StringComparer.OrdinalIgnoreCase);
+    readonly PakHandles _modHandles = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, PakMod> _modsById = new(StringComparer.OrdinalIgnoreCase);
     readonly object _lock = new();
+    bool _disposed;
     static bool _oodleReady;
+    /// <summary>Every mod the last <see cref="Read"/> was given, and (built on first need) the packages each holds.</summary>
+    List<PakMod> _allMods = [];
+    Dictionary<string, HashSet<string>>? _modPaths;
 
     public ContentReader(GameInstall game, string usmap, string oodleDll, string imageCacheDir)
     {
@@ -117,6 +162,7 @@ public sealed partial class ContentReader : IDisposable
         _usmap = usmap;
         _imageCache = imageCacheDir;
         InitOodle(oodleDll);
+        _mappings = new(() => new FileUsmapTypeMappingsProvider(_usmap, StringComparer.OrdinalIgnoreCase));
         _stock = new(OpenStock);
     }
 
@@ -133,6 +179,7 @@ public sealed partial class ContentReader : IDisposable
         if (!File.Exists(dll)) { error = "Oodle runtime not found"; return false; }
         try
         {
+            ActionLog.Add("Oodle " + dll);
             OodleHelper.Initialize(dll);
             _oodleReady = true;
             return true;
@@ -174,7 +221,7 @@ public sealed partial class ContentReader : IDisposable
     {
         var p = new DefaultFileProvider(dir, SearchOption.TopDirectoryOnly,
             new VersionContainer(EGame.GAME_UE5_6), StringComparer.OrdinalIgnoreCase);
-        p.MappingsContainer = new FileUsmapTypeMappingsProvider(_usmap, StringComparer.OrdinalIgnoreCase);
+        p.MappingsContainer = _mappings.Value;
         return p;
     }
 
@@ -203,13 +250,13 @@ public sealed partial class ContentReader : IDisposable
     void AddLanguagePak(DefaultFileProvider p)
     {
         var pak = Path.Combine(_game.PaksDir, LocalizationPak);
-        if (L.Language != "en" && File.Exists(pak)) p.RegisterVfs(pak);
+        if (L.Language != "en" && L.GameLanguages.Contains(L.Language) && File.Exists(pak)) p.RegisterVfs(pak);
     }
 
     /// <summary>After mounting (with <see cref="AddLanguagePak"/> registered before).</summary>
     void LoadLanguage(DefaultFileProvider p)
     {
-        if (L.Language == "en") return;
+        if (L.Language == "en" || !L.GameLanguages.Contains(L.Language)) return; // a language the game lacks: its English
         try { p.LoadLocalization(L.Language); }
         catch { /* the game's English text stays */ }
     }
@@ -220,10 +267,11 @@ public sealed partial class ContentReader : IDisposable
         lock (_lock)
         {
             if (_modProviders.TryGetValue(mod.Id, out var have)) return have;
+            ObjectDisposedException.ThrowIf(_disposed, this);   // a picture still being read must not open the mod again
             var utoc = mod.Files.First(f => f.EndsWith(".utoc", StringComparison.OrdinalIgnoreCase));
             var p = NewProvider(Path.GetDirectoryName(utoc)!);
             p.RegisterVfs(Path.Combine(_game.PaksDir, "global.utoc"));
-            p.RegisterVfs(utoc);
+            _modHandles.Register(p, utoc);
             AddLanguagePak(p);
             p.SubmitKey(new FGuid(), new FAesKey(new byte[32]));
             p.PostMount();
@@ -260,6 +308,7 @@ public sealed partial class ContentReader : IDisposable
         public Dictionary<string, FStructFallback> LocationLogos { get; init; } = [];
         public Dictionary<string, FStructFallback> Difficulties { get; init; } = [];
         public Dictionary<string, FStructFallback> Surfaces { get; init; } = [];
+        public Dictionary<string, FStructFallback> Levels { get; init; } = [];
         /// <summary>Loading picture per main stage row (stock pictures).</summary>
         public Dictionary<string, string> LoadingBkg { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     }
@@ -285,6 +334,7 @@ public sealed partial class ContentReader : IDisposable
             LocationLogos = Table(p, TLocationLogos) ?? fallback?.LocationLogos ?? [],
             Difficulties = Table(p, Db + "TrackSelection/DT_TracksDifficultiesRanges") ?? fallback?.Difficulties ?? [],
             Surfaces = Table(p, Db + "Common/DT_SurfaceTypes") ?? fallback?.Surfaces ?? [],
+            Levels = Table(p, TLevels) ?? fallback?.Levels ?? [],
             LoadingBkg = fallback?.LoadingBkg ?? LoadingPictures(p, tracks),
         };
     }
@@ -321,17 +371,27 @@ public sealed partial class ContentReader : IDisposable
     public ContentCatalog Read(IEnumerable<PakMod> mods, Action<string>? progress = null)
     {
         var cat = new ContentCatalog();
+        var list = ModScanner.OnePerId(mods); // everything below goes by id
+        lock (_lock) { _allMods = list; _modPaths = null; }
+        mods = list;
         progress?.Invoke("Reading stock tables…");
         var stock = ReadTables(_stock.Value, null);
         AddEntries(cat, stock, stock, ContentSource.Stock, onlyNew: false);
+        foreach (var (row, c) in stock.Countries)
+        {
+            var flag = new List<ContentImage>();
+            AddImage(flag, "Flag", Ref(c, "Icon"), stock.Flags, ContentSource.Stock);
+            if (flag.Count > 0) cat.CountryFlags.TryAdd(Text(c, "Name") ?? row, flag[0]);
+        }
 
         var addedBy = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var levelRows = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in mods)
         {
             // the launcher's merged tables hold the other mods' rows again: those are listed under their own mod
             if (TableMods.IsOwn(mod)) continue;
             // Only containers that ship a menu table can add cars or stages.
-            var paths = IoStoreToc.PathsOf(mod.Set).Select(p => p.Replace("../../../", ""));
+            var paths = ModPaths().GetValueOrDefault(mod.Id) ?? [];
             if (!paths.Any(p => MenuTables.Any(t => p.StartsWith(t + ".", StringComparison.OrdinalIgnoreCase)))) continue;
             progress?.Invoke($"Reading {mod.Id}…");
             try
@@ -342,11 +402,243 @@ public sealed partial class ContentReader : IDisposable
                              .Concat(t.Variants.Keys.Where(k => !stock.Variants.ContainsKey(k)).Select(k => "stage:" + k)))
                     (addedBy.TryGetValue(row, out var l) ? l : addedBy[row] = []).Add(mod.Id);
                 AddEntries(cat, t, stock, src, onlyNew: true);
+                if (!ReferenceEquals(t.Levels, stock.Levels))
+                    foreach (var row in t.Levels.Keys.Where(k => !stock.Levels.ContainsKey(k)))
+                        if (LevelOf(t, row) is { } level) levelRows.TryAdd(row, level);
             }
             catch (Exception ex) { cat.Problems.Add($"{mod.Id}: {ex.Message}"); }
         }
+        // the same car or stage from several mods (or a mod's older and newer tables): the one the game uses, the last loaded
+        var order = list.OrderBy(m => m.Enabled).ThenBy(m => TableMods.PakOrder(m.Name)).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+            .Select((m, i) => (m.Id, i)).ToDictionary(x => x.Id, x => x.i, StringComparer.OrdinalIgnoreCase);
+        int Order(ContentSource s) => s.IsStock ? -1 : order.GetValueOrDefault(s.ModId!);
+        var stages = cat.Stages.GroupBy(s => s.Row, StringComparer.OrdinalIgnoreCase).Select(g => g.MaxBy(s => Order(s.Source))).ToHashSet();
+        cat.Stages.RemoveAll(s => !stages.Contains(s));
+        // mods that each add a rally of the same name: one rally, the last loaded one's, as the merged tables have it
+        foreach (var g in cat.Stages.Where(s => !s.Source.IsStock && s.LocationName.Length > 0 && !stock.Locations.ContainsKey(s.LocationRow))
+                     .GroupBy(s => (s.LocationName.Trim().ToUpperInvariant(), s.CountryName)).Where(g => g.Select(s => s.LocationRow).Distinct().Count() > 1).ToList())
+        {
+            var keep = g.MaxBy(s => Order(s.Source))!;
+            var pictures = keep.Images.Where(i => i.Kind is "Location" or "LocationLogo").ToList();
+            foreach (var s in g.Where(s => s.LocationRow != keep.LocationRow))
+                cat.Stages[cat.Stages.IndexOf(s)] = s with
+                {
+                    LocationRow = keep.LocationRow, LocationDescription = keep.LocationDescription,
+                    LocationDifficulty = keep.LocationDifficulty, LocationSurfaces = keep.LocationSurfaces,
+                    Images = [.. s.Images.Where(i => i.Kind is not ("Location" or "LocationLogo")), .. pictures],
+                };
+        }
+        for (var i = 0; i < cat.Stages.Count; i++)
+            if (cat.Stages[i] is { Level: null, LevelRow: { } lr } s && levelRows.TryGetValue(lr, out var level)) cat.Stages[i] = s with { Level = level };
+        var cars = cat.Cars.GroupBy(c => c.Row, StringComparer.OrdinalIgnoreCase).Select(g => g.MaxBy(c => Order(c.Source))).ToHashSet();
+        cat.Cars.RemoveAll(c => !cars.Contains(c));
+        for (var i = 0; i < cat.Cars.Count; i++)
+            if (cat.Cars[i] is { Source.IsStock: false, Package: { } package } c)
+                cat.Cars[i] = c with { FilesIn = CarEntry.ModsWith(package, _stock.Value.Files.ContainsKey, ModPaths()) };
+        AddMadeEntries(cat, list, stock);
         foreach (var (row, by) in addedBy.Where(kv => kv.Value.Count > 1)) cat.RowConflicts[row] = by;
+        try
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            cat.Checks = ModCheckCache.Get(ModCheckCache.KeyOf(_game, _usmap, list), () => new ModChecks
+            {
+                Catalog = cat, Mods = list, Paths = ModPaths(), InGame = _stock.Value.Files.ContainsKey, NamesIn = NamesIn, Links = Links,
+                Rows = addedBy.SelectMany(kv => kv.Value.Select(id => (id, row: kv.Key))).ToLookup(x => x.id, x => x.row, StringComparer.OrdinalIgnoreCase),
+                BankInstalled = ModChecks.InstalledBanks(_game, list),
+                LevelLinks = LevelLinks, Mentions = Mentions, Textures = Textures, SizeOf = SizeOf, Verdict = Verdicts(list),
+                WeatherRows = AllRows(list, TWeatherConfigs, null).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase),
+                Presets = AllRows(list, Db + "Customization/DT_CarsPresets", "Value"), Gears = AllRows(list, Db + "Customization/DT_GearsSets", "Data"),
+            }.Run());
+            if (Environment.GetEnvironmentVariable("ACRL_TIMING") == "1") Console.Error.WriteLine($"mod check {timer.ElapsedMilliseconds} ms");
+        }
+        catch (Exception ex) { cat.Problems.Add(L.F("mod check: {0}", ex.Message)); }
+        finally { lock (_lock) _imports.Clear(); }
         return cat;
+    }
+
+    /// <summary>The names a package of a mod holds (its imports' package paths among them); null if it can't be read.</summary>
+    IReadOnlyCollection<string>? NamesIn(PakMod mod, string package)
+    {
+        lock (_lock)
+        {
+            try
+            {
+                return OpenMod(mod).TryLoadPackage(package, out var p) && p is CUE4Parse.UE4.Assets.IoPackage io
+                    ? [.. io.NameMap.Select(n => n.Name).OfType<string>()] : null;
+            }
+            catch { return null; }
+        }
+    }
+
+    /// <summary>The import lists reached from a package through a mod's own packages. They are in the container's header: no
+    /// package is read.</summary>
+    IReadOnlyList<(string From, string To)> Links(PakMod mod, string package)
+    {
+        lock (_lock)
+        {
+            try
+            {
+                var imports = Imports(mod);
+                var links = new List<(string, string)>();
+                var start = FPackageId.FromName("/Game/" + package["acr/Content/".Length..^".uasset".Length]);
+                var seen = new HashSet<FPackageId> { start };
+                var todo = new Stack<FPackageId>([start]);
+                while (todo.TryPop(out var id))
+                {
+                    if (!imports.TryGetValue(id, out var e)) continue;
+                    foreach (var to in e.Imported)
+                    {
+                        if (imports.TryGetValue(to, out var mine)) links.Add((e.Path, mine.Path));
+                        else if (_stock.Value.FilesById.TryGetValue(to, out var game)) links.Add((e.Path, game.Path));
+                        if (seen.Add(to)) todo.Push(to);
+                    }
+                }
+                return links;
+            }
+            catch { return []; }
+        }
+    }
+
+    /// <summary>The import list of every package of a mod, kept while the mods are checked.</summary>
+    Dictionary<FPackageId, (string Path, FPackageId[] Imported)> Imports(PakMod mod)
+    {
+        if (_imports.TryGetValue(mod.Id, out var all)) return all;
+        all = [];
+        foreach (var io in OpenMod(mod).MountedVfs.OfType<CUE4Parse.UE4.IO.IoStoreReader>())
+            if (io.ContainerHeader is { } h)
+                for (var i = 0; i < Math.Min(h.PackageIds.Length, h.StoreEntries.Length); i++)
+                    if (io.PackageIdIndex.TryGetValue(h.PackageIds[i], out var f)) all[h.PackageIds[i]] = (f.Path, h.StoreEntries[i].ImportedPackages);
+        return _imports[mod.Id] = all;
+    }
+
+    readonly Dictionary<string, Dictionary<FPackageId, (string Path, FPackageId[] Imported)>> _imports = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What a level and its streamed cells import, as far as this mod holds them.</summary>
+    IReadOnlyList<(string From, string To)> LevelLinks(PakMod mod, string level)
+    {
+        var (map, cells) = (level + ".umap", level + "/_Generated_/");
+        // most mods hold nothing of it: told from the file list, without opening them
+        if (ModPaths().GetValueOrDefault(mod.Id) is not { } held || !held.Contains(map) && !held.Any(p => p.StartsWith(cells, StringComparison.OrdinalIgnoreCase))) return [];
+        lock (_lock)
+        {
+            try
+            {
+                var imports = Imports(mod);
+                var links = new List<(string, string)>();
+                foreach (var (path, to) in imports.Values)
+                    if (path.Equals(map, StringComparison.OrdinalIgnoreCase) || path.StartsWith(cells, StringComparison.OrdinalIgnoreCase))
+                        foreach (var id in to.Distinct())
+                            if (imports.TryGetValue(id, out var mine)) links.Add((path, mine.Path));
+                            else if (_stock.Value.FilesById.TryGetValue(id, out var game)) links.Add((path, game.Path));
+                return links;
+            }
+            catch { return []; }
+        }
+    }
+
+    /// <summary>Whether a package's name list holds a name: it is at the start, so a level cell of 100 MB isn't unpacked for it.</summary>
+    bool Mentions(PakMod mod, string package, string name)
+    {
+        lock (_lock)
+        {
+            try
+            {
+                if (!OpenMod(mod).Files.TryGetValue(package, out var f) || f is not CUE4Parse.UE4.IO.Objects.FIoStoreEntry e) return false;
+                var start = e.IoStoreReader.Extract(e, new FByteBulkDataHeader(EBulkDataFlags.BULKDATA_None, 0, (uint)Math.Min(e.Size, 2 << 20), 0, default));
+                return start.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(name)) >= 0;
+            }
+            catch { return false; }
+        }
+    }
+
+    long SizeOf(PakMod mod, string package)
+    {
+        lock (_lock)
+        {
+            try { return OpenMod(mod).MountedVfs.Select(v => v.Files.TryGetValue(package, out var f) ? f.Size : -1).DefaultIfEmpty(-1).Max(); }
+            catch { return -1; }
+        }
+    }
+
+    /// <summary>The streamed part of a mod's large textures ("T_X.ubulk"), by size.</summary>
+    IReadOnlyList<(string Name, long Size)> Textures(PakMod mod)
+    {
+        // a texture that large makes the container that large
+        if (mod.Files.Where(f => f.EndsWith(".ucas", StringComparison.OrdinalIgnoreCase)).Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0) < 1 << 20) return [];
+        lock (_lock)
+        {
+            try
+            {
+                return [.. OpenMod(mod).MountedVfs.OfType<CUE4Parse.UE4.IO.IoStoreReader>().SelectMany(v => v.Files.Values)
+                    .Where(f => f.Size >= ModChecks.Oversized && f.Path.EndsWith(".ubulk", StringComparison.OrdinalIgnoreCase) && f.Name.StartsWith("T_", StringComparison.OrdinalIgnoreCase))
+                    .Select(f => (f.NameWithoutExtension, f.Size))];
+            }
+            catch { return []; }
+        }
+    }
+
+    /// <summary>A table's rows over the game and every mod, with the package a soft path of theirs names ("" without one).</summary>
+    Dictionary<string, string> AllRows(IEnumerable<PakMod> mods, string table, string? field)
+    {
+        var rows = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        void Add(Dictionary<string, FStructFallback>? t)
+        {
+            foreach (var (row, r) in t ?? [])
+                rows.TryAdd(row, field != null && r.TryGetValue(out FSoftObjectPath path, field) && path.AssetPathName.Text is { } name && name.StartsWith("/Game/", StringComparison.OrdinalIgnoreCase)
+                    ? "acr/Content/" + name["/Game/".Length..].Split('.')[0] + ".uasset" : "");
+        }
+        lock (_lock)
+        {
+            Add(Table(_stock.Value, table));
+            foreach (var m in mods)
+                if (ModPaths().GetValueOrDefault(m.Id)?.Contains(table + ".uasset") == true)
+                    try { Add(Table(OpenMod(m), table)); } catch { } // not read: its rows count as missing
+        }
+        return rows;
+    }
+
+    /// <summary>What the mod update check recorded for this build of the game and these very files.</summary>
+    Func<PakMod, ModFixes.Verdict?> Verdicts(IReadOnlyList<PakMod> mods)
+    {
+        var state = ModFixes.LoadState();
+        if (state == null || state.BuildId != (_game.BuildId ?? "")) return _ => null;
+        return m => ModFixes.Find(state, m, mods) is { } e && e.Fingerprint == ModFixes.Fingerprint(m) ? e.Verdict : null;
+    }
+
+    /// <summary>The packages each mod of the last read holds (built on first need).</summary>
+    Dictionary<string, HashSet<string>> ModPaths()
+    {
+        lock (_lock)
+        {
+            if (_modPaths != null) return _modPaths;
+            var all = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var m in _allMods)
+            {
+                try { all[m.Id] = new(IoStoreToc.PathsOf(m.Set).Select(p => p.Replace("../../../", "")), StringComparer.OrdinalIgnoreCase); }
+                catch { all[m.Id] = []; }
+            }
+            return _modPaths = all;
+        }
+    }
+
+    /// <summary>The menu entries the table merge made for stages whose mod has none (<see cref="StageEntries"/>): read from
+    /// the merged pak, listed under the stage's own mod.</summary>
+    void AddMadeEntries(ContentCatalog cat, List<PakMod> mods, Tables stock)
+    {
+        if (mods.Where(m => TableMods.IsOwn(m) && m.Enabled && m.Set.IsComplete).OrderByDescending(TableMods.IsStagePak).FirstOrDefault() is not { } own || TableMods.LoadState() is not { Stages.Count: > 0 } state) return;
+        var listed = cat.Stages.Select(s => s.Row).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var t = ReadTables(OpenMod(own), stock);
+            foreach (var g in state.Stages.Where(kv => !listed.Contains(kv.Key)).GroupBy(kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+            {
+                if (mods.FirstOrDefault(m => m.Id.Equals(g.Key, StringComparison.OrdinalIgnoreCase)) is not { } mod) continue;
+                var mine = g.Where(kv => t.Variants.ContainsKey(kv.Key)).ToDictionary(kv => kv.Key, kv => t.Variants[kv.Key], StringComparer.OrdinalIgnoreCase);
+                lock (_lock) _modsById.TryAdd(mod.Id, mod); // its pictures are asked of the stage's mod, then found in the game's
+                AddEntries(cat, t with { Cars = [], Variants = mine }, stock, new ContentSource(mod.Id, mod.Enabled), onlyNew: true);
+            }
+        }
+        catch (Exception ex) { cat.Problems.Add($"{own.Id}: {ex.Message}"); }
     }
 
     public static bool IsUserLiverySlot(string liveryRow) => liveryRow.EndsWith("_UserLivery", StringComparison.OrdinalIgnoreCase);
@@ -374,7 +666,9 @@ public sealed partial class ContentReader : IDisposable
             cat.Cars.Add(new CarEntry(row, Text(r, "Name") ?? row, Ref(r, "Manufacturer") ?? "", Ref(r, "Class") ?? "",
                 r.GetOrDefault<int>("ModelYear") is var y && y > 0 ? y : null, src, images)
             {
-                Liveries = liveries,
+                Liveries = liveries, SetupPresets = Ref(r, "SetupPresets"),
+                VehicleId = r.TryGetValue(out FSoftObjectPath asset, "Asset") ? VehicleFolder(asset.AssetPathName.Text) : null,
+                Package = CarEntry.PackageOf(asset.AssetPathName.Text),
                 ClassName = Ref(r, "Class") is { } cr && t.Classes.TryGetValue(cr, out var cl) ? Text(cl, "Name") ?? cr : Ref(r, "Class") ?? "",
                 BrandLogo = BrandLogo(t, Ref(r, "Manufacturer"), src),
                 ClassOrder = Ref(r, "Class") is { } co && t.Classes.Keys.ToList().IndexOf(co) is var ci and >= 0 ? ci : int.MaxValue,
@@ -433,9 +727,15 @@ public sealed partial class ContentReader : IDisposable
                 LocationDifficulty = locDiff, LocationSurfaces = locSurf, Elevation = ElevationOf(r), SurfaceText = surfaceText,
                 RoadWidth = width > 0 ? Math.Round(width, 1) : null, Sectors = sectors, Difficulty = diff > 0 ? diff : null,
                 WeatherLocation = tr != null ? Ref(tr, "WeatherTypesDistribution") ?? "" : "",
+                LevelRow = tr != null ? Ref(tr, "Asset") : null, Level = tr != null ? LevelOf(t, Ref(tr, "Asset")) : null,
             });
         }
     }
+
+    static string? LevelOf(Tables t, string? row) =>
+        row != null && t.Levels.TryGetValue(row, out var lv) && lv.TryGetValue(out FSoftObjectPath path, "Value")
+        && path.AssetPathName.Text is { } name && name.StartsWith("/Game/", StringComparison.OrdinalIgnoreCase)
+            ? "acr/Content/" + name["/Game/".Length..].Split('.')[0] : null;
 
     /// <summary>Elevation { X = lowest, Y = highest } in metres.</summary>
     static (double, double)? ElevationOf(FStructFallback r)
@@ -496,15 +796,28 @@ public sealed partial class ContentReader : IDisposable
     /// PNG of an image, decoded on first use and cached as "slot_version.png": the slot is the picture (where it
     /// comes from + asset path), the version its container's size and time (stock: the game build). A new version
     /// replaces the slot's earlier file. Looks in the entry's own container first, then stock (mods may point at
-    /// stock images).
+    /// stock images). A picture the entry's mod doesn't hold is read from the mod that does: a registry pak (one mod
+    /// adding the menu rows of several stages) points at textures shipped in each stage's own container.
     /// </summary>
     public string? GetPng(ContentImage img, out string? error)
     {
         error = null;
+        img = Holder(img);
         var (slot, version) = CacheKey(img);
         var file = Path.Combine(_imageCache, slot + "_" + version + ".png");
         if (File.Exists(file)) return file;
 
+        Decoding.Wait();
+        try { return File.Exists(file) ? file : Make(img, slot, file, ref error); } // another page may have made it meanwhile
+        finally { Decoding.Release(); }
+    }
+
+    /// <summary>One picture at a time per 6 GB of memory, 4 at most: the pages ask for all of theirs at once the first time, and a stage backdrop is
+    /// 200 MB while it's made (6 GB for 611 pictures, 2026-12-17).</summary>
+    static readonly SemaphoreSlim Decoding = new((int)Math.Clamp(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (6L << 30), 1, 4));
+
+    string? Make(ContentImage img, string slot, string file, ref string? error)
+    {
         var pkgPath = img.AssetPath.Contains('.') ? img.AssetPath[..img.AssetPath.LastIndexOf('.')] : img.AssetPath;
         var sources = img.Source.IsStock ? [ContentSource.Stock] : new[] { img.Source, ContentSource.Stock };
         foreach (var src in sources)
@@ -516,12 +829,13 @@ public sealed partial class ContentReader : IDisposable
                 {
                     var p = ProviderFor(src);
                     tex = p.TryLoadPackage(pkgPath, out var pkg) ? pkg?.GetExports().OfType<UTexture2D>().FirstOrDefault() : null;
+                    _ = tex?.GetFirstMip()?.BulkData?.Data; // read now: the container may be closed while it is decoded (CloseMods)
                 }
                 if (tex == null) continue;
-                var (rgba, w, h) = Decode(tex);
                 Directory.CreateDirectory(_imageCache);
                 var tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                Png.Write(tmp, rgba, w, h);
+                ActionLog.Add($"picture {img.AssetPath} ({tex.Format})");
+                WritePng(tex, tmp);
                 File.Move(tmp, file, overwrite: true);
                 ImageCacheFiles.DropOlder(_imageCache, slot, file);
                 return file;
@@ -538,6 +852,7 @@ public sealed partial class ContentReader : IDisposable
     /// </summary>
     public (string Slot, string Version) CacheKey(ContentImage img)
     {
+        img = Holder(img);
         string basis;
         if (img.Source.IsStock) basis = _game.BuildId ?? "nobuild";
         else
@@ -550,14 +865,39 @@ public sealed partial class ContentReader : IDisposable
         return (ImageCacheFiles.Hash((img.Source.IsStock ? "stock" : img.Source.ModId!) + "|" + img.AssetPath), ImageCacheFiles.Hash(basis));
     }
 
-    static (byte[] rgba, int w, int h) Decode(UTexture2D tex)
+    /// <summary>
+    /// The image with its source set to the container that holds the texture: the entry's own mod when it has it,
+    /// else another mod that does (enabled ones first), else unchanged (stock, or missing everywhere).
+    /// </summary>
+    ContentImage Holder(ContentImage img)
+    {
+        if (img.Source.IsStock) return img;
+        var pkg = img.AssetPath.Contains('.') ? img.AssetPath[..img.AssetPath.LastIndexOf('.')] : img.AssetPath;
+        if (!pkg.StartsWith("/Game/", StringComparison.OrdinalIgnoreCase)) return img;
+        var file = "acr/Content/" + pkg["/Game/".Length..] + ".uasset";
+        PakMod? owner;
+        lock (_lock)
+        {
+            var modPaths = ModPaths();
+            if (modPaths.TryGetValue(img.Source.ModId!, out var own) && own.Contains(file)) return img;
+            owner = _allMods.Where(m => !TableMods.IsOwn(m)).OrderBy(m => !m.Enabled)
+                .FirstOrDefault(m => modPaths.TryGetValue(m.Id, out var s) && s.Contains(file));
+            if (owner == null) return img;
+            _modsById.TryAdd(owner.Id, owner);
+        }
+        return img with { Source = new ContentSource(owner.Id, owner.Enabled) };
+    }
+
+    /// <summary>Decoded and written a strip at a time: a stage backdrop whole was 200 MB, and the first start makes hundreds of
+    /// pictures (3 GB at its peak, 2026-12-17).</summary>
+    static void WritePng(UTexture2D tex, string file)
     {
         var mip = tex.GetFirstMip() ?? throw new InvalidDataException("texture has no mips");
         var data = mip.BulkData?.Data ?? throw new InvalidDataException("texture has no pixel data");
         int w = mip.SizeX, h = mip.SizeY;
         var fmt = tex.Format.ToString();
-        if (fmt == "PF_B8G8R8A8") return (Png.BgraToRgba(data[..(w * h * 4)]), w, h);
-        if (fmt == "PF_R8G8B8A8") return (data[..(w * h * 4)], w, h);
+        if (fmt == "PF_B8G8R8A8") { Png.Write(file, Png.BgraToRgba(data[..(w * h * 4)]), w, h); return; }
+        if (fmt == "PF_R8G8B8A8") { Png.Write(file, data.AsSpan(0, w * h * 4), w, h); return; }
         var bc = fmt switch
         {
             "PF_DXT1" => CompressionFormat.Bc1,
@@ -567,18 +907,39 @@ public sealed partial class ContentReader : IDisposable
             "PF_BC7" => CompressionFormat.Bc7,
             _ => throw new NotSupportedException($"pixel format {fmt}"),
         };
-        var px = new BcDecoder().DecodeRaw(data, w, h, bc);
-        var rgba = new byte[w * h * 4];
-        for (var i = 0; i < px.Length; i++)
+        var decoder = new BcDecoder();
+        var blockRow = (w + 3) / 4 * (bc is CompressionFormat.Bc1 or CompressionFormat.Bc4 ? 8 : 16); // the bytes of 4 rows of pixels
+        Png.Write(file, w, h, Math.Max(1, 80_000 / (w * 16)) * 4, (y, rows) => // strips under 85 KB: no large array, the memory is used again at once
         {
-            rgba[i * 4] = px[i].r; rgba[i * 4 + 1] = px[i].g; rgba[i * 4 + 2] = px[i].b; rgba[i * 4 + 3] = px[i].a;
-        }
-        return (rgba, w, h);
+            var px = decoder.DecodeRaw(data.AsSpan(y / 4 * blockRow, (rows + 3) / 4 * blockRow).ToArray(), w, rows, bc);
+            return System.Runtime.InteropServices.MemoryMarshal.AsBytes(px.AsSpan()); // ColorRgba32 is r, g, b, a
+        });
     }
+
+    /// <summary>Closes the mods' containers (some 8 MB each, 46 of them here); one that is needed again opens again.</summary>
+    public void CloseMods()
+    {
+        lock (_lock)
+        {
+            foreach (var p in _modProviders.Values) p.Dispose();
+            _modProviders.Clear();
+            _modHandles.Dispose();
+        }
+    }
+
+    /// <summary>Lets go of the game's own file list and what was read of it (some 30 MB); what still reads keeps it until it is
+    /// done, and the next need opens it again (0.1 s).</summary>
+    public void LetGoOfStock() { if (!_disposed) _stock = new(OpenStock); }
 
     public void Dispose()
     {
-        if (_stock.IsValueCreated) _stock.Value.Dispose();
-        foreach (var p in _modProviders.Values) p.Dispose();
+        lock (_lock)
+        {
+            _disposed = true;
+            if (_stock.IsValueCreated) _stock.Value.Dispose();
+            foreach (var p in _modProviders.Values) p.Dispose();
+            _modProviders.Clear();
+            _modHandles.Dispose();
+        }
     }
 }

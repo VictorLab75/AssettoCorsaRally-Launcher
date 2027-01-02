@@ -9,7 +9,7 @@ public enum ModCategory { Car, Stage, Codriver, Misc }
 /// <summary>
 /// Category from what a mod's container holds (its .utoc file list). Rules come from the paths real mods use:
 /// stages ship a level (.umap) and/or the track-selection tables; cars ship acr/Content/Data/Vehicles/&lt;car&gt;/;
-/// co-driver packs ship acr/Content/Data/Pacenote/. Mods pick their own top folder (Mods/…, EawrcStages/…), so
+/// co-driver packs ship acr/Content/Data/Pacenote/. Mods pick their own top folder (Mods/…, MyStages/…), so
 /// those folder names are not used.
 /// </summary>
 public static class ModCategories
@@ -59,6 +59,8 @@ public static class ModCategories
 /// <summary>Launcher settings kept in %APPDATA%\AcrLauncher\settings.json.</summary>
 public sealed class LauncherSettings
 {
+    /// <summary>The game's folder as the player chose it; null: found through Steam.</summary>
+    public string? GameDir { get; set; }
     /// <summary>Category chosen by the user, keyed by tree path (mod id or group folder).</summary>
     public Dictionary<string, ModCategory> Categories { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Fold state by key ("cat:Stage", "group:Repacked"); missing = default.</summary>
@@ -84,10 +86,9 @@ public sealed class LauncherSettings
     /// <summary>Stages picked lately, newest first (same keys).</summary>
     public List<string> RecentStages { get; set; } = [];
 
-    /// <summary>Setups page: show only the settings that can be changed.</summary>
-    public bool SetupsHideFixed { get; set; }
     /// <summary>Pacenotes map: turned along the road and tilted, so the road ahead points up.</summary>
-    public bool PacenotesRoadAhead { get; set; }
+    /// <summary>The Pacenotes map shows the trees, buildings and ground of the stage's level.</summary>
+    public bool PacenotesScenery { get; set; } = true;
     /// <summary>Library: how cars are grouped ("Brand", "Class"; null = one list).</summary>
     public string? LibraryCarGroups { get; set; }
 
@@ -105,8 +106,19 @@ public sealed class LauncherSettings
     /// key → the copy in the launcher's data folder.</summary>
     public Dictionary<string, string> CarImages { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Game display: the resolution picked ("2560x1440"); null = Automatic (the main screen's own).</summary>
-    public string? GameResolution { get; set; }
+    /// <summary>The user's favorite cars and stages (their rows, so a mod moved to another folder keeps its star), and how
+    /// the Library and Home's pickers use them: "First", "Only" or null (as any other car or stage).</summary>
+    public List<string> FavoriteCars { get; set; } = [];
+    public string? FavoriteFilter { get; set; }
+    public List<string> FavoriteStages { get; set; } = [];
+    public string? FavoriteStageFilter { get; set; }
+    /// <summary>Setups page: how the cars are sorted ("Brand", "Name", "Favorites", "Class"; null = the ones with setups
+    /// of the player's first, then by name).</summary>
+    public string? SetupsSort { get; set; }
+
+    /// <summary>Names the user gave cars, brands, classes, stages, rallies and countries, shown in the launcher only
+    /// (keys: <see cref="NameEdits"/>).</summary>
+    public Dictionary<string, string> Names { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Rally weekends of your own (Rally page).</summary>
     public List<CustomRally> CustomRallies { get; set; } = [];
@@ -121,6 +133,15 @@ public sealed class LauncherSettings
     public string? RestartDevice { get; set; }
     public int? RestartButton { get; set; }
 
+    /// <summary>The launcher's own add-ons for the game (<see cref="Extras"/>), all off until switched on in Settings.</summary>
+    public bool ExtraSkipTitles { get; set; }
+    public bool ExtraFreeCamera { get; set; }
+    /// <summary>Extras: car select and the race setup screen show each car in its picked livery's picture (the livery pictures of the Cars page).</summary>
+    public bool ExtraCarPictures { get; set; }
+
+    /// <summary>Car pictures rendered with the night pods (the extra lamps) on the car.</summary>
+    public bool NightPodsOnPictures { get; set; }
+
     /// <summary>Voice pacenotes: the Whisper model (<see cref="WhisperModels"/> id) and the microphone (its Windows name; null = default).</summary>
     public string? VoiceModel { get; set; }
     public string? VoiceMic { get; set; }
@@ -128,29 +149,82 @@ public sealed class LauncherSettings
     /// <summary>The launcher's language (see <see cref="L.Languages"/>); null = English. Applies at the next start.</summary>
     public string? Language { get; set; }
 
+    /// <summary>The launcher's text in the game's menu font (Rajdhani) instead of Inter. Applies at the next start.</summary>
+    public bool GameFont { get; set; }
+
+    /// <summary>Show the features not yet tried enough in the game (Mod presentation); off by default. Saved under a new
+    /// name so settings that kept the old default (on, and for more pages) start with it off.</summary>
+    [JsonPropertyName("ShowExperimentalFeatures")]
+    public bool ShowExperimental { get; set; }
+
+    /// <summary>Get mods: update the mods the launcher installs itself when a newer vetted version is out (game closed).</summary>
+    public bool AutoUpdateMods { get; set; } = true;
+    /// <summary>Get mods: the version of each catalog mod installed through the launcher, by catalog id.</summary>
+    public Dictionary<string, string> CatalogInstalled { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Mod library: the livery folders each installed livery put in the game (<see cref="LibraryLiveries"/>), by catalog
+    /// id; an empty list: not known.</summary>
+    public Dictionary<string, List<string>> CatalogLiveries { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Get mods: mods kept at their version (no automatic update), by catalog id.</summary>
+    public List<string> CatalogPinned { get; set; } = [];
+    /// <summary>Mod library: mods downloaded while the game ran, that go in once it is closed, by catalog id.</summary>
+    public List<string> CatalogPending { get; set; } = [];
+    /// <summary>Mod library: every mod ever downloaded through it, by catalog id: those the player can rate, removed since or not.</summary>
+    public List<string> CatalogDownloaded { get; set; } = [];
+    /// <summary>Mod library: the stars (1 to 5) this player gave, by catalog id.</summary>
+    public Dictionary<string, int> CatalogVotes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Mod library: the random number this launcher votes under, drawn at the first vote.</summary>
+    public string? CatalogVoter { get; set; }
+    /// <summary>Get mods: the version before the last update ("version|archive path"), to go back to, by catalog id.</summary>
+    public Dictionary<string, string> CatalogPrevious { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Ask GitHub at start whether a newer launcher is out (nothing is downloaded).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>A newer version the player said "not now" to: not shown again until a newer one comes.</summary>
+    public string? SkippedUpdate { get; set; }
+
+    /// <summary>The release whose what's-new window was closed: shown once per release.</summary>
+    public string? WhatsNewSeen { get; set; }
+
+    /// <summary>Mods installed more than once whose copies the player keeps all (<see cref="ModTwin.Key"/>): not asked about again.</summary>
+    public List<string> TwinsKept { get; set; } = [];
+
+    /// <summary>Keep pak mods sorted in ~mods: Cars, Stages, Co-drivers, Misc (<see cref="ModOrganizer"/>).</summary>
+    public bool SortModsIntoFolders { get; set; } = true;
+
+    /// <summary>Saved sets of mods (<see cref="AcrLauncher.Core.ModProfiles"/>), and the one last switched to.</summary>
+    public List<ModProfile> ModProfiles { get; set; } = [];
+    public string? ActiveProfile { get; set; }
+
     [JsonIgnore] public string? FilePath { get; private set; }
+
+    /// <summary>Why these aren't the player's own settings but the defaults (null: they are the player's, or there were
+    /// none yet). Nothing should be changed on the strength of them, such as sorting the mods.</summary>
+    [JsonIgnore] public string? LoadProblem { get; private set; }
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AcrLauncher", "settings.json");
-
-    static readonly JsonSerializerOptions Json = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() },
-    };
 
     public static LauncherSettings Load(string? path = null)
     {
         path ??= DefaultPath;
         LauncherSettings? s = null;
         var noSave = false;
+        var broken = false;
+        string? problem = null;
         for (var attempt = 0; s == null; attempt++)
         {
-            try { s = File.Exists(path) ? JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(path), Json) ?? new() : new(); }
+            try { s = File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), SettingsJson.Default.LauncherSettings) ?? new() : new(); }
             catch (JsonException)
             {
-                // unreadable file: start clean (rewritten on the next save), the broken one kept beside it
-                try { File.Copy(path, path + ".bad", overwrite: true); } catch { }
+                // unreadable file: the copy from the save before it, else start clean (rewritten on the next save), the
+                // broken one kept beside it
+                broken = true;
+                var kept = path + ".bad";
+                try { File.Copy(path, kept, overwrite: true); } catch { }
+                try { s = JsonSerializer.Deserialize(File.ReadAllText(path + ".prev"), SettingsJson.Default.LauncherSettings); }
+                catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
+                if (s != null) continue;
+                problem = L.F("Your settings file is damaged: the launcher starts with its default settings. The damaged file is kept as {0}.", Path.GetFileName(kept));
                 s = new();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -159,16 +233,24 @@ public sealed class LauncherSettings
                 if (attempt < 5) { Thread.Sleep(200); continue; }
                 s = new();
                 noSave = true;
+                problem = L.F("Your settings couldn't be read ({0}). The launcher runs on its default settings and saves no change until it is started again.", e.Message);
             }
         }
         s.Categories = new(s.Categories ?? [], StringComparer.OrdinalIgnoreCase);
         s.Expanded = new(s.Expanded ?? [], StringComparer.OrdinalIgnoreCase);
+        s.Names = new(s.Names ?? [], StringComparer.OrdinalIgnoreCase);
+        s.FavoriteCars ??= [];
+        s.FavoriteStages ??= [];
         s.FilePath = path;
+        s.LoadProblem = problem;
         s._noSave = noSave;
+        s._broken = broken;
         return s;
     }
 
     bool _noSave;
+    /// <summary>The file on disk is damaged: not to be kept as the last good copy.</summary>
+    bool _broken;
     static readonly object SaveLock = new();
 
     public void Save()
@@ -179,8 +261,11 @@ public sealed class LauncherSettings
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var tmp = path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, SettingsJson.Default.LauncherSettings));
+            // the file saved before stays as settings.json.prev, for a start that finds this one damaged
+            if (!_broken && File.Exists(path)) try { File.Copy(path, path + ".prev", overwrite: true); } catch { }
             File.Move(tmp, path, overwrite: true);
+            _broken = false;
         }
     }
 }

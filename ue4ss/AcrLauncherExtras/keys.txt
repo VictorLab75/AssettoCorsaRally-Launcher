@@ -1,0 +1,8 @@
+# AcrLauncherExtras keys, written by the mod at every game start: do not edit.
+# Your keys go in keys-user.txt (the ACR Launcher writes it): id = keys
+# kind: yields
+# id | default keys | what it does
+camera_mode | F4 | Free camera: fly anywhere through everything, fly anywhere, stock
+camera_faster | PAGE_UP, ADD | Free camera faster (x2 per press)
+camera_slower | PAGE_DOWN, SUBTRACT | Free camera slower (/2 per press)
+camera_reset | HOME, MULTIPLY | Free camera speed back to its start

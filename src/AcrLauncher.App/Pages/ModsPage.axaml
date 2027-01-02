@@ -1,0 +1,347 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.ModsPage"
+         x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="Auto,*" Margin="24,0,24,22">
+  <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="24" Margin="0,0,0,12">
+    <StackPanel VerticalAlignment="Bottom">
+      <TextBlock Classes="lbl" Text="{vm:T 'MODS'}" />
+      <TextBlock Text="{vm:T 'Mods manager'}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0" />
+    </StackPanel>
+    <!-- the tabs, next to the title -->
+    <Border Grid.Column="1" Classes="glass" Padding="5" VerticalAlignment="Bottom">
+      <Border Background="{StaticResource Fill1}" CornerRadius="0" Padding="2">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <ToggleButton Classes="seg" Content="{vm:T 'Pak mods'}" IsChecked="{Binding PakTabOn}" />
+          <ToggleButton Classes="seg" Content="{vm:T 'UE4SS mods'}" IsChecked="{Binding Ue4ssTabOn}" />
+          <ToggleButton Classes="seg" Content="{vm:T 'Liveries'}" IsChecked="{Binding LiveriesTabOn}" />
+        </StackPanel>
+      </Border>
+    </Border>
+    <!-- install: pick an archive or folder (or drop it anywhere on the window) -->
+    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+      <TextBlock Text="{vm:T 'or drop a .zip / .7z / .rar on the window'}" IsVisible="{OnPlatform True, Linux=False}" FontSize="12" Classes="dim" VerticalAlignment="Center" />
+      <Button Classes="accent" Click="OnInstallPick" ToolTip.Tip="{vm:T 'Pak mods, UE4SS mods and liveries from an archive or a folder'}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Path Classes="ico" Data="{StaticResource IcoDownload}" Stroke="White" />
+          <TextBlock Text="{vm:T 'Install mods…'}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </StackPanel>
+  </Grid>
+
+  <!-- pak mods -->
+  <Grid Grid.Row="1" IsVisible="{Binding IsMods}" ColumnDefinitions="*,340" ColumnSpacing="16">
+    <Border Classes="glass">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="18,16,18,12" Spacing="12">
+          <!-- mod profiles: saved sets of mods, switched in one go -->
+          <Border Background="{StaticResource Fill1}" Padding="12,10" DataContext="{Binding Profiles}" x:DataType="vm:ProfilesViewModel">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
+              <TextBlock Classes="lbl" Text="{vm:T 'PROFILE'}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !Editing}">
+                <ComboBox ItemsSource="{Binding Names}" SelectedItem="{Binding Selected}" MinWidth="200" PlaceholderText="{vm:T 'No profile'}" />
+                <Button Classes="accent" Content="{vm:T 'Switch to it'}" Command="{Binding ApplyCommand}" IsVisible="{Binding HasSelected}" IsEnabled="{Binding NotBusy}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding Editing}">
+                <TextBox Classes="field" Text="{Binding NewName}" Watermark="{vm:T 'Profile name'}" Width="200" />
+                <Button Classes="accent" Content="{vm:T 'Save'}" Command="{Binding SaveCommand}" />
+                <Button Classes="soft" Content="{vm:T 'Cancel'}" Command="{Binding CancelSave}" Height="40" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !Editing}">
+                <Button Classes="soft" Content="{vm:T 'Save the mods on now…'}" Command="{Binding StartSave}" Height="40"
+                        ToolTip.Tip="{vm:T 'Saves which pak and UE4SS mods are on now, under a new name or the picked profile\'s'}" />
+                <Button Classes="soft" Content="{vm:T 'Delete'}" Command="{Binding DeleteCommand}" IsVisible="{Binding HasSelected}" Height="40" />
+              </StackPanel>
+              <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Preview}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+            </Grid>
+          </Border>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel>
+              <TextBlock Classes="lbl" Text="{vm:T 'PAK MODS'}" />
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                <TextBlock Text="{Binding ModsTitle}" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding ModsSubtitle}" FontSize="14" Classes="dim" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Border Background="{StaticResource Fill1}" CornerRadius="0" Padding="12,0" Height="36">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Classes="ico" Data="{StaticResource IcoSearch}" RenderTransform="scale(0.7)" Margin="-4,0" />
+                  <TextBox Classes="bare search" Text="{Binding ModSearch}" Watermark="{vm:T 'Search mods'}" Width="150" />
+                </StackPanel>
+              </Border>
+              <Button Classes="icon" Click="OnOpenMods" Background="{StaticResource Fill1}" Width="36" Height="36" ToolTip.Tip="{vm:T 'Open the ~mods folder'}">
+                <Path Classes="ico" Data="{StaticResource IcoFolder}" />
+              </Button>
+            </StackPanel>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Filters}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:FilterPill">
+                <ToggleButton Classes="seg pill" IsChecked="{Binding IsOn}" Margin="0,0,6,0" Height="30">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{Binding Label}" />
+                    <TextBlock Text="{Binding Count}" Opacity="0.6" />
+                  </StackPanel>
+                </ToggleButton>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <Rectangle DockPanel.Dock="Top" Height="1" Fill="#12FFFFFF" />
+
+        <!-- the rows leave room at their right for the scroll bar: it never covers the sizes -->
+        <ListBox Classes="plain" ItemsSource="{Binding PakMods}" SelectedItem="{Binding SelectedRow}" Margin="8,6,2,10">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ModRowItem">
+              <Panel>
+                <!-- category header -->
+                <StackPanel IsVisible="{Binding IsHeader}" Orientation="Horizontal" Spacing="8" Margin="4,12,0,2">
+                  <Button Content="{Binding FoldGlyph}" Command="{Binding Fold}" Classes="icon" Width="22" Height="22" FontSize="11" Foreground="#9A9DA4" />
+                  <Border Width="8" Height="8" CornerRadius="0" Background="{Binding CategoryBrush}" VerticalAlignment="Center" />
+                  <TextBlock Classes="lbl" Text="{Binding HeaderLabel}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Detail}" FontSize="11.5" Classes="dim" Opacity="0.75" VerticalAlignment="Center" Margin="6,0,0,0" />
+                </StackPanel>
+
+                <!-- group or mod -->
+                <Grid IsVisible="{Binding IsNode}" ColumnDefinitions="Auto,Auto,Auto,*,18,Auto,32" ColumnSpacing="10" Margin="10,8,20,8">
+                  <Border Width="14" IsVisible="{Binding IsChild}" Margin="{Binding ThreadMargin}" BorderBrush="#26FFFFFF"
+                          BorderThickness="1,0,0,0" />
+                  <Button Grid.Column="1" Content="{Binding FoldGlyph}" Command="{Binding Fold}" IsVisible="{Binding IsGroup}"
+                          Classes="icon" Width="22" Height="22" FontSize="11" Foreground="#C4C7CC" />
+                  <ToggleSwitch Grid.Column="2" Classes="small" IsChecked="{Binding Enabled}" IsEnabled="{Binding NotBusy}" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Medium" Foreground="{Binding NameBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Detail}" FontSize="11.5" Classes="dim" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding Warnings}" IsVisible="{Binding HasWarnings}" Foreground="#FF0018" FontSize="11.5" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <!-- the mod check: green with a tick, or red with a cross; its requirements on hover -->
+                  <Panel Grid.Column="4" Width="22" Height="22" IsVisible="{Binding HasCheck}" VerticalAlignment="Center" Background="Transparent"
+                         ToolTip.ShowDelay="150" ToolTip.Placement="Left">
+                    <ToolTip.Tip>
+                      <StackPanel Spacing="5" MaxWidth="360" Margin="2">
+                        <TextBlock Text="{Binding CheckTitle}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,3" />
+                        <ItemsControl ItemsSource="{Binding CheckLines}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CheckLine">
+                              <Grid ColumnDefinitions="18,*" Margin="0,2">
+                                <TextBlock Text="{Binding Mark}" Foreground="{Binding MarkBrush}" FontSize="12" FontWeight="Bold" />
+                                <StackPanel Grid.Column="1">
+                                  <TextBlock Text="{Binding Text}" FontSize="12" TextWrapping="Wrap" />
+                                  <TextBlock Text="{Binding Detail}" IsVisible="{Binding HasDetail}" FontSize="11" Classes="dim" TextWrapping="Wrap" />
+                                </StackPanel>
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </ToolTip.Tip>
+                    <Ellipse Width="16" Height="16" Fill="#2FA84F" IsVisible="{Binding CheckOk}" />
+                    <Path Data="M 4.6,8.3 L 7.1,10.8 L 11.6,5.6" Width="16" Height="16" Stroke="White" StrokeThickness="1.8" StrokeLineCap="Round" IsVisible="{Binding CheckOk}" />
+                    <Ellipse Width="22" Height="22" Stroke="#F08A1D" StrokeThickness="2" IsVisible="{Binding CheckPartly}" />
+                    <Ellipse Width="16" Height="16" Fill="#2FA84F" IsVisible="{Binding CheckPartly}" />
+                    <Path Data="M 4.6,8.3 L 7.1,10.8 L 11.6,5.6" Width="16" Height="16" Stroke="White" StrokeThickness="1.8" StrokeLineCap="Round" IsVisible="{Binding CheckPartly}" />
+                    <Ellipse Width="16" Height="16" Fill="#E0202E" IsVisible="{Binding CheckBad}" />
+                    <Path Data="M 5.2,5.2 L 10.8,10.8 M 10.8,5.2 L 5.2,10.8" Width="16" Height="16" Stroke="White" StrokeThickness="1.8" StrokeLineCap="Round" IsVisible="{Binding CheckBad}" />
+                  </Panel>
+                  <TextBlock Grid.Column="5" Text="{Binding Size}" FontSize="12" Classes="dim" VerticalAlignment="Center" MinWidth="70" TextAlignment="Right" />
+                  <Button Grid.Column="6" Classes="icon" Width="32" Height="32" Command="{Binding Delete}" IsVisible="{Binding CanDelete}"
+                          IsEnabled="{Binding NotBusy}" VerticalAlignment="Center" ToolTip.Tip="{vm:T 'Delete…'}">
+                    <Path Classes="ico" Data="{StaticResource IcoTrash}" />
+                  </Button>
+                </Grid>
+              </Panel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <!-- inspector -->
+    <Border Grid.Column="1" Classes="glass" Padding="14" VerticalAlignment="Top">
+      <Panel>
+        <TextBlock IsVisible="{Binding NoSelection}" Text="{vm:T 'Pick a mod to see what it adds to the game.'}" Classes="dim" TextWrapping="Wrap" />
+        <Panel IsVisible="{Binding HasSelection}">
+        <StackPanel DataContext="{Binding SelectedRow}" x:DataType="vm:ModRowItem" Spacing="0">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="lbl" Text="{Binding InspectorTitle}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" CornerRadius="0" Padding="8,2" Background="{Binding CategoryBrush}">
+              <TextBlock Text="{Binding CategoryName}" FontSize="11" FontWeight="SemiBold" Foreground="#111214" />
+            </Border>
+          </Grid>
+          <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,4" />
+          <TextBlock Text="{Binding Detail}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+          <!-- the whole picture at the panel's width: its height follows the picture (a fixed height cropped car pictures) -->
+          <Border IsVisible="{Binding HasAddedImage}" MaxHeight="320" CornerRadius="0" ClipToBounds="True" Margin="0,14,0,0" Background="#1A1B1E">
+            <Image Source="{Binding AddedImage}" Stretch="Uniform" StretchDirection="Both" />
+          </Border>
+          <TextBlock Classes="lbl" Text="{vm:T 'ADDS'}" FontSize="9.5" Margin="0,16,0,8" />
+          <UniformGrid Columns="3">
+            <Border Classes="tile" Margin="0,0,6,0">
+              <StackPanel><TextBlock Text="{Binding AddsCars}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{vm:T 'cars'}" FontSize="11" Classes="dim" /></StackPanel>
+            </Border>
+            <Border Classes="tile" Margin="3,0">
+              <StackPanel><TextBlock Text="{Binding AddsStages}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{vm:T 'stages'}" FontSize="11" Classes="dim" /></StackPanel>
+            </Border>
+            <Border Classes="tile" Margin="6,0,0,0">
+              <StackPanel><TextBlock Text="{Binding Size}" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /><TextBlock Text="{vm:T 'on disk'}" FontSize="11" Classes="dim" /></StackPanel>
+            </Border>
+          </UniformGrid>
+          <TextBlock Classes="lbl" Text="{vm:T 'CATEGORY'}" FontSize="9.5" Margin="0,16,0,8" IsVisible="{Binding IsTopLevel}" />
+          <ComboBox IsVisible="{Binding IsTopLevel}" ItemsSource="{x:Static vm:ModRowItem.AllCategories}" SelectedItem="{Binding Category}"
+                    HorizontalAlignment="Stretch" ToolTip.Tip="{vm:T 'Detected from the mod\'s files; pick one to override'}" />
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,18,0,0">
+            <Button Classes="accent" IsVisible="{Binding ToggleIsAccent}" Content="{Binding ToggleText}" Command="{Binding Toggle}"
+                    IsEnabled="{Binding NotBusy}" Width="232" HorizontalContentAlignment="Center" />
+            <Button Classes="soft" IsVisible="{Binding ToggleIsSoft}" Content="{Binding ToggleText}" Command="{Binding Toggle}"
+                    IsEnabled="{Binding NotBusy}" Width="232" Height="40" HorizontalContentAlignment="Center" />
+            <Button Classes="icon" Command="{Binding OpenFolder}" Background="{StaticResource Fill1}" ToolTip.Tip="{vm:T 'Show the files'}">
+              <Path Classes="ico" Data="{StaticResource IcoFolder}" />
+            </Button>
+          </StackPanel>
+        </StackPanel>
+        </Panel>
+      </Panel>
+    </Border>
+  </Grid>
+
+  <!-- UE4SS mods; a mod with a keys.txt opens its Keys panel on the right -->
+  <Grid Grid.Row="1" IsVisible="{Binding IsUe4ss}" ColumnDefinitions="Auto,*">
+  <Border Classes="glass" MaxWidth="720"
+          HorizontalAlignment="Left" VerticalAlignment="Top" MinWidth="520">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10" Margin="18,16,18,14">
+      <TextBlock Classes="lbl" Text="{vm:T 'UE4SS MODS'}" />
+      <TextBlock Grid.Row="1" Text="{vm:T 'Lua mods run by UE4SS; switches edit mods.txt'}" FontSize="12" Classes="dim" />
+      <TextBlock Grid.Row="2" Text="{vm:T 'Click a mod to put it in a folder; one marked Keys also lets you change its keys.'}" FontSize="12" Classes="dim" TextWrapping="Wrap" />
+      <ListBox Grid.Row="3" Classes="plain" ItemsSource="{Binding Ue4ssRows}" SelectedItem="{Binding SelectedUe4ssRow}">
+        <ListBox.DataTemplates>
+          <DataTemplate x:DataType="vm:Ue4ssFolderRow">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="{Binding Indent}">
+              <Button Content="{Binding FoldGlyph}" Command="{Binding Fold}" Classes="icon" Width="22" Height="22" FontSize="11" Foreground="#C4C7CC" />
+              <Path Classes="ico" Data="{StaticResource IcoFolder}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Detail}" FontSize="12" Classes="dim" VerticalAlignment="Center" />
+            </StackPanel>
+          </DataTemplate>
+          <DataTemplate x:DataType="vm:Ue4ssItem">
+            <!-- room at the right for the scroll bar: it never covers the bin -->
+            <Grid ColumnDefinitions="*,32" ColumnSpacing="10" Margin="0,0,14,0">
+              <StackPanel Orientation="Horizontal" Spacing="12" Margin="{Binding Indent}">
+                <ToggleSwitch Classes="small" IsChecked="{Binding Enabled}" />
+                <TextBlock Text="{Binding Name}" FontWeight="Medium" VerticalAlignment="Center" />
+                <Border IsVisible="{Binding HasKeys}" Background="{StaticResource Fill1}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                  <TextBlock Text="{vm:T 'Keys'}" FontSize="11" Classes="dim" />
+                </Border>
+                <TextBlock Text="{Binding Note}" FontSize="12" Classes="dim" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="icon" Width="32" Height="32" Command="{Binding Delete}" IsVisible="{Binding CanDelete}"
+                      VerticalAlignment="Center" ToolTip.Tip="{vm:T 'Delete…'}">
+                <Path Classes="ico" Data="{StaticResource IcoTrash}" />
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ListBox.DataTemplates>
+      </ListBox>
+    </Grid>
+  </Border>
+
+  <Border Grid.Column="1" Classes="glass" Margin="14,0,0,0" VerticalAlignment="Top" MinWidth="460" MaxWidth="760"
+          HorizontalAlignment="Left" IsVisible="{Binding HasUe4ssSelection}">
+    <DockPanel Margin="18,16,18,14">
+      <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,14">
+        <TextBlock Classes="lbl" Text="{vm:T 'UE4SS MOD'}" />
+        <TextBlock Text="{Binding SelectedUe4ss.Name}" FontSize="20" FontWeight="SemiBold" />
+        <TextBlock Classes="lbl" Text="{vm:T 'FOLDER'}" FontSize="9.5" Margin="0,8,0,0" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <AutoCompleteBox Text="{Binding Ue4ssFolderText}" ItemsSource="{Binding Ue4ssFolders}" FilterMode="StartsWith" MinimumPrefixLength="0"
+                           Watermark="{vm:T 'No folder (e.g. Debug/Probes; / makes a sub-folder)'}" />
+          <Button Grid.Column="1" Classes="soft" Command="{Binding ApplyUe4ssFolder}" Content="{vm:T 'Move'}"
+                  ToolTip.Tip="{vm:T 'Only in the launcher\'s list: UE4SS still loads the mod from its own folder'}" />
+        </Grid>
+        <TextBlock Text="{vm:T 'This mod has no keys the launcher can change.'}" IsVisible="{Binding !HasUe4ssKeys}" FontSize="12" Classes="dim" Margin="0,8,0,0" />
+      </StackPanel>
+    <Panel IsVisible="{Binding HasUe4ssKeys}">
+    <DockPanel DataContext="{Binding Ue4ssKeys}" x:DataType="vm:Ue4ssKeysViewModel">
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="lbl" Text="{vm:T 'KEYS'}" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="soft" Command="{Binding ResetAll}" IsVisible="{Binding AnyChanged}" VerticalAlignment="Center"
+                Content="{vm:T 'Reset all'}" ToolTip.Tip="{vm:T 'Every key of this mod back to its default'}" />
+      </Grid>
+      <TextBlock DockPanel.Dock="Top" Text="{Binding KindNote}" IsVisible="{Binding HasKindNote}" FontSize="12" Classes="dim" TextWrapping="Wrap" Margin="0,0,0,10" />
+      <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" FontSize="12" Classes="dim" TextWrapping="Wrap" Margin="0,10,0,0" />
+      <ScrollViewer>
+      <ItemsControl ItemsSource="{Binding Rows}" Margin="0,0,10,0" ItemTemplate="{StaticResource KeyRow}" />
+      </ScrollViewer>
+    </DockPanel>
+    </Panel>
+    </DockPanel>
+  </Border>
+  </Grid>
+
+  <!-- your liveries (Documents\My Games\acr\Liveries) -->
+  <Border Grid.Row="1" IsVisible="{Binding IsLiveries}" Classes="glass">
+    <DockPanel DataContext="{Binding Liveries}" x:DataType="vm:LiveriesViewModel">
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="18,16,18,12">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="lbl" Text="{vm:T 'YOUR LIVERIES'}" />
+          <TextBlock Text="{Binding Summary}" FontSize="20" FontWeight="SemiBold" />
+          <TextBlock Text="{vm:T 'The game reads them from your Documents (up to 25 per car), and picks up new ones when it starts. A livery switched off stays on disk with a _ in front of its name.'}"
+                     FontSize="12" Classes="dim" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="icon" Command="{Binding ReloadCommand}" Background="{StaticResource Fill1}" Width="36" Height="36" ToolTip.Tip="{vm:T 'Read the folder again'}">
+            <Path Classes="ico" Data="{StaticResource IcoRefresh}" />
+          </Button>
+          <Button Classes="icon" Command="{Binding OpenRoot}" Background="{StaticResource Fill1}" Width="36" Height="36" ToolTip.Tip="{vm:T 'Open the liveries folder'}">
+            <Path Classes="ico" Data="{StaticResource IcoFolder}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+      <Rectangle DockPanel.Dock="Top" Height="1" Fill="#12FFFFFF" />
+      <TextBlock DockPanel.Dock="Top" IsVisible="{Binding NoFolder}" Margin="18,14" Classes="dim" TextWrapping="Wrap"
+                 Text="{vm:T 'The game makes its liveries folder on its first start: start it once, then come back.'}" />
+      <ScrollViewer Margin="8,6,8,10">
+        <ItemsControl ItemsSource="{Binding Cars}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:LiveryCar">
+              <StackPanel Margin="10,12,10,4" Spacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Classes="lbl" Text="{Binding Title}" />
+                  <TextBlock Text="{Binding CountText}" FontSize="11.5" Classes="dim" Opacity="0.75" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Rows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LiveryRow">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="12" Margin="0,6">
+                        <ToggleSwitch Classes="small" IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Width="32" Height="32" Background="#1A1B1E">
+                          <Image Source="{Binding Icon}" Stretch="Uniform" />
+                        </Border>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Detail}" FontSize="11.5" Classes="dim" />
+                        </StackPanel>
+                        <Button Grid.Column="3" Classes="icon" Command="{Binding OpenFolder}" ToolTip.Tip="{vm:T 'Show the files'}">
+                          <Path Classes="ico" Data="{StaticResource IcoFolder}" />
+                        </Button>
+                        <Button Grid.Column="4" Classes="icon" Command="{Binding Delete}" ToolTip.Tip="{vm:T 'Delete (to the Recycle Bin)'}">
+                          <Path Classes="ico" Data="{StaticResource IcoTrash}" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+  </Grid>
+</vm:Page>

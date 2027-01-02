@@ -32,6 +32,8 @@ public sealed class HidController : IDisposable
     public required IReadOnlyList<HidAxis> Axes { get; init; }
     /// <summary>Button usages (1-based, HID button page).</summary>
     public required IReadOnlyList<int> Buttons { get; init; }
+    /// <summary>An Xbox type pad: Windows hands it to games as a gamepad, so the game names its buttons "Gamepad_...", not by number.</summary>
+    public bool IsXboxPad => Path.Contains("ig_", StringComparison.OrdinalIgnoreCase);
     /// <summary>"044F_B66E", as the game writes it in its key names.</summary>
     public string Id => $"{VendorId:X4}_{ProductId:X4}";
 
@@ -46,7 +48,9 @@ public sealed class HidController : IDisposable
 
     /// <summary>Raised on the reader thread when a button goes down.</summary>
     public event Action<HidController, int>? ButtonDown;
-    public bool Reading => _task != null;
+    /// <summary>False when the device couldn't be opened, or was lost since (unplugged, switched off): its handle stays
+    /// dead when it comes back, <see cref="Start"/> opens a new one.</summary>
+    public bool Reading => _task is { IsCompleted: false };
 
     /// <summary>The axis' value from 0 to 1 (hats: their raw value).</summary>
     public double Value(HidAxis a)
@@ -62,7 +66,8 @@ public sealed class HidController : IDisposable
     /// <summary>Starts reading the device's reports (overlapped, so stopping never waits on a quiet device).</summary>
     public void Start()
     {
-        if (_task != null) return;
+        if (Reading) return;
+        Dispose(); // what a lost device left
         _handle = Native.CreateFile(Path, Native.GENERIC_READ, Native.FILE_SHARE_READ | Native.FILE_SHARE_WRITE, IntPtr.Zero, Native.OPEN_EXISTING,
             Native.FILE_FLAG_OVERLAPPED, IntPtr.Zero);
         if (_handle.IsInvalid) { _handle.Dispose(); _handle = null; return; }
@@ -83,8 +88,12 @@ public sealed class HidController : IDisposable
         {
             int read;
             try { read = await stream.ReadAsync(buf, ct); }
-            catch (OperationCanceledException) { break; }
-            catch (IOException) { try { await Task.Delay(500, ct); } catch (OperationCanceledException) { break; } continue; } // unplugged
+            catch (Exception e) when (e is OperationCanceledException or IOException or UnauthorizedAccessException or ObjectDisposedException)
+            {
+                // stopped, or the device is gone (a read Windows itself cancels counts too): whoever watches it opens it again
+                lock (_lock) _pressed.Clear();
+                break;
+            }
             if (read == 0) { try { await Task.Delay(200, ct); } catch (OperationCanceledException) { break; } continue; }
             List<int>? down = null;
             lock (_lock)

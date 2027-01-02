@@ -22,6 +22,7 @@ public sealed class Microphone : IDisposable
     public static List<(int Id, string Name)> Devices()
     {
         var list = new List<(int, string)>();
+        if (!OperatingSystem.IsWindows()) return list;
         var n = waveInGetNumDevs();
         for (var i = 0; i < n; i++)
             if (waveInGetDevCapsW((IntPtr)i, out var caps, (uint)Marshal.SizeOf<WAVEINCAPS>()) == 0)
@@ -38,6 +39,7 @@ public sealed class Microphone : IDisposable
     public string? Start(int device = -1)
     {
         if (_running) return null;
+        if (!OperatingSystem.IsWindows()) return "no microphone found"; // recording is Windows only so far
         var fmt = new WAVEFORMATEX { wFormatTag = 1, nChannels = 1, nSamplesPerSec = Rate, wBitsPerSample = 16, nBlockAlign = 2, nAvgBytesPerSec = Rate * 2 };
         var r = waveInOpen(out _handle, device < 0 ? WAVE_MAPPER : (uint)device, ref fmt, IntPtr.Zero, IntPtr.Zero, 0);
         if (r != 0) return r == 2 || r == 6 ? "no microphone found" : $"the microphone couldn't be opened (error {r})";

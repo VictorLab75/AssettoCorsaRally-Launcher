@@ -1,0 +1,13 @@
+# The pictures to take:   name | width x height | note shown on screen
+# name = the file name (letters, digits, _ and - only, each name once). The sizes are the stock ones: keep them.
+# Change the names to your stage, and delete or add variant lines.
+
+T_MyStage_FullForward    | 1720 x 448  | banner of the Full Forward variant
+T_MyStage_FullReverse    | 1720 x 448  | banner of the Full Reverse variant
+T_MyStage_Cut1Forward    | 1720 x 448  | banner of the Cut 1 Forward variant
+T_MyStage_Cut1Reverse    | 1720 x 448  | banner of the Cut 1 Reverse variant
+T_MyStage_Cut2Forward    | 1720 x 448  | banner of the Cut 2 Forward variant
+T_MyStage_Cut2Reverse    | 1720 x 448  | banner of the Cut 2 Reverse variant
+T_MyStageBackground      | 1325 x 922  | background of the stage
+T_MyRallyRally           | 406 x 737   | portrait of the location (only for a new location)
+T_MyStageTrackBkgWide    | 7680 x 2160 | loading screen

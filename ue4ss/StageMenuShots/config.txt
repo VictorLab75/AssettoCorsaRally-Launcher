@@ -1,0 +1,17 @@
+# StageMenuShots keys and options. Change a value, save, restart the game.
+# Key names are UE4SS's: F1..F12, NUM_ONE, A, ... Another mod using the same key reacts too: pick free ones.
+key_next = F5
+key_previous = F6
+key_shoot = F7
+key_save_shot = F8
+key_forget = DEL
+key_load = HOME
+key_save = END
+
+# The game's own switch for the Photo Mode camera: 0 = stock (leashed to the car), 1 = fly anywhere, 2 = also through objects
+unlock_camera = 2
+
+# On-screen name and yellow capture frame (never in the pictures)
+show_label = true
+show_frame = true
+label_font_size = 22

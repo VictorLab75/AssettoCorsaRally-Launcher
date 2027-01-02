@@ -18,7 +18,10 @@ public static class ToolsLocator
     public static string MappingsStore => Path.Combine(StoreDir, "mappings");
     public static string OodleStore => Path.Combine(StoreDir, "oodle");
 
-    static readonly string[] OodleNames = ["oodle-data-shared.dll", "oo2core_9_win64.dll", "oo2core_8_win64.dll", "oo2core_7_win64.dll"];
+    /// <summary>The runtime's name in the store: what the download brings for this system.</summary>
+    internal static string OodleStoreName => OperatingSystem.IsWindows() ? "oodle-data-shared.dll" : "liboodle-data-shared.so";
+
+    static readonly string[] OodleNames = !OperatingSystem.IsWindows() ? ["liboodle-data-shared.so"] : ["oodle-data-shared.dll", "oo2core_9_win64.dll", "oo2core_8_win64.dll", "oo2core_7_win64.dll"];
 
     public sealed record Result(string? Usmap, string? Oodle, List<string> Log)
     {
@@ -74,6 +77,9 @@ public static class ToolsLocator
         return Directory.Exists(d) ? d : null;
     }
 
+    /// <summary>An Oodle runtime was left out (for the log: a report then says which one).</summary>
+    public static event Action<string>? Refused;
+
     /// <param name="ignoreSettings">Skip the paths already in the settings (a fresh search; the results still go into them).</param>
     public static Result Discover(GameInstall game, LauncherSettings settings, Action<string>? progress = null,
         bool ignoreSettings = false)
@@ -88,6 +94,12 @@ public static class ToolsLocator
         foreach (var c in OodleCandidates(game, search).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!File.Exists(c)) continue;
+            if (!OodleProbe.Safe(c, game.PaksDir, out var why))
+            {
+                Say(L.F("Oodle: {0} did not load ({1})", c, why));
+                Refused?.Invoke($"Oodle: {c} is left out: {why}");
+                continue;
+            }
             if (ContentReader.TryInitOodle(c, out var err)) { oodle = c; Say($"Oodle: {c}"); break; }
             Say(L.F("Oodle: {0} did not load ({1})", c, err));
         }
@@ -124,9 +136,11 @@ public static class ToolsLocator
     /// CUE4Parse's own downloader) into the store, proves it loads and points the settings at it.
     /// Only ever called from a button the player clicks: the launcher never downloads it by itself.
     /// </summary>
-    public static async Task<(bool ok, string message)> DownloadOodleAsync(LauncherSettings settings, CancellationToken ct = default)
+    /// <param name="game">its files are what the runtime is tried on, in a second process: one built for newer processors crashes
+    /// on this PC, and would close the launcher</param>
+    public static async Task<(bool ok, string message)> DownloadOodleAsync(LauncherSettings settings, GameInstall? game, CancellationToken ct = default)
     {
-        var target = Path.Combine(OodleStore, "oodle-data-shared.dll");
+        var target = Path.Combine(OodleStore, OodleStoreName);
         var part = target + ".download";
         try
         {
@@ -137,6 +151,7 @@ public static class ToolsLocator
             if (!await CUE4Parse.Compression.OodleHelper.DownloadOodleDllFromOodleUEAsync(http, part, ct) || !File.Exists(part))
                 return (false, L.T("The Oodle download failed (no connection, or GitHub didn't answer). Try again later."));
             File.Move(part, target, overwrite: true); // nothing loaded it: no runtime worked before this
+            if (game != null && await Task.Run(() => TryDownload(target, game), ct) is { } refused) return (false, refused);
             if (!ContentReader.TryInitOodle(target, out var err))
             {
                 try { File.Delete(target); } catch { }
@@ -151,6 +166,24 @@ public static class ToolsLocator
         finally { try { if (File.Exists(part)) File.Delete(part); } catch { } }
     }
 
+    /// <summary>Tries the downloaded runtime in a second process; one that fails is deleted. Null: it works; else what to say.</summary>
+    internal static string? TryDownload(string target, GameInstall game)
+    {
+        if (OodleProbe.Safe(target, game.PaksDir, out var why)) return null;
+        try { File.Delete(target); } catch { }
+        Refused?.Invoke($"Oodle: the download is left out: {why} ({ProblemReport.Processor()})");
+        return NoAvx2 ? NeedsAvx2() : L.F("The downloaded Oodle runtime did not load ({0}).", why);
+    }
+
+    /// <summary>OodleUE builds its whole runtime for processors with AVX2 (its build/data/Build.cmake, every release): on one
+    /// without it, it crashes with 0xC000001D, an illegal instruction (player report 2026-12-26).</summary>
+    static bool NoAvx2 => System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64
+                          && !System.Runtime.Intrinsics.X86.Avx2.IsSupported;
+
+    /// <summary>Other games' older Oodle asks the processor what it can do first.</summary>
+    static string NeedsAvx2() => L.T("This PC's processor has no AVX2, which the downloaded Oodle needs: it can't be used here.")
+        + (OperatingSystem.IsWindows() ? " " + L.T("An oo2core_9_win64.dll from another game may work: give its path in Settings.") : "");
+
     /// <summary>
     /// Copies a proven usmap into the store as &lt;buildid&gt;.usmap (+ a sidecar naming its source) and points the
     /// settings at the store folder, so the next build looks for its own file.
@@ -160,10 +193,7 @@ public static class ToolsLocator
         var kept = Keep(usmap, MappingsStore, (game.BuildId ?? "unknown") + ".usmap");
         try
         {
-            File.WriteAllText(Path.ChangeExtension(kept, ".json"), JsonSerializer.Serialize(new
-            {
-                buildId = game.BuildId, source, checkedAt = DateTime.UtcNow,
-            }, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(Path.ChangeExtension(kept, ".json"), JsonFiles.Object([("buildId", game.BuildId), ("source", source), ("checkedAt", DateTime.UtcNow.ToString("O"))]));
         }
         catch (IOException) { /* the sidecar is only a note */ }
         settings.Usmap = MappingsStore;

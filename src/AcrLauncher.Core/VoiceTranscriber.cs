@@ -42,11 +42,11 @@ public sealed partial class VoiceTranscriber : IDisposable
             samples.CopyTo(padded, 0);
             samples = padded;
         }
-        await _gate.WaitAsync(ct);
+        await _gate.WaitAsync(ct).ConfigureAwait(false); // never waits for the caller's thread: Dispose may be blocking it
         try
         {
             var sb = new StringBuilder();
-            await foreach (var seg in _processor.ProcessAsync(samples, ct))
+            await foreach (var seg in _processor.ProcessAsync(samples, ct).ConfigureAwait(false))
                 sb.Append(seg.Text);
             return Clean(sb.ToString());
         }
@@ -56,6 +56,7 @@ public sealed partial class VoiceTranscriber : IDisposable
     /// <summary>Drops Whisper's non-speech marks: [BLANK_AUDIO], (wind blowing), *music*.</summary>
     public static string Clean(string text) => Spaces().Replace(Marks().Replace(text, " "), " ").Trim();
 
+    /// <summary>Waits for the clip being read, which can take seconds: not for the window's thread.</summary>
     public void Dispose()
     {
         _gate.Wait();
@@ -68,7 +69,7 @@ public sealed partial class VoiceTranscriber : IDisposable
 }
 
 /// <summary>A dictation: records until stopped and transcribes again every ~0.6 s, so the words show up as they
-/// are said. <see cref="Heard"/> fires with the text so far (and once more, final, after <see cref="StopAsync"/>).</summary>
+/// are said. <see cref="Heard"/> fires with the text so far; <see cref="StopAsync"/> returns the final one.</summary>
 public sealed class VoiceDictation : IDisposable
 {
     readonly VoiceTranscriber _whisper;
@@ -81,7 +82,9 @@ public sealed class VoiceDictation : IDisposable
 
     public VoiceDictation(VoiceTranscriber whisper) => _whisper = whisper;
 
-    public event Action<string, bool>? Heard; // text, final
+    public event Action<string>? Heard;
+    /// <summary>The longest a call can be was reached: nothing more is read, the owner stops the dictation.</summary>
+    public event Action? Full;
     public float Level
     {
         get
@@ -136,15 +139,16 @@ public sealed class VoiceDictation : IDisposable
         {
             try { await Task.Delay(600, _cts.Token); } catch (OperationCanceledException) { break; }
             var clip = Snapshot();
-            if (clip.Length >= MaxSeconds * Microphone.Rate) { TooLong = true; break; }
+            if (clip.Length >= MaxSeconds * Microphone.Rate) { TooLong = true; Full?.Invoke(); break; }
             if (clip.Length - done < Microphone.Rate / 5) continue;
             done = clip.Length;
             try
             {
                 var text = await _whisper.TranscribeAsync(clip, _cts.Token);
-                if (!_cts.IsCancellationRequested) Heard?.Invoke(text, false);
+                if (!_cts.IsCancellationRequested) Heard?.Invoke(text);
             }
             catch (OperationCanceledException) { break; }
+            catch (Exception) { } // only the preview: the loop goes on for the time limit, the final reading tells the error
         }
     }
 
@@ -152,12 +156,10 @@ public sealed class VoiceDictation : IDisposable
     public async Task<string> StopAsync()
     {
         _cts.Cancel();
-        if (_loop != null) { try { await _loop; } catch { } }
+        if (_loop != null) { try { await _loop.ConfigureAwait(false); } catch { } }
         var clip = _fake != null ? Snapshot() : _mic.Stop();
         if (clip.Length > MaxSeconds * Microphone.Rate) clip = clip[..(MaxSeconds * Microphone.Rate)];
-        var text = await _whisper.TranscribeAsync(clip);
-        Heard?.Invoke(text, true);
-        return text;
+        return await _whisper.TranscribeAsync(clip).ConfigureAwait(false);
     }
 
     public void Dispose()

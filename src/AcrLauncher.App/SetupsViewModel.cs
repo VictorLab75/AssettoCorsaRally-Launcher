@@ -15,6 +15,11 @@ public sealed class SetupCarItem : Observable
     public required string Row { get; init; }
     public required string Title { get; init; }
     public required string Subtitle { get; init; }
+    public string Brand { get; init; } = "";
+    public bool HasBrand => Brand != "";
+    /// <summary>What the search box looks in: names (the user's and the game's), brand, class, the player's setups.</summary>
+    public string SearchText { get; init; } = "";
+    public bool IsShown { get; set { field = value; Raise(); } } = true;
     public required IReadOnlyList<SetupItem> Setups { get; init; }
     public string CountText => L.N(Setups.Count, "{0} setup", "{0} setups");
     public Bitmap? Bitmap { get; set { field = value; Raise(); } }
@@ -22,6 +27,11 @@ public sealed class SetupCarItem : Observable
     public bool IsOpen { get; set { field = value; Raise(); Raise(nameof(Glyph)); } }
     public string Glyph => IsOpen ? "▾" : "▸";
     public ICommand? Toggle { get; set; }
+    /// <summary>What the list can be sorted by.</summary>
+    public string Class { get; init; } = "";
+    public int ClassOrder { get; init; } = int.MaxValue;
+    public bool HasUserSetups { get; init; }
+    public bool IsFavorite { get; set { field = value; Raise(); } }
 }
 
 public sealed class SetupItem : Observable
@@ -58,9 +68,19 @@ public sealed class SetupRow : Observable
     public required SetupsViewModel Owner { get; init; }
     public required string Key { get; init; }
     public required string Label { get; init; }
+    public string LabelUpper => Label.ToUpper(CultureInfo.CurrentCulture);
     public required SetupValueKind Kind { get; init; }
     public required string Unit { get; init; }
     public string? Tip { get; init; }
+    /// <summary>The description pane's lines under the setting's name: its state (changed, out of range, missing), its
+    /// range and default, then what it does in the game's words.</summary>
+    public string? StateNote => StateTip == Tip ? null : StateTip;
+    public string FactsText => string.Join("\n", new[]
+    {
+        Range is { Min: null, Max: null } or null || !IsNumber ? "" : RangeTip,
+        DefaultText == "" ? "" : DefaultRaw == null && DefaultTip is { } why ? why : char.ToUpper(DefaultText[0], CultureInfo.CurrentCulture) + DefaultText[1..],
+    }.Where(t => t != ""));
+    public string About => (Tip ?? "").Trim();
 
     // range (null bound = the game data doesn't give one)
     public SetupRange? Range
@@ -73,16 +93,20 @@ public sealed class SetupRow : Observable
             RaiseState();
         }
     }
+    /// <summary>The game shows some numbers higher than it stores them. Raw, Saved and Range keep the stored ones.</summary>
+    int Shift => SetupLabels.ShownFrom(Key);
+    string Show(string? raw) => Shift != 0 && Number(raw ?? "") is { } d
+        ? Owner.ShowValue((d + Shift).ToString(CultureInfo.InvariantCulture), Unit) : Owner.ShowValue(raw, Unit);
     // The box's bounds always take in the current value: a saved value outside the range must not be pulled in
     // (and so changed) just by showing it. The range itself is enforced when a value is edited (Snap).
-    public decimal Minimum => Math.Min(Range?.Min is { } m ? (decimal)m : -1_000_000_000m, EditValue ?? decimal.MaxValue);
-    public decimal Maximum => Math.Max(Range?.Max is { } m ? (decimal)m : 1_000_000_000m, EditValue ?? decimal.MinValue);
+    public decimal Minimum => Math.Min(Range?.Min is { } m ? (decimal)m + Shift : -1_000_000_000m, EditValue ?? decimal.MaxValue);
+    public decimal Maximum => Math.Max(Range?.Max is { } m ? (decimal)m + Shift : 1_000_000_000m, EditValue ?? decimal.MinValue);
     /// <summary>Arrow step: the game's step; without one, 1 for whole numbers and 0.01 otherwise (typing is free).</summary>
     public decimal Increment => Range?.Step is { } s and > 0 ? (decimal)s : Kind == SetupValueKind.Integer ? 1m : 0.01m;
     public string RangeText => Range is not { Kind: SetupValueKind.Float or SetupValueKind.Integer } r ? ""
-        : r.Min == null && r.Max == null ? L.T("no range") : $"{Num(r.Min) ?? L.T("no min")} – {Num(r.Max) ?? L.T("no max")}";
+        : r.Min == null && r.Max == null ? L.T("no range") : $"{Num(r.Min + Shift) ?? L.T("no min")} – {Num(r.Max + Shift) ?? L.T("no max")}";
     public string RangeTip => Range is not { } r ? ""
-        : L.F("The game's range on this surface: {0} to {1}", Num(r.Min) ?? L.T("no minimum"), Num(r.Max) ?? L.T("no maximum"))
+        : L.F("The game's range on this surface: {0} to {1}", Num(r.Min + Shift) ?? L.T("no minimum"), Num(r.Max + Shift) ?? L.T("no maximum"))
           + (r.Step is { } s ? L.F(", in steps of {0}", Num(s)) : "")
           + (r.Min == null || r.Max == null ? L.T(". A bound the game data leaves out isn't enforced.") : ".");
 
@@ -90,16 +114,48 @@ public sealed class SetupRow : Observable
     public string Raw { get; private set; } = "";
     public string Saved { get; set; } = "";
     public bool Editable { get; init; }
-    /// <summary>A number or on/off setting (the kind that can be changed); parts and gear sets are fixed here.</summary>
-    public bool Adjustable => Kind is SetupValueKind.Float or SetupValueKind.Integer or SetupValueKind.Bool
+    /// <summary>A setting that can be changed: a number, on/off, or a part or gear set with more than one choice.</summary>
+    public bool Adjustable => HasChoice || Kind is SetupValueKind.Float or SetupValueKind.Integer or SetupValueKind.Bool
                               && (Raw == "" || Kind == SetupValueKind.Bool || Number(Raw) != null);
+
+    // parts and gears: what the game offers for this car, surface and (calipers, pads) the part they go on
+    IReadOnlyList<SetupOption> _options = [];
+    bool _settingOptions;
+    public IReadOnlyList<SetupOption> Options => _options;
+    public IReadOnlyList<string> OptionNames { get; private set; } = [];
+    bool HasChoice => Kind == SetupValueKind.List && _options.Count > (Raw == "" ? 0 : 1);
+    public bool IsList => Editable && HasChoice;
+    /// <summary>The picked option; the box's own resets (its list changed) are not picks.</summary>
+    public int OptionIndex
+    {
+        get => _options.ToList().FindIndex(o => o.Raw.Equals(Raw, StringComparison.OrdinalIgnoreCase));
+        set
+        {
+            if (_settingOptions || value < 0 || value >= _options.Count || value == OptionIndex) return;
+            Owner.Pick(this, _options[value]);
+        }
+    }
+
+    /// <summary>The game's choices. A value outside them (a mod's own part) stays listed, first.</summary>
+    public void SetOptions(IReadOnlyList<SetupOption> options)
+    {
+        if (options.Count > 0 && Raw != "" && !options.Any(o => o.Raw.Equals(Raw, StringComparison.OrdinalIgnoreCase)))
+            options = [new SetupOption(Raw, Owner.ShowValue(Raw, "")), .. options];
+        if (_options.SequenceEqual(options)) return;
+        _settingOptions = true;
+        _options = options;
+        OptionNames = options.Select(o => o.Name).ToList();
+        foreach (var n in new[] { nameof(Options), nameof(OptionNames), nameof(IsList), nameof(IsText), nameof(DefaultText), nameof(HasArrows) }) Raise(n);
+        _settingOptions = false;
+        Raise(nameof(OptionIndex)); Raise(nameof(CanLess)); Raise(nameof(CanMore));
+    }
 
     // the game's default on the surface picked under "Setup for" (null = the game data doesn't give one)
     public string? DefaultRaw { get; set { field = value; Raise(nameof(DefaultText)); Raise(nameof(DefaultTip)); } }
     public string DefaultSurface { get; set { field = value; Raise(nameof(DefaultTip)); } } = "";
     static bool RawIsOn(string raw) => raw.Trim() is "1" or "true" or "True";
     public string DefaultText => !Adjustable ? "" : DefaultRaw == null ? L.T("no default")
-        : L.F("default {0}", Kind == SetupValueKind.Bool ? (RawIsOn(DefaultRaw) ? L.T("on") : L.T("off")) : Owner.ShowValue(DefaultRaw, Unit));
+        : L.F("default {0}", Kind == SetupValueKind.Bool ? (RawIsOn(DefaultRaw) ? L.T("on") : L.T("off")) : Show(DefaultRaw));
     public string? DefaultTip => DefaultRaw == null
         ? L.F("The game data has no {0} default for this (worked out while the game runs).", DefaultSurface)
         : null; // "default x" says it
@@ -108,13 +164,15 @@ public sealed class SetupRow : Observable
     public bool HasSlider => IsNumber && Range is { Min: { } lo, Max: { } hi } && hi > lo;
     public double SliderMin => (double)Minimum;
     public double SliderMax => (double)Maximum;
-    public double SliderValue => EditValue is { } v ? (double)v : Range?.Min ?? 0;
+    public double SliderValue => EditValue is { } v ? (double)v : Range?.Min + Shift ?? 0;
     /// <summary>A slider move (already on the game's step).</summary>
-    public void Slide(double v) => Owner.Edit(this, v);
+    public void Slide(double v) => Owner.Edit(this, v - Shift);
     public bool IsNumber => Editable && Kind is SetupValueKind.Float or SetupValueKind.Integer && (Raw == "" || Number(Raw) != null);
     public bool IsBool => Editable && Kind == SetupValueKind.Bool;
-    public bool IsText => !IsNumber && !IsBool;
-    public string Text => Raw == "" ? L.T("not in the game data") : Owner.ShowValue(Raw, Unit);
+    public bool HasUnit => IsNumber && Unit != "";
+    public bool IsValue => IsNumber || IsBool;
+    public bool IsText => !IsValue && !IsList;
+    public string Text => Raw == "" ? L.T("not in the game data") : Show(Raw);
     public bool Missing => Raw == "";
     /// <summary>Set when the game data has no value and it was taken from one of the player's setups.</summary>
     public string FilledFrom { get; init; } = "";
@@ -122,8 +180,8 @@ public sealed class SetupRow : Observable
 
     public decimal? EditValue
     {
-        get => Number(Raw) is { } d ? (decimal)d : null;
-        set { if (value is { } v) Owner.Edit(this, (double)v, byHand: true); }
+        get => Number(Raw) is { } d ? (decimal)d + Shift : null;
+        set { if (value is { } v) Owner.Edit(this, (double)v - Shift, byHand: true); }
     }
     public bool IsOn
     {
@@ -131,18 +189,33 @@ public sealed class SetupRow : Observable
         set => Owner.Edit(this, value ? 1 : 0);
     }
 
+    // the arrows either side of the value, as in the game: the step before or after; none left = no arrow
+    public bool HasArrows => IsNumber || IsBool || IsList;
+    public string OnText => L.T(IsOn ? "on" : "off") is { Length: > 0 } t ? char.ToUpper(t[0], CultureInfo.CurrentCulture) + t[1..] : "";
+    public bool CanLess => IsList ? OptionIndex > 0 : IsBool ? IsOn : IsNumber && (Range?.Min is not { } m || Number(Raw) is not { } d || d > m + 1e-9);
+    public bool CanMore => IsList ? OptionIndex < _options.Count - 1 : IsBool ? !IsOn : IsNumber && (Range?.Max is not { } m || Number(Raw) is not { } d || d < m - 1e-9);
+    public ICommand Less => field ??= new Command(() => Step(-1));
+    public ICommand More => field ??= new Command(() => Step(1));
+    void Step(int by)
+    {
+        if (by < 0 ? !CanLess : !CanMore) return;
+        if (IsList) OptionIndex += by;
+        else if (IsBool) IsOn = by > 0;
+        else Owner.Edit(this, (Number(Raw) ?? Range?.Min ?? 0) + by * (double)Increment);
+    }
+
     public bool Changed => Raw != Saved;
     public bool OutOfRange => Range != null && Number(Raw) is { } d && (d < Range.Min - 1e-9 || d > Range.Max + 1e-9);
     public IBrush ValueBrush => OutOfRange || Missing ? Bad : Changed ? Accent : Normal;
     public string? StateTip => Missing ? L.T("The game data has no value for this (the game works it out while running).") + (IsText ? "" : L.T(" Set one to save this setup."))
         : OutOfRange ? L.F("Outside the game's range for this car ({0}).", RangeText)
-        : Changed ? L.F("Changed (was {0}).", Owner.ShowValue(Saved, Unit))
+        : Changed ? L.F("Changed (was {0}).", Show(Saved))
         : FilledFrom != "" ? L.F("Not in the game data: taken from your setup \"{0}\".", FilledFrom) : Tip;
 
     public void SetRaw(string raw)
     {
         Raw = raw;
-        foreach (var n in new[] { nameof(Raw), nameof(Minimum), nameof(Maximum), nameof(EditValue), nameof(IsOn), nameof(Text),
+        foreach (var n in new[] { nameof(Raw), nameof(Minimum), nameof(Maximum), nameof(EditValue), nameof(IsOn), nameof(Text), nameof(OptionIndex),
                      nameof(SliderMin), nameof(SliderMax), nameof(SliderValue) }) Raise(n);
         RaiseState();
     }
@@ -150,7 +223,8 @@ public sealed class SetupRow : Observable
     void RaiseState()
     {
         Raise(nameof(Changed)); Raise(nameof(OutOfRange)); Raise(nameof(ValueBrush)); Raise(nameof(StateTip));
-        Raise(nameof(Missing));
+        Raise(nameof(Missing)); Raise(nameof(OnText)); Raise(nameof(CanLess)); Raise(nameof(CanMore));
+        Raise(nameof(StateNote)); Raise(nameof(FactsText));
     }
 
     static double? Number(string s) =>
@@ -158,10 +232,44 @@ public sealed class SetupRow : Observable
     static string? Num(double? d) => d?.ToString("0.######", CultureInfo.CurrentCulture);
 }
 
-public sealed class SetupSection
+/// <summary>A box of settings on a tab (Front Left, Gears…).</summary>
+public sealed class SetupBox
 {
     public required string Title { get; init; }
+    public string TitleUpper => Title.ToUpper(CultureInfo.CurrentCulture);
     public required IReadOnlyList<SetupRow> Rows { get; init; }
+}
+
+/// <summary>A tab of the setup, laid out as the game's page: its boxes around the car (seen from above, or from the side).</summary>
+public sealed class SetupTab(string id, string title, bool top, Action<SetupTab> pick) : Observable
+{
+    public string Id => id;
+    public string Title => title;
+    public string TitleUpper => title.ToUpper(CultureInfo.CurrentCulture);
+    /// <summary>What the tab is about, in the game's words: shown while no setting is pointed at.</summary>
+    public string About { get; init; } = "";
+    /// <summary>The car is seen from above; else from the side.</summary>
+    public bool CarFromAbove => top;
+    /// <summary>Where its picture goes: between the boxes, beside them (Gearbox) or under them.</summary>
+    public bool CarInMiddle => top || id == "Brakes";
+    public bool CarBeside => id == "Gearbox";
+    public bool CarBelow => !CarInMiddle && !CarBeside;
+    public IReadOnlyList<SetupBox> Left { get; init; } = [];
+    public IReadOnlyList<SetupBox> Middle { get; init; } = [];
+    public IReadOnlyList<SetupBox> Right { get; init; } = [];
+    public bool IsEmpty => Left.Count + Middle.Count + Right.Count == 0;
+    public string EmptyText { get; init; } = "";
+    /// <summary>A value on it was changed and isn't saved.</summary>
+    public bool HasChanges { get; set { field = value; Raise(); } }
+    public bool IsOn { get; set { field = value; Raise(); } }
+    public ICommand Pick => new Command(() => pick(this));
+}
+
+/// <summary>A surface, weather or tag that can be ticked on a setup.</summary>
+public sealed class SetupMark(string label, Func<bool> isOn, Action<bool> set) : Observable
+{
+    public string Label => label;
+    public bool IsOn { get => isOn(); set { if (value != isOn()) set(value); Raise(); } }
 }
 
 public sealed partial class SetupsViewModel : Observable
@@ -171,8 +279,10 @@ public sealed partial class SetupsViewModel : Observable
     readonly LauncherSettings _settings;
     SetupLabels? _labels;
     CarSetupFile? _file;
-    /// <summary>Setups with value edits not written yet → their values as last saved.</summary>
-    readonly Dictionary<CarSetup, List<KeyValuePair<string, string>>> _unsaved = [];
+    /// <summary>Setups with edits not written yet → themselves as last saved.</summary>
+    readonly Dictionary<CarSetup, CarSetup> _unsaved = [];
+    /// <summary>A new setup → the name of the game default it was started from (its surfaces can be changed since).</summary>
+    readonly Dictionary<CarSetup, string> _startedFrom = [];
     /// <summary>Setups made from a game default this session and not saved yet.</summary>
     readonly HashSet<CarSetup> _new = [];
     (string car, string name)? _reselect;
@@ -186,7 +296,9 @@ public sealed partial class SetupsViewModel : Observable
         _gameRunning = gameRunning;
         _settings = settings;
         content.SetupLabelsLoaded += l => { _labels = l; Fill(Selected?.Setup); };
-        content.Loaded += () => Fill(Selected?.Setup); // car and stage names arrived
+        content.Loaded += () => { _carOf = null; Fill(Selected?.Setup); }; // car and stage names arrived
+        content.NamesChanged += () => Fill(Selected?.Setup);
+        content.FavoritesChanged += cars => { if (cars) OnFavorites(); };
     }
 
     public ObservableCollection<SetupCarItem> Cars { get; } = [];
@@ -203,9 +315,11 @@ public sealed partial class SetupsViewModel : Observable
 
     // --- the selected setup ---
     public string SelName => Selected?.Setup.Name ?? "";
+    public string SelCarUpper => SelCar.ToUpper(CultureInfo.CurrentCulture);
     public string SelCar => Selected == null ? "" : CarName(Selected.Setup.Car);
     public string SelStage => Selected == null ? "" : StageName(Selected.Setup.Track);
     public bool SelIsUser => Selected is { IsDefault: false };
+    public bool SelIsDefault => Selected is { IsDefault: true };
     public string SelMeta => Selected == null ? "" : Selected.IsDefault
         ? L.F("The game's default {0} setup for this car, from its presets. Change a value to start a new setup from it.", Selected.Setup.Surfaces.FirstOrDefault() is { } fs ? _content.SurfaceName(fs) : "")
         : Selected.IsNew ? L.T("Made from a game default. Not in the game's save until you press Save.")
@@ -216,9 +330,120 @@ public sealed partial class SetupsViewModel : Observable
         Selected.Setup.GameVersion != "" ? L.F("game {0}", Selected.Setup.GameVersion) : "",
     }.Where(t => t != ""));
     public string SelSurfaces => Selected == null ? "" : List(Selected.Setup.Surfaces.Select(_content.SurfaceName));
-    public string SelWeathers => Selected == null ? "" : List(Selected.Setup.Weathers.Select(Split));
-    public string SelTags => Selected == null ? "" : List(Selected.Setup.Tags.Select(t => Split(t.Replace("_Tag", ""))));
-    public IReadOnlyList<SetupSection> Sections { get; private set; } = [];
+    public string SelWeathers => Selected == null ? "" : List(Selected.Setup.Weathers.Select(WeatherName));
+    public string SelTags => Selected == null ? "" : List(Selected.Setup.Tags.Select(TagName));
+
+    // --- surfaces, weather and tags: ticked as on the game's "save new preset" box (at most 5 of each) ---
+    const int MostMarks = 5;
+    static readonly string[] Surfaces = ["Gravel", "Tarmac", "Snow"]; // DT_SurfaceTypes
+    static readonly string[] Weathers = // DT_WeatherTypes
+        ["Clear", "LightClouds", "HeavyClouds", "LightRain", "HeavyRain", "Storm", "LightFog", "HeavyFog", "LightSnow", "HeavySnow", "Blizzard"];
+    public IReadOnlyList<SetupMark> SurfaceMarks { get; private set; } = [];
+    public IReadOnlyList<SetupMark> WeatherMarks { get; private set; } = [];
+    public IReadOnlyList<SetupMark> TagMarks { get; private set; } = [];
+    public bool CanMark => Selected != null && _file is { CanWrite: true };
+
+    void BuildMarks()
+    {
+        SurfaceMarks = Marks(Surfaces, _content.SurfaceName, s => s.Surfaces);
+        WeatherMarks = Marks(Weathers, WeatherName, s => s.Weathers);
+        TagMarks = Marks(_labels?.Tags.Select(t => t.Key) ?? [], TagName, s => s.Tags);
+        foreach (var n in new[] { nameof(SurfaceMarks), nameof(WeatherMarks), nameof(TagMarks), nameof(CanMark) }) Raise(n);
+    }
+
+    /// <summary>The game's choices, then any the setup has that the game doesn't list.</summary>
+    IReadOnlyList<SetupMark> Marks(IEnumerable<string> known, Func<string, string> name, Func<CarSetup, List<string>> of)
+    {
+        if (Selected == null) return [];
+        var all = known.ToList();
+        all.AddRange(of(Selected.Setup).Where(x => !all.Contains(x, StringComparer.OrdinalIgnoreCase)));
+        return all.Select(k => new SetupMark(name(k), () => Selected != null && of(Selected.Setup).Contains(k, StringComparer.OrdinalIgnoreCase),
+            on => Mark(of, k, all, on))).ToList();
+    }
+
+    void Mark(Func<CarSetup, List<string>> of, string key, List<string> order, bool on)
+    {
+        if (Selected == null) return;
+        if (on && of(Selected.Setup).Count >= MostMarks) { Status = L.F("The game takes {0} of these at most.", MostMarks); return; }
+        if (StartEdit() is not { } s) return;
+        var list = of(s);
+        if (on) list.Add(key); else list.RemoveAll(x => x.Equals(key, StringComparison.OrdinalIgnoreCase));
+        list.Sort((a, b) => order.FindIndex(o => o.Equals(a, StringComparison.OrdinalIgnoreCase)) - order.FindIndex(o => o.Equals(b, StringComparison.OrdinalIgnoreCase)));
+        EndEdit(s);
+        foreach (var n in new[] { nameof(SelSurfaces), nameof(SelWeathers), nameof(SelTags) }) Raise(n);
+    }
+
+    static string WeatherName(string row) => row switch
+    {
+        "Clear" => L.T("Clear"), "LightClouds" => L.T("Light clouds"), "HeavyClouds" => L.T("Heavy clouds"),
+        "LightRain" => L.T("Light rain"), "HeavyRain" => L.T("Heavy rain"), "Storm" => L.T("Storm"),
+        "LightFog" => L.T("Light fog"), "HeavyFog" => L.T("Heavy fog"), "LightSnow" => L.T("Light snow"),
+        "HeavySnow" => L.T("Heavy snow"), "Blizzard" => L.T("Blizzard"), _ => Split(row),
+    };
+    string TagName(string row) => _labels?.Tags.FirstOrDefault(t => t.Key.Equals(row, StringComparison.OrdinalIgnoreCase)).Value ?? Split(row.Replace("_Tag", ""));
+
+    // --- the tabs ---
+    public IReadOnlyList<SetupTab> Tabs { get; private set; } = [];
+    public SetupTab? Tab { get; private set; }
+    string _tabId = "Gearbox";
+    /// <summary>The setting under the mouse (or being typed in): the description pane shows it.</summary>
+    public SetupRow? Hovered { get; set { if (field == value) return; field = value; Raise(); Raise(nameof(HasHovered)); } }
+    public bool HasHovered => Hovered != null;
+
+    // the car between the boxes: the game's own pictures of it, from above and from the side
+    Bitmap? _carTop, _carSide;
+    int _carRun;
+    string? _carOf;
+    public Bitmap? CarPicture => Tab is { CarFromAbove: true } ? _carTop ?? _carSide : _carSide ?? _carTop;
+    /// <summary>The car from the side, blurred: behind the page, as the game has the car itself there.</summary>
+    public Bitmap? CarBlur { get; private set { field = value; Raise(); } }
+    async Task LoadCarAsync(string? row)
+    {
+        var card = row == null ? null : _content.AllCars.FirstOrDefault(c => string.Equals(c.Row, row, StringComparison.OrdinalIgnoreCase));
+        if (_carOf != null && _carOf == row) return;
+        var run = ++_carRun;
+        _carOf = card == null ? null : row;
+        _carTop = _carSide = null;
+        CarBlur = null;
+        Raise(nameof(CarPicture));
+        if (card?.Car is not { } car) return;
+        ContentImage? Of(string kind) => car.Images.FirstOrDefault(i => i.Kind.EndsWith(kind, StringComparison.OrdinalIgnoreCase));
+        var side = (Of("Left") ?? Of("Car")) is { } l ? await _content.LoadImageAsync(l, 640) : null;
+        var top = Of("Top") is { } t ? await _content.LoadImageAsync(t, 640) : null;
+        if (run != _carRun) return;
+        (_carTop, _carSide) = (top, side);
+        Raise(nameof(CarPicture));
+        if ((side ?? top) is not { } sharp) return;
+        Bitmap? blur = null;
+        try { blur = await Task.Run(() => ContentViewModel.Blurred(sharp)); }
+        catch (Exception ex) { App.LogError(ex); } // no backdrop then
+        if (run == _carRun) CarBlur = blur;
+    }
+
+    /// <summary>The tab last opened; it changes only when another one is, not when the tabs are built again.</summary>
+    public string OpenedTab => _tabId;
+    void ShowTab(SetupTab? tab)
+    {
+        Tab = tab;
+        if (tab != null && tab.Id != _tabId) { _tabId = tab.Id; Raise(nameof(OpenedTab)); }
+        foreach (var t in Tabs) t.IsOn = t == tab;
+        Hovered = null;
+        Raise(nameof(Tab)); Raise(nameof(CarPicture));
+    }
+
+    /// <summary>The game's setup page (DA_CarSetup, WB_…Layout): its tabs in order, whether the car is seen from above, and
+    /// the boxes left of it, in the middle and right of it, from the top down.</summary>
+    static readonly (string Id, bool Top, string[] Left, string[] Middle, string[] Right)[] Layout =
+    [
+        ("Gearbox", false, ["GearboxMain", "GearboxGears"], [], []),
+        ("Suspensions", true, ["FrontLeft", "RearLeft"], [], ["FrontRight", "RearRight"]),
+        ("Dampers", true, ["FrontLeft", "RearLeft"], [], ["FrontRight", "RearRight"]),
+        ("Axles", false, ["Front"], [], ["Rear"]),
+        ("Differentials", false, ["Front"], ["Centre"], ["Rear"]),
+        ("Wheels", true, ["FrontLeft", "RearLeft"], ["Steering"], ["FrontRight", "RearRight"]),
+        ("Brakes", false, ["FrontLeft", "RearLeft"], ["BrakesMain"], ["FrontRight", "RearRight"]),
+        ("Other", false, ["Lights"], ["Aerodynamic"], ["Electronic"]),
+    ];
 
     // --- "Setup for": the surface whose ranges (the car's base ranges with that surface's overrides) and defaults apply ---
     CarSetupRanges? CarRanges => Selected == null ? null : _labels?.Ranges.GetValueOrDefault(Selected.Setup.Car);
@@ -247,6 +472,7 @@ public sealed partial class SetupsViewModel : Observable
                 r.DefaultSurface = surf == null ? "" : _content.SurfaceName(surf);
                 r.DefaultRaw = defs?.GetValueOrDefault(r.Key);
             }
+            UpdateOptions();
             Raise(nameof(OutOfRangeText));
         }
     }
@@ -274,20 +500,6 @@ public sealed partial class SetupsViewModel : Observable
 
     /// <summary>Edit left and right together (the pairs the game lists as symmetrical).</summary>
     public bool LinkSides { get; set { field = value; Raise(); } } = true;
-
-    /// <summary>Show only the settings that can be changed (parts and gear sets hidden). Kept in the launcher settings.</summary>
-    public bool HideFixed
-    {
-        get => _settings.SetupsHideFixed;
-        set
-        {
-            if (_settings.SetupsHideFixed == value) return;
-            _settings.SetupsHideFixed = value;
-            try { _settings.Save(); } catch { /* still applies this run */ }
-            Raise();
-            BuildSections();
-        }
-    }
 
     // --- unsaved value edits ---
     public bool HasUnsaved => _unsaved.Count > 0 || _new.Count > 0;
@@ -344,6 +556,7 @@ public sealed partial class SetupsViewModel : Observable
         var keepCar = keep?.Car;
         var keepName = keep?.Name;
         Cars.Clear();
+        var pictures = new List<(SetupCarItem Car, ContentImage Image)>();
         SetupItem? pick = null;
         _filled.Clear();
         var userCars = _file?.Setups.Select(s => s.Car).Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? [];
@@ -376,30 +589,103 @@ public sealed partial class SetupsViewModel : Observable
                 var car = new SetupCarItem
                 {
                     Row = carRow, Title = CarName(carRow), Subtitle = card?.Subtitle ?? (card == null ? L.T("Car not in the game's list") : ""),
+                    Brand = card?.Car?.ManufacturerName ?? "",
+                    Class = card?.Car?.ClassName ?? "", ClassOrder = card?.Car?.ClassOrder ?? int.MaxValue,
+                    HasUserSetups = userCars.Contains(carRow, StringComparer.OrdinalIgnoreCase), IsFavorite = card?.IsFavorite == true,
+                    SearchText = $"{card?.SearchText} {CarName(carRow)} {carRow} {string.Join(" ", items.Where(i => i.IsUser).Select(i => i.Name))}",
                     Setups = items, Bitmap = card?.Bitmap,
                 };
                 car.Toggle = new Command(() => OpenCar(car.IsOpen ? null : car));
                 Cars.Add(car);
-                if (car.Bitmap == null && card?.Image is { } img)
-                    _ = _content.LoadImageAsync(img, 160).ContinueWith(t => Avalonia.Threading.Dispatcher.UIThread.Post(() => car.Bitmap = t.Result),
-                        TaskContinuationOptions.OnlyOnRanToCompletion);
+                if (car.Bitmap == null && card?.Image is { } img) pictures.Add((car, img));
             }
         }
+        _ = LoadPicturesAsync(pictures);
         if (_reselect is { } re)
         {
             pick = Cars.Where(c => string.Equals(c.Row, re.car, StringComparison.OrdinalIgnoreCase))
                 .SelectMany(c => c.Setups).FirstOrDefault(i => i.IsDefault && i.Setup.Name == re.name) ?? pick;
             _reselect = null;
         }
+        ApplySort();
+        ApplySearch();
         Raise(nameof(HasSetups)); Raise(nameof(NoSetups)); Raise(nameof(CountText)); Raise(nameof(ReadOnlyText));
         RaiseUnsaved();
         SelectItem(pick ?? Cars.FirstOrDefault()?.Setups.FirstOrDefault());
+    }
+
+    int _pictureRun;
+    /// <summary>The cars' small pictures, one after another (asked for all at once, they were all decoded at the same time).</summary>
+    async Task LoadPicturesAsync(List<(SetupCarItem Car, ContentImage Image)> pictures)
+    {
+        var run = ++_pictureRun;
+        foreach (var (car, image) in pictures)
+        {
+            var bmp = await _content.LoadImageAsync(image, 160);
+            if (run != _pictureRun) return; // the list was filled again
+            car.Bitmap = bmp;
+        }
+    }
+
+    // --- how the cars are sorted (saved): the player's setups first, or by manufacturer, name, favorites, class ---
+    public IReadOnlyList<ChoiceItem> SortChoices => field ??=
+    [
+        Sort(L.T("Your setups first"), null), Sort(L.T("Manufacturer"), "Brand"), Sort(L.T("Name"), "Name"),
+        Sort(L.T("Favorites"), "Favorites"), Sort(L.T("Class"), "Class"),
+    ];
+    public string SortTip => L.F("Sorted by: {0}", SortChoices.FirstOrDefault(c => c.IsOn)?.Label ?? SortChoices[0].Label);
+
+    ChoiceItem Sort(string label, string? by) => new(label, () => _settings.SetupsSort == by, () =>
+    {
+        _settings.SetupsSort = by;
+        try { _settings.Save(); } catch { }
+        foreach (var c in SortChoices) c.RaiseOn();
+        Raise(nameof(SortTip));
+        ApplySort();
+    });
+
+    void ApplySort()
+    {
+        var name = StringComparer.CurrentCultureIgnoreCase;
+        var sorted = (_settings.SetupsSort switch
+        {
+            "Brand" => Cars.OrderBy(c => c.Brand == "").ThenBy(c => c.Brand, name),
+            "Name" => Cars.OrderBy(c => 0),
+            "Favorites" => Cars.OrderBy(c => !c.IsFavorite),
+            "Class" => Cars.OrderBy(c => c.Class == "").ThenBy(c => c.ClassOrder).ThenBy(c => c.Class, name),
+            _ => Cars.OrderBy(c => !c.HasUserSetups),
+        }).ThenBy(c => c.Title, name).ToList();
+        for (var i = 0; i < sorted.Count; i++)
+            if (Cars[i] != sorted[i]) Cars.Move(Cars.IndexOf(sorted[i]), i);
+    }
+
+    void OnFavorites()
+    {
+        foreach (var c in Cars) c.IsFavorite = _settings.FavoriteCars.Contains(c.Row, StringComparer.OrdinalIgnoreCase);
+        if (_settings.SetupsSort == "Favorites") ApplySort();
+    }
+
+    /// <summary>The search box over the cars: every word typed must be in the car's names, brand, class or setups.</summary>
+    public string CarSearch { get; set { field = value ?? ""; Raise(); ApplySearch(); } } = "";
+    public bool NothingFound => Cars.Count > 0 && Cars.All(c => !c.IsShown);
+    void ApplySearch()
+    {
+        foreach (var c in Cars) c.IsShown = TextSearch.Matches(c.SearchText, CarSearch);
+        Raise(nameof(NothingFound));
     }
 
     /// <summary>Unfolds one car's setups and folds the others (null: folds them all).</summary>
     void OpenCar(SetupCarItem? car)
     {
         foreach (var c in Cars) c.IsOpen = c == car;
+    }
+
+    /// <summary>Opens a setup of the player's (the global search).</summary>
+    public void Show(string car, string name)
+    {
+        CarSearch = "";
+        if (Cars.Where(c => c.Row.Equals(car, StringComparison.OrdinalIgnoreCase)).SelectMany(c => c.Setups)
+                .FirstOrDefault(i => i.IsUser && i.Name == name) is { } it) SelectItem(it);
     }
 
     void SelectItem(SetupItem? it)
@@ -421,10 +707,12 @@ public sealed partial class SetupsViewModel : Observable
         RangeIndex = -1; // force the setter below to run (the box resets its index when its list changes: set it after)
         Raise(nameof(RangeSurfaces)); Raise(nameof(RangeSurfaceNames)); Raise(nameof(HasRanges)); Raise(nameof(RangeNote));
 
-        foreach (var p in new[] { nameof(Selected), nameof(HasSelected), nameof(SelName), nameof(SelCar), nameof(SelStage),
-                     nameof(SelMeta), nameof(SelSurfaces), nameof(SelWeathers), nameof(SelTags), nameof(SelIsUser) })
+        foreach (var p in new[] { nameof(Selected), nameof(HasSelected), nameof(SelName), nameof(SelCar), nameof(SelCarUpper), nameof(SelStage),
+                     nameof(SelMeta), nameof(SelSurfaces), nameof(SelWeathers), nameof(SelTags), nameof(SelIsUser), nameof(SelIsDefault) })
             Raise(p);
+        BuildMarks();
         BuildSections();
+        _ = LoadCarAsync(it?.Setup.Car);
         RangeIndex = Math.Max(0, start);
         _selecting = false;
         if (RangeSurfaces.Count == 0) Raise(nameof(OutOfRangeText));
@@ -434,7 +722,7 @@ public sealed partial class SetupsViewModel : Observable
     {
         var s = Selected?.Setup;
         var defs = DefaultsFor(RangeSurface);
-        var list = new List<SetupSection>();
+        var tabs = new List<SetupTab>();
         var rows = new Dictionary<string, SetupRow>();
         var saved = s != null && _unsaved.TryGetValue(s, out var orig) ? orig : null;
         var editable = _file is { CanWrite: true };
@@ -442,41 +730,62 @@ public sealed partial class SetupsViewModel : Observable
         if (s != null)
         {
             var keys = s.Values.Select(v => v.Key).ToList();
-            foreach (var g in keys.GroupBy(k => k.Split('.')[0]))
+            var groups = keys.GroupBy(k => k.Split('.')[0], StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+            // the game's tabs, then any part of a setup it has no tab for
+            foreach (var (id, top, left, middle, right) in Layout.Concat(groups.Keys.Where(k => !Layout.Any(l => l.Id.Equals(k, StringComparison.OrdinalIgnoreCase)))
+                         .Select(k => (Id: k, Top: false, Left: Array.Empty<string>(), Middle: Array.Empty<string>(), Right: Array.Empty<string>()))))
             {
-                var sectionRows = g.Select(k =>
+                var tabRows = (groups.GetValueOrDefault(id) ?? []).Select(k =>
                 {
                     var parts = k.Split('.');
                     var leaf = parts[^1];
                     var lab = _labels?.Values.GetValueOrDefault(leaf);
-                    var where = parts.Length > 2 ? GroupName(parts[1]) : "";
-                    if (parts.Length > 2 && parts[1].EndsWith("Main", StringComparison.Ordinal)) where = "";
                     var name = lab?.Name ?? Split(leaf);
                     var range = CarRanges?.For(k, RangeSurface);
                     var kind = lab?.Kind is { } lk and not SetupValueKind.Unknown ? lk : range?.Kind ?? SetupValueKind.Unknown;
                     var value = s.Get(k);
                     var row = new SetupRow
                     {
-                        Owner = this, Key = k, Label = where != "" ? $"{where} · {name}" : name, Kind = kind, Unit = lab?.Unit ?? "",
+                        Owner = this, Key = k, Label = name, Kind = kind, Unit = lab?.Unit ?? "",
                         Tip = lab?.Description is { Length: > 0 } d ? d : null,
                         Editable = editable && value != null,
                         FilledFrom = filled?.GetValueOrDefault(k) ?? "",
                         Range = range,
-                        Saved = saved?.FirstOrDefault(v => v.Key == k).Value ?? value ?? "",
+                        Saved = saved?.Get(k) ?? value ?? "",
                         DefaultSurface = RangeSurface is { } ds ? _content.SurfaceName(ds) : "",
                     };
                     row.SetRaw(value ?? "");
+                    if (kind == SetupValueKind.List) row.SetOptions(_labels?.OptionsFor(s.Car, k, RangeSurface, s.Get) ?? []);
                     row.DefaultRaw = defs?.GetValueOrDefault(k);
                     rows[k] = row;
                     return row;
                 }).ToList();
-                var shown = HideFixed ? sectionRows.Where(r => r.Adjustable).ToList() : sectionRows;
-                if (shown.Count > 0) list.Add(new SetupSection { Title = GroupName(g.Key), Rows = shown });
+                static string BoxOf(SetupRow r) => r.Key.Split('.') is { Length: > 2 } p ? p[1] : "";
+                IReadOnlyList<SetupBox> Boxes(IEnumerable<string> ids) => ids
+                    .Select(b => new SetupBox { Title = b == "" ? GroupName(id) : GroupName(b), Rows = tabRows.Where(r => BoxOf(r).Equals(b, StringComparison.OrdinalIgnoreCase)).ToList() })
+                    .Where(b => b.Rows.Count > 0).ToList();
+                // boxes the game's page has no place for go on the left, under the others
+                var rest = tabRows.Select(BoxOf).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Where(b => !left.Concat(middle).Concat(right).Contains(b, StringComparer.OrdinalIgnoreCase));
+                tabs.Add(new SetupTab(id, GroupName(id), top, ShowTab)
+                {
+                    About = _labels?.GroupTexts.GetValueOrDefault(id) is { Length: > 0 } about ? about : L.T("Point at a setting to see what it does."),
+                    Left = Boxes(left.Concat(rest)), Middle = Boxes(middle), Right = Boxes(right),
+                    EmptyText = L.T("Not available for this car"),
+                });
             }
         }
         _rows = rows;
-        Sections = list;
-        Raise(nameof(Sections)); Raise(nameof(OutOfRangeText));
+        Tabs = tabs;
+        Raise(nameof(Tabs)); Raise(nameof(OutOfRangeText));
+        MarkTabs();
+        ShowTab(tabs.FirstOrDefault(t => t.Id == _tabId) ?? tabs.FirstOrDefault());
+    }
+
+    /// <summary>A dot on the tabs with a changed value.</summary>
+    void MarkTabs()
+    {
+        foreach (var t in Tabs) t.HasChanges = _rows.Values.Any(r => r.Changed && r.Key.StartsWith(t.Id + ".", StringComparison.OrdinalIgnoreCase));
     }
 
     // --- value edits (kept in memory until Save) ---
@@ -485,29 +794,75 @@ public sealed partial class SetupsViewModel : Observable
     /// side when sides are linked. A value typed by hand outside the range is refused.</summary>
     public void Edit(SetupRow row, double v, bool byHand = false)
     {
-        if (Selected?.Setup is not { } s || !row.Editable) return;
+        if (Selected == null || !row.Editable) return;
         if (byHand && row.Range is { } rg && (v < rg.Min - 1e-9 || v > rg.Max + 1e-9))
         {
-            Status = L.F("{0} is outside the range for {1} ({2}): not changed.", v.ToString("0.######", CultureInfo.CurrentCulture), row.Label, row.RangeText);
+            Status = L.F("{0} is outside the range for {1} ({2}): not changed.", (v + SetupLabels.ShownFrom(row.Key)).ToString("0.######", CultureInfo.CurrentCulture), row.Label, row.RangeText);
             Avalonia.Threading.Dispatcher.UIThread.Post(() => row.SetRaw(row.Raw)); // put the box back
             return;
         }
         var text = Format(row, Snap(row.Range, v, row.Kind));
         if (text == row.Raw) return;
+        if (StartEdit() is not { } setup) { row.SetRaw(row.Raw); return; }
+        Apply(setup, row, text);
+        if (PartnerOf(row) is { } partner)
+            Apply(setup, partner, Format(partner, Snap(partner.Range, v, partner.Kind)));
+        EndEdit(setup);
+    }
+
+    /// <summary>A part or gear picked. A new disc or caliper takes along what goes on it when that no longer fits.</summary>
+    public void Pick(SetupRow row, SetupOption option)
+    {
+        if (Selected == null || !row.Editable || option.Raw == row.Raw) return;
+        if (StartEdit() is not { } s) { row.SetRaw(row.Raw); return; }
+        Set(row);
+        if (PartnerOf(row) is { } partner && partner.Options.Any(o => o.Raw == option.Raw)) Set(partner);
+        UpdateOptions();
+        EndEdit(s);
+
+        void Set(SetupRow r)
+        {
+            var follow = _labels?.Follow(r.Key, option.Raw, s.Get) ?? [];
+            Apply(s, r, option.Raw);
+            foreach (var (key, raw) in follow)
+                if (_rows.TryGetValue(key, out var on)) Apply(s, on, raw);
+        }
+    }
+
+    void UpdateOptions()
+    {
+        if (Selected?.Setup is not { } s || _labels == null) return;
+        foreach (var r in _rows.Values.Where(r => r.Kind == SetupValueKind.List)) r.SetOptions(_labels.OptionsFor(s.Car, r.Key, RangeSurface, s.Get));
+    }
+
+    /// <summary>The other side's row, when sides change together.</summary>
+    SetupRow? PartnerOf(SetupRow row) =>
+        LinkSides && _labels?.Partner(row.Key) is { } pk && _rows.TryGetValue(pk, out var partner) && partner.Editable ? partner : null;
+
+    /// <summary>The setup an edit goes to (a game default becomes a new setup first); null when it can't be edited.</summary>
+    CarSetup? StartEdit()
+    {
+        var s = Selected!.Setup;
         if (Selected.IsDefault)
         {
-            if (StartFromDefault(Selected) is not { } draft) { row.SetRaw(row.Raw); return; }
+            if (StartFromDefault(Selected) is not { } draft) return null;
             s = draft;
         }
-        if (!_unsaved.ContainsKey(s)) _unsaved[s] = [.. s.Values];
-        Apply(s, row, text);
-        if (LinkSides && _labels?.Partner(row.Key) is { } pk && _rows.TryGetValue(pk, out var partner) && partner.Editable)
-            Apply(s, partner, Format(partner, Snap(partner.Range, v, partner.Kind)));
-        if (!_new.Contains(s) && _unsaved[s].SequenceEqual(s.Values)) _unsaved.Remove(s); // edited back to what's saved
-        Selected.IsEdited = _unsaved.ContainsKey(s);
+        if (!_unsaved.ContainsKey(s)) _unsaved[s] = s.Clone();
+        return s;
+    }
+
+    void EndEdit(CarSetup s)
+    {
+        if (!_new.Contains(s) && SameEdits(_unsaved[s], s)) _unsaved.Remove(s); // edited back to what's saved
+        Selected!.IsEdited = _unsaved.ContainsKey(s);
         RaiseUnsaved();
+        MarkTabs();
         Raise(nameof(OutOfRangeText));
     }
+
+    static bool SameEdits(CarSetup a, CarSetup b) => a.Values.SequenceEqual(b.Values) && a.Surfaces.SequenceEqual(b.Surfaces)
+        && a.Weathers.SequenceEqual(b.Weathers) && a.Tags.SequenceEqual(b.Tags);
 
     static void Apply(CarSetup s, SetupRow row, string text)
     {
@@ -563,13 +918,14 @@ public sealed partial class SetupsViewModel : Observable
         var draft = _file.Add(d);
         if (_filled.TryGetValue(it.Setup, out var f)) _filled[draft] = f;
         _new.Add(draft);
-        _unsaved[draft] = [.. draft.Values];
+        _startedFrom[draft] = it.Setup.Name;
+        _unsaved[draft] = draft.Clone();
         it.Setup = draft;
         it.IsDefault = false;
         it.IsNew = true;
         it.RaiseName();
         RenameText = draft.Name;
-        foreach (var p in new[] { nameof(SelName), nameof(SelMeta), nameof(SelIsUser) }) Raise(p);
+        foreach (var p in new[] { nameof(SelName), nameof(SelMeta), nameof(SelIsUser), nameof(SelIsDefault) }) Raise(p);
         return draft;
     }
 
@@ -594,9 +950,13 @@ public sealed partial class SetupsViewModel : Observable
 
     void DoDiscardEdits()
     {
-        foreach (var (s, values) in _unsaved) { s.Values.Clear(); s.Values.AddRange(values); }
+        foreach (var (s, was) in _unsaved)
+        {
+            s.Values.Clear(); s.Values.AddRange(was.Values);
+            s.Surfaces = [.. was.Surfaces]; s.Weathers = [.. was.Weathers]; s.Tags = [.. was.Tags];
+        }
         // a discarded new setup goes back to the default it came from
-        if (Selected is { IsNew: true } sel) _reselect = (sel.Setup.Car, DefaultName(sel.Setup.Surfaces.FirstOrDefault() ?? ""));
+        if (Selected is { IsNew: true } sel) _reselect = (sel.Setup.Car, _startedFrom.GetValueOrDefault(sel.Setup) ?? "");
         foreach (var n in _new) _file?.Setups.Remove(n);
         _unsaved.Clear();
         _new.Clear();
@@ -616,12 +976,13 @@ public sealed partial class SetupsViewModel : Observable
     }
 
     /// <param name="isSave">Save itself (its message already says the edits were saved).</param>
-    bool Write(CarSetupFile file, string done, bool isSave = false)
+    /// <param name="deleted">a setup this write takes out: its own edits aren't saved</param>
+    bool Write(CarSetupFile file, string done, bool isSave = false, CarSetup? deleted = null)
     {
-        var withEdits = (_unsaved.Count > 0 || _new.Count > 0) && !isSave;
+        var withEdits = _unsaved.Keys.Union(_new).Any(s => s != deleted) && !isSave;
         if (MissingInNew() is { Count: > 0 } missing)
         {
-            Status = L.F("Not saved: the game data has no value for {0}. Set them (number and on/off settings), or discard the new setup. Parts and gears can't be picked here yet.",
+            Status = L.F("Not saved: the game data has no value for {0}. Set them, or discard the new setup.",
                          string.Join(", ", missing.Take(6)) + (missing.Count > 6 ? "…" : ""));
             return false;
         }
@@ -670,10 +1031,15 @@ public sealed partial class SetupsViewModel : Observable
         var name = it.Setup.Name;
         var at = file.Setups.IndexOf(it.Setup);
         file.Setups.Remove(it.Setup);
-        _unsaved.Remove(it.Setup);
-        _new.Remove(it.Setup);
-        if (Write(file, L.F("Deleted \"{0}\".", name))) Fill(null);
-        else file.Setups.Insert(at, it.Setup);
+        // a new setup's missing values don't hold back its own deletion; its edits stay listed until the write worked
+        var wasNew = _new.Remove(it.Setup);
+        if (Write(file, L.F("Deleted \"{0}\".", name), deleted: it.Setup)) Fill(null);
+        else
+        {
+            file.Setups.Insert(at, it.Setup);
+            if (wasNew) _new.Add(it.Setup);
+            RaiseUnsaved();
+        }
     }
 
     /// <summary>Writes the selected setup (as shown, unsaved changes included) to a shareable .acrsetup file.</summary>
@@ -741,6 +1107,7 @@ public sealed partial class SetupsViewModel : Observable
     public string ShowValue(string? v, string? unit)
     {
         if (v == null) return "—";
+        if (_labels?.PartNames.GetValueOrDefault(v) is { } part) return part;
         var m = DbRef().Match(v);
         if (m.Success) return m.Groups[2].Value.Replace('_', ' ');
         if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))

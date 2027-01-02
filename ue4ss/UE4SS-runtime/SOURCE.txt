@@ -1,0 +1,5 @@
+﻿UE4SS v3.0.1 Experimental (Git SHA 4fb9b615), the official release files, unchanged:
+dwmapi.dll, ue4ss\UE4SS.dll, ue4ss\UE4SS-settings.ini, ue4ss\LICENSE (MIT), ue4ss\Mods\shared\UEHelpers\UEHelpers.lua.
+https://github.com/UE4SS-RE/RE-UE4SS
+The launcher copies them into the game's acr\Binaries\Win64 when the game has no UE4SS (Ue4ssRuntime.cs).
+This file is not copied.

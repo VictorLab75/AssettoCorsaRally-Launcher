@@ -3,7 +3,7 @@ namespace AcrLauncher.Content;
 public static class ContentPaths
 {
     /// <summary>Decoded menu images (PNG), "slot_version.png" (<see cref="ContentReader.CacheKey"/>); safe to delete.</summary>
-    public static string ImageCache =>
+    public static string ImageCache { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AcrLauncher", "cache", "images");
 
     /// <summary>The same pictures made smaller for where they are shown, one folder per width ("w360"…); safe to delete.</summary>

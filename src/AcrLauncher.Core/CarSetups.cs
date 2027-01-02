@@ -54,7 +54,7 @@ public sealed class CarSetupFile
     public bool CanWrite { get; private set; }
 
     public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "acr", "Saved", "SaveGames",
+        GameFolders.LocalAppData, "acr", "Saved", "SaveGames",
         "CarSetupsDataSaveSlot.sav");
 
     public static CarSetupFile? TryLoad(string path, out string? error)
@@ -177,9 +177,9 @@ public sealed class CarSetupFile
     public void Save()
     {
         if (FilePath == null) throw new InvalidOperationException("This setup file wasn't read from disk.");
-        if (!CanWrite) throw new InvalidOperationException("The setup save has a layout this launcher doesn't fully understand, so it isn't written.");
+        if (!CanWrite) throw new InvalidOperationException(L.T("The setup save has a layout this launcher doesn't fully understand, so it isn't written."));
         if (File.Exists(FilePath) && File.GetLastWriteTimeUtc(FilePath) != WrittenUtc)
-            throw new IOException("The setup save changed on disk since it was read (did the game save?). Read it again first.");
+            throw new IOException(L.T("The setup save changed on disk since it was read (did the game save?). Read it again first."));
         var bytes = ToBytes();
         Parse(bytes); // what we write must read back
         var bak = FilePath + ".launcher.bak";
@@ -199,22 +199,20 @@ public sealed class CarSetupFile
     public const string ShareExtension = ".acrsetup";
     const string ShareFormat = "acr-launcher-setup";
 
-    sealed class Share
+    internal sealed class Share
     {
         public string Format { get; set; } = ShareFormat;
         public int FormatVersion { get; set; } = 1;
         public CarSetup Setup { get; set; } = new();
     }
 
-    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
-
-    public static string ToShareJson(CarSetup s) => JsonSerializer.Serialize(new Share { Setup = s }, Json);
+    public static string ToShareJson(CarSetup s) => JsonSerializer.Serialize(new Share { Setup = s }, CoreJson.Default.Share);
 
     public static CarSetup FromShareJson(string json)
     {
-        var sh = JsonSerializer.Deserialize<Share>(json, Json) ?? throw new InvalidDataException("Empty setup file.");
-        if (sh.Format != ShareFormat) throw new InvalidDataException("Not a setup file from this launcher.");
-        if (sh.FormatVersion > 1) throw new InvalidDataException("This setup file was made by a newer launcher.");
+        var sh = JsonSerializer.Deserialize(json, CoreJson.Default.Share) ?? throw new InvalidDataException("Empty setup file.");
+        if (sh.Format != ShareFormat) throw new InvalidDataException(L.T("Not a setup file from this launcher."));
+        if (sh.FormatVersion > 1) throw new InvalidDataException(L.T("This setup file was made by a newer launcher."));
         var s = sh.Setup;
         if (string.IsNullOrWhiteSpace(s.Car)) throw new InvalidDataException("The setup file doesn't name a car.");
         if (s.Values.Count == 0) throw new InvalidDataException("The setup file has no settings.");
@@ -227,7 +225,7 @@ public sealed class CarSetupFile
     public static string ShareFileName(CarSetup s)
     {
         var n = $"{s.Car} - {s.Name}";
-        foreach (var c in Path.GetInvalidFileNameChars()) n = n.Replace(c, '_');
+        foreach (var c in FileNames.Invalid) n = n.Replace(c, '_');
         return n + ShareExtension;
     }
 

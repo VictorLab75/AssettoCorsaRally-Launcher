@@ -134,7 +134,7 @@ public sealed class EventsViewModel : Observable
     public ObservableCollection<EventGroupItem> Groups { get; } = [];
     public ObservableCollection<EventItem> Events { get; } = [];
 
-    public string Status { get; private set { field = value; Raise(); } } = "Events load with cars and stages.";
+    public string Status { get; private set { field = value; Raise(); } } = L.T("Events load with cars and stages.");
     public bool HasEvents => _catalog != null;
     public bool NoEvents => _catalog == null;
 
@@ -182,6 +182,7 @@ public sealed class EventsViewModel : Observable
         _leaderboard = leaderboard;
         _assists = assists;
         _content.ChallengesLoaded += OnCatalog;
+        _content.NamesChanged += FillEvents;
         ReloadSave();
     }
 
@@ -245,7 +246,8 @@ public sealed class EventsViewModel : Observable
     {
         Groups.Clear();
         foreach (var g in _groups.Where(g => g.Group.Category == Category)) Groups.Add(g);
-        Selected = Groups.Contains(Selected!) ? Selected : Groups.FirstOrDefault();
+        // by row: after a reload the groups are new ones
+        Selected = Groups.FirstOrDefault(g => g.Group.Row == Selected?.Group.Row) ?? Groups.FirstOrDefault();
     }
 
     void FillEvents()
@@ -271,6 +273,27 @@ public sealed class EventsViewModel : Observable
         }
     }
 
+    /// <summary>Every event, for the global search: its group, stage and car.</summary>
+    public IEnumerable<(Challenge Event, string Group, string Stage, string Car)> All()
+    {
+        if (_catalog == null) yield break;
+        var stages = _content.AllStages.Where(s => s.Source.IsStock).GroupBy(s => s.Row).ToDictionary(g => g.Key, g => g.First());
+        var cars = _content.AllCars.Where(c => c.Source.IsStock).GroupBy(c => c.Row).ToDictionary(g => g.Key, g => g.First());
+        foreach (var g in _groups)
+            foreach (var id in g.Group.Challenges)
+                if (_catalog.Challenges.TryGetValue(id, out var ch))
+                    yield return (ch, g.Name, stages.TryGetValue(ch.TrackRow, out var s) ? (s.Group == g.Name ? s.Title : $"{s.Group} · {s.Title}") : ch.TrackRow,
+                        ch.CarRow is { } row ? cars.TryGetValue(row, out var c) ? c.Title : row : "");
+    }
+
+    /// <summary>Opens the group an event is in.</summary>
+    public void Show(string eventRow)
+    {
+        if (_groups.FirstOrDefault(g => g.Group.Challenges.Contains(eventRow)) is not { } group) return;
+        Category = group.Group.Category;
+        Selected = group;
+    }
+
     async Task LoadTilesAsync()
     {
         foreach (var g in _groups.ToList())
@@ -278,86 +301,5 @@ public sealed class EventsViewModel : Observable
             if (g.Group.Tile is not { } img || g.Tile != null) continue;
             g.Tile = await _content.LoadImageAsync(img, 320);
         }
-    }
-}
-
-/// <summary>Display keys of the game's GameUserSettings.ini, edited while the game is closed.</summary>
-public sealed class VideoViewModel : Observable
-{
-    readonly Func<bool> _gameRunning;
-    readonly LauncherSettings _settings;
-    public static IReadOnlyList<string> Modes => VideoSettings.ModeNames.Select(m => m switch
-    {
-        "Fullscreen" => L.T("Fullscreen"), "Borderless window" => L.T("Borderless window"), _ => L.T("Windowed"),
-    }).ToList();
-
-    /// <summary>A resolution on the list; 0 × 0 is Automatic (the main screen's own resolution).</summary>
-    public sealed record Resolution(int Width, int Height, string Label)
-    {
-        public bool IsAutomatic => Width == 0;
-        public override string ToString() => Label;
-    }
-
-    /// <summary>Automatic first, then what the main screen offers (plus the file's own size if it's not one of them).</summary>
-    public List<Resolution> Resolutions { get; private set { field = value; Raise(); } } = [];
-    public int ResolutionIndex { get; set { field = value; Raise(); } }
-    public int Mode { get; set { field = value; Raise(); } }
-    public bool VSync { get; set { field = value; Raise(); } }
-    public bool Hdr { get; set { field = value; Raise(); } }
-    public string FrameLimit { get; set { field = value; Raise(); } } = "";
-    public string Status { get; set { field = value; Raise(); } } = "";
-    public string PathText => GameIni.UserSettingsPath;
-
-    public ICommand Save => new Command(DoSave);
-    public ICommand Load => new Command(DoLoad);
-
-    public VideoViewModel(Func<bool> gameRunning, LauncherSettings settings) { _gameRunning = gameRunning; _settings = settings; DoLoad(); }
-
-    static string Size(int w, int h) => $"{w} × {h}";
-
-    void DoLoad()
-    {
-        try
-        {
-            var v = new VideoSettings(GameIni.Load(GameIni.UserSettingsPath));
-            var screen = DisplayModes.Current();
-            var list = new List<Resolution>
-            {
-                new(0, 0, screen is { } s ? L.F("Automatic ({0}, this screen's)", Size(s.Width, s.Height)) : L.T("Automatic (the game's file as it is)")),
-            };
-            list.AddRange(DisplayModes.All().Select(r => new Resolution(r.Width, r.Height, Size(r.Width, r.Height))));
-            if (!list.Any(r => r.Width == v.Width && r.Height == v.Height))
-                list.Add(new(v.Width, v.Height, L.F("{0} (in the game's file)", Size(v.Width, v.Height))));
-            Resolutions = list;
-            // Automatic unless a size was picked here before
-            var picked = _settings.GameResolution?.Split('x');
-            ResolutionIndex = picked is [var pw, var ph] && int.TryParse(pw, out var w) && int.TryParse(ph, out var h)
-                ? Math.Max(0, list.FindIndex(r => r.Width == w && r.Height == h)) : 0;
-            Mode = v.WindowMode; VSync = v.VSync; Hdr = v.Hdr;
-            FrameLimit = v.FrameRateLimit == 0 ? "0" : v.FrameRateLimit.ToString("0.##", CultureInfo.InvariantCulture);
-            Status = File.Exists(GameIni.UserSettingsPath) ? "" : L.T("The game hasn't written this file yet; saving creates it.");
-        }
-        catch (Exception ex) { Status = L.F("Could not read: {0}", ex.Message); }
-    }
-
-    void DoSave()
-    {
-        if (_gameRunning()) { Status = L.T("Close the game first: it rewrites this file when it exits."); return; }
-        if (!double.TryParse(FrameLimit, NumberStyles.Float, CultureInfo.InvariantCulture, out var fps) || fps < 0)
-        { Status = L.T("Frame limit: a number (0 = no limit)."); return; }
-        var res = ResolutionIndex >= 0 && ResolutionIndex < Resolutions.Count ? Resolutions[ResolutionIndex] : null;
-        try
-        {
-            var ini = GameIni.Load(GameIni.UserSettingsPath);
-            var v = new VideoSettings(ini) { WindowMode = Math.Clamp(Mode, 0, 2), VSync = VSync, Hdr = Hdr, FrameRateLimit = fps };
-            if (res is { IsAutomatic: false }) (v.Width, v.Height) = (res.Width, res.Height);
-            else if (DisplayModes.Current() is { } s) (v.Width, v.Height) = s; // Automatic: the screen's own size
-            v.Apply(ini);                                                         // (no screen size: the file's stays)
-            ini.Save();
-            _settings.GameResolution = res is { IsAutomatic: false } ? $"{res.Width}x{res.Height}" : null;
-            _settings.Save();
-            Status = L.T("Saved. The original is kept as GameUserSettings.ini.launcher.bak.");
-        }
-        catch (Exception ex) { Status = L.F("Could not save: {0}", ex.Message); }
     }
 }

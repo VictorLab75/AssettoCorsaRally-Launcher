@@ -1,0 +1,122 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.LibraryPage"
+         x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="24,0,24,0"
+        DataContext="{Binding Content}" x:DataType="vm:ContentViewModel">
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+      <StackPanel VerticalAlignment="Bottom">
+        <TextBlock Classes="lbl" Text="{vm:T 'LIBRARY'}" />
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+          <TextBlock Text="{Binding KindTitle}" FontSize="26" FontWeight="Bold" />
+          <TextBlock Text="{Binding CountText}" FontSize="15" Classes="dim" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+        </StackPanel>
+      </StackPanel>
+      <Border Grid.Column="1" Classes="glass" Padding="5" VerticalAlignment="Bottom">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Border Background="{StaticResource Fill1}" CornerRadius="0" Padding="2">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <ToggleButton Classes="seg" Content="{vm:T 'Cars'}" IsChecked="{Binding CarsOn}" />
+              <ToggleButton Classes="seg" Content="{vm:T 'Stages'}" IsChecked="{Binding StagesOn}" />
+            </StackPanel>
+          </Border>
+          <Border Background="{StaticResource Fill1}" CornerRadius="0" Padding="12,0" Height="36">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Classes="ico" Data="{StaticResource IcoSearch}" RenderTransform="scale(0.7)" Margin="-4,0" />
+              <TextBox Classes="bare search" Text="{Binding Search}" Watermark="{Binding SearchHint}" Width="170" />
+            </StackPanel>
+          </Border>
+          <Border Background="{StaticResource Fill1}" CornerRadius="0" Padding="2" IsVisible="{Binding CarsOn}"
+                  ToolTip.Tip="{vm:T 'Group the cars'}">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <ToggleButton Classes="seg" Content="{vm:T 'No groups'}" IsChecked="{Binding GroupNone}" />
+              <ToggleButton Classes="seg" Content="{vm:T 'Brand'}" IsChecked="{Binding GroupBrand}" />
+              <ToggleButton Classes="seg" Content="{vm:T 'Class'}" IsChecked="{Binding GroupClass}" />
+            </StackPanel>
+          </Border>
+          <Border Background="{StaticResource Fill1}" CornerRadius="0" Padding="2">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <ToggleButton Classes="seg" Content="{vm:T 'All'}" IsChecked="{Binding SrcAll}" />
+              <ToggleButton Classes="seg" Content="{vm:T 'Stock'}" IsChecked="{Binding SrcStock}" />
+              <ToggleButton Classes="seg" Content="{vm:T 'Mods'}" IsChecked="{Binding SrcMods}" />
+            </StackPanel>
+          </Border>
+          <ContentControl Content="{Binding LibraryFavorites}" ContentTemplate="{StaticResource FavoritesButton}" />
+          <Button Classes="icon" Click="OnReloadContent" IsEnabled="{Binding NotLoading}" ToolTip.Tip="{vm:T 'Read cars and stages again'}">
+            <Path Classes="ico" Data="{StaticResource IcoRefresh}" />
+          </Button>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="glass" IsVisible="{Binding NeedsSetup}" Padding="14" Margin="0,0,0,14" BorderBrush="#66FF0018">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{vm:T 'Cars and stages can\'t be read yet'}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding Status}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="soft" Height="40" Content="{vm:T 'Download Oodle'}" Command="{Binding DownloadOodleCommand}"
+                  IsVisible="{Binding OodleMissing}" IsEnabled="{Binding ShowOodleDownload}" />
+          <Button Classes="accent" Content="{vm:T 'Open settings'}" Tag="settings" Click="OnNav" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <ScrollViewer Grid.Row="2" IsVisible="{Binding CarsFlat}">
+      <StackPanel Margin="0,0,0,24">
+        <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource CardTemplate}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        </ItemsControl>
+        <TextBlock Text="{Binding DisabledText}" IsVisible="{Binding HasDisabled}" Classes="dim" FontSize="12" Margin="2,10,0,0" />
+      </StackPanel>
+    </ScrollViewer>
+    <!-- cars under brand or class headings -->
+    <ScrollViewer Grid.Row="2" IsVisible="{Binding CarsGrouped}">
+      <StackPanel Margin="0,0,0,24">
+        <!-- groups flow side by side while there is room; a group wider than the row wraps its own cards -->
+        <ItemsControl ItemsSource="{Binding LibraryCarGroups}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CardGroup">
+              <StackPanel Margin="0,0,20,14">
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="2,0,0,10" Height="28">
+                  <ContentControl Content="{Binding Logo}" ContentTemplate="{StaticResource CarLogo}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding CountText}" FontSize="12" Classes="dim" VerticalAlignment="Center" Margin="0,3,0,0" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource CardTemplate}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding DisabledText}" IsVisible="{Binding HasDisabled}" Classes="dim" FontSize="12" Margin="2,10,0,0" />
+      </StackPanel>
+    </ScrollViewer>
+    <TextBlock Grid.Row="2" Text="{Binding LibraryFavorites.EmptyText}" Classes="dim" FontSize="13" VerticalAlignment="Top" Margin="2,0,0,0" />
+    <!-- stages: variants under their main stage -->
+    <ScrollViewer Grid.Row="2" IsVisible="{Binding StagesOn}">
+      <StackPanel Margin="0,0,0,24">
+      <ItemsControl ItemsSource="{Binding LibraryStageGroups}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:StageGroup">
+            <StackPanel Margin="0,0,0,10">
+              <StackPanel Orientation="Horizontal" Spacing="10" Margin="2,0,0,10">
+                <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding CountText}" FontSize="12" Classes="dim" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Variants}" ItemTemplate="{StaticResource CardTemplate}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="{Binding DisabledText}" IsVisible="{Binding HasDisabled}" Classes="dim" FontSize="12" Margin="2,10,0,0" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</vm:Page>

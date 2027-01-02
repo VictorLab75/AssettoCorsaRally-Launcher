@@ -6,6 +6,7 @@
     <InternalsVisibleTo Include="AcrLauncher.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
   </ItemGroup>

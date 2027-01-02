@@ -35,8 +35,8 @@ public sealed class ModFixesViewModel(Func<GameInstall?> game, Func<bool> gameRu
     public bool LaunchWaiting { get; set { field = value; Raise(); RaiseAll(); } }
     public string StopText => LaunchWaiting ? L.T("Start the game now") : L.T("Stop");
 
-    public string Title => Busy && LaunchWaiting ? L.T("Updating mods made for an older version of the game… The game starts when it's done.")
-        : Busy ? L.T("Updating mods made for an older version of the game…")
+    public string Title => Busy && LaunchWaiting ? L.T("Checking mods for this version of the game… The game starts when it's done.")
+        : Busy ? L.T("Checking mods for this version of the game…")
         : ResultOk ? L.T("Mods updated for this version of the game") : L.T("Mods not updated");
 
     void RaiseAll()
@@ -48,8 +48,23 @@ public sealed class ModFixesViewModel(Func<GameInstall?> game, Func<bool> gameRu
     public async Task CheckAsync(IReadOnlyList<PakMod> mods)
     {
         if (game() is not { } g || Busy) return;
-        try { _status = await Task.Run(() => ModFixes.Check(g, mods)); }
+        // work files a run left when the launcher was closed or killed during it: on a drive that can't hard-link
+        // they are real copies of the game's containers (players found hundreds of GB there)
+        // (only this job's own folder: the table merge and pacenotes clear theirs when they run)
+        if (!_leftoversCleared)
+        {
+            _leftoversCleared = true;
+            // (hard links in it: deleting one never touches the game's own file)
+            await Task.Run(() => { try { TableMerge.DeleteDir(Path.Combine(g.Root, "AcrLauncher-fixwork")); } catch { } });
+            if (Busy) return; // a run started meanwhile
+        }
+        try { _status = await Task.Run(() => ModCheckGuard.Without(ModFixes.Check(g, mods), g.BuildId)); }
         catch { _status = null; }
+        if (ClosedIn is { } name && _status is not { NeedsRun: true }) // else after that run, which would clear it
+        {
+            ClosedIn = null;
+            Finish(false, L.F("The launcher closed while it checked {0}, so it now leaves that mod as it is. The mod can still be used.", name));
+        }
         // no mappings for this build yet: the launcher makes them (its own notice); the content reload after that checks again
         if (ContentReader.ResolveUsmap(settings.Usmap, g.BuildId) is not { } usmap) return;
         // this build's stock cars, on record for the next update (the paks are replaced then): mod cars follow their changes
@@ -61,7 +76,21 @@ public sealed class ModFixesViewModel(Func<GameInstall?> game, Func<bool> gameRu
         await RunAsync(quietWhenNothing: true);
     }
 
-    public ICommand RetryCommand => new Command(() => _ = RunAsync(quietWhenNothing: false));
+    /// <summary>Checks the player stopped this session (kept in <see cref="_tried"/> until now).</summary>
+    readonly HashSet<string> _stopped = [];
+    bool _leftoversCleared;
+
+    /// <summary>The game closed: a check the player stopped may run by itself again.</summary>
+    public void AllowAgain()
+    {
+        foreach (var k in _stopped) _tried.Remove(k);
+        _stopped.Clear();
+    }
+
+    /// <summary>The mod whose check the launcher crashed in last time (<see cref="ModCheckGuard"/>), until it was said.</summary>
+    public static string? ClosedIn { get; set; }
+
+    public ICommand RetryCommand => new Command(() => { ModCheckGuard.TryAgain(); _ = RunAsync(quietWhenNothing: false); });
     public ICommand CancelCommand => new Command(() => _cts?.Cancel());
     public ICommand DismissCommand => new Command(() => { Done = false; ShowReport = false; ResultText = ""; });
     public ICommand OpenReportCommand => new Command(() =>
@@ -104,8 +133,9 @@ public sealed class ModFixesViewModel(Func<GameInstall?> game, Func<bool> gameRu
         }
         if (stopped)
         {
-            // nothing was written; checked again when the game closes (or the next start)
-            if (_runKey != null) _tried.Remove(_runKey);
+            // nothing was written. Checked again when the game closes (AllowAgain), at the next start, or with Retry:
+            // not at the rescan just below, which started the stopped check all over again ("Stop doesn't stop")
+            if (_runKey != null) _stopped.Add(_runKey);
             _runKey = null;
             if (forLaunch) { Done = false; modsChanged(); return; } // the game is starting: no banner over it
         }

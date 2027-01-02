@@ -36,6 +36,22 @@ public static class ModConvert
     const string UeVersion = "UE5_6";
     static readonly EngineVersion Engine = EngineVersion.VER_UE5_6;
 
+    /// <summary>ACRL_TIMING=1: how long each step took, on stderr (for speeding up the checks).</summary>
+    internal static readonly bool Timing = Environment.GetEnvironmentVariable("ACRL_TIMING") == "1";
+    static readonly System.Diagnostics.Stopwatch TimingClock = System.Diagnostics.Stopwatch.StartNew();
+    static double _lastMark;
+    static readonly List<(double S, string Rel, long B)> Slow = [];
+    static int _gcCount;
+    static double _gcSecs;
+    internal static void Mark(string what)
+    {
+        if (!Timing) return;
+        var now = TimingClock.Elapsed.TotalSeconds;
+        double was;
+        lock (TimingClock) { was = _lastMark; _lastMark = now; }
+        Console.Error.WriteLine($"[t {now,8:F1}s +{now - was,7:F1}s] {what}");
+    }
+
     public static Task<TableMerge.Report> RunAsync(GameInstall game, string usmapPath, string retoc, Action<string>? progress = null,
         CancellationToken ct = default, Action<double>? fraction = null, string? oodleDll = null) =>
         Task.Run(() => Run(game, usmapPath, retoc, progress, ct, fraction: fraction, oodleDll: oodleDll), ct);
@@ -47,15 +63,23 @@ public static class ModConvert
     public static TableMerge.Report Run(GameInstall game, string usmapPath, string retoc, Action<string>? progress, CancellationToken ct,
         string? testOut = null, Action<double>? fraction = null, IReadOnlyCollection<string>? only = null, string? oodleDll = null)
     {
+        using var cap = MemoryCap.ForReading();
         var report = new TableMerge.Report();
-        void Say(string s) => progress?.Invoke(s);
         // a test build only reads the game's containers: it may run while the game does
         if (testOut == null && GameProcess.IsRunning()) { report.Summary = L.T("Close the game first: the mod fixes are written into its mods folder."); return report; }
+        using var log = ActionLog.During("checking mods for this build");
+        TableMerge.Report One() => RunOne(game, usmapPath, retoc, progress, ct, testOut, fraction, only, oodleDll, report);
+        return testOut != null ? One() : TableMerge.Alone(report, One);
+    }
 
+    static TableMerge.Report RunOne(GameInstall game, string usmapPath, string retoc, Action<string>? progress, CancellationToken ct,
+        string? testOut, Action<double>? fraction, IReadOnlyCollection<string>? only, string? oodleDll, TableMerge.Report report)
+    {
+        void Say(string s) => progress?.Invoke(s);
         var build = game.BuildId ?? "";
         var mods = ModScanner.ScanAll(game);
         var saved = ModFixes.LoadState();
-        var status = ModFixes.Decide(mods, saved, build);
+        var status = ModCheckGuard.Without(ModFixes.Decide(mods, saved, build), build);
         var todo = only != null ? ModFixes.Candidates(mods).Where(m => only.Contains(m.Id, StringComparer.OrdinalIgnoreCase)).ToList() : status.Mods.ToList();
         var state = saved != null && saved.BuildId == build && saved.Version >= ModFixes.CheckVersion
             ? saved : new ModFixes.State { BuildId = build, Version = ModFixes.CheckVersion };
@@ -71,12 +95,38 @@ public static class ModConvert
         var work = testOut != null && string.Equals(Path.GetPathRoot(Path.GetFullPath(testOut)), Path.GetPathRoot(Path.GetFullPath(game.Root)), StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(testOut, "work")
             : Path.Combine(game.Root, testOut != null ? "AcrLauncher-fixwork-test" : "AcrLauncher-fixwork");
+        using var copies = new WorkCopies(game.PaksDir, work, Say);
         var built = new List<(PakMod Mod, string Dir, string Stem)>();
         // mods whose check broke off (retoc error, file in use…): not put on record, so the next check tries again,
         // and their earlier fix stays in place
         var failed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var lastError = "";
         // the fix each mod had before this run: replaced by its new one (and only that name: another mod's fix can
         // share a cleaned-up name, e.g. "Car (v2)" and "Car [v2]", or the same name in another folder)
+        // after a game update: mods made for the last build whose classes have the same layout in this one read as
+        // they did, and keep their result (a stage mod is minutes of reading)
+        var carried = 0;
+        if (saved != null && saved.BuildId != build && saved.Version >= ModFixes.CheckVersion && only == null && testOut == null)
+        {
+            var now = LoadUsmap(usmapPath);
+            foreach (var m in todo.ToList())
+            {
+                if (saved.Mods.GetValueOrDefault(m.Id) is not { Verdict: ModFixes.Verdict.Current, Layout: { } was, Classes: { Count: > 0 } classes } old
+                    || old.Fingerprint != ModFixes.Fingerprint(m) || UsmapLayouts.Hash(now, classes) != was) continue;
+                state.Mods[m.Id] = old;
+                todo.Remove(m);
+                carried++;
+                report.Line($"{m.Name}: made for build {saved.BuildId}, its classes are laid out the same in this one: nothing to check");
+            }
+        }
+        // mods moved or renamed folder since: on record under their new id
+        foreach (var m in ModFixes.Candidates(mods))
+            if (!state.Mods.ContainsKey(m.Id) && ModFixes.Find(state, m, mods) is { } moved)
+            {
+                if (moved.Verdict == ModFixes.Verdict.Fixed)
+                    foreach (var id in state.Mods.Where(kv => ReferenceEquals(kv.Value, moved)).Select(kv => kv.Key).ToList()) state.Mods.Remove(id);
+                state.Mods[m.Id] = moved;
+            }
         var previous = todo.ToDictionary(m => m.Id, m => state.Mods.GetValueOrDefault(m.Id)?.Fix, StringComparer.OrdinalIgnoreCase);
         HashSet<string> OthersFixes(string id) => state.Mods.Where(kv => !kv.Key.Equals(id, StringComparison.OrdinalIgnoreCase) && kv.Value.Fix != null)
             .Select(kv => kv.Value.Fix!).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -89,7 +139,13 @@ public static class ModConvert
                 try { if (!StockCars.Ensure(game, usmapPath, oodleDll)) report.Line("This build's stock cars couldn't be read (no Oodle runtime?): mod cars keep their settings as they are."); }
                 catch (Exception ex) { report.Line($"This build's stock cars couldn't be read ({ex.Message}): mod cars keep their settings as they are."); }
             }
-            var ctx = new Context(game, usmapPath, retoc, work, StockCars.Load(build), ct);
+            var ctx = new Context(game, usmapPath, retoc, work, StockCars.Load(build), ct)
+            {
+                LayoutsDir = testOut != null ? Path.Combine(testOut, "layouts") : ModLayouts.DefaultDir,
+                OodleDll = oodleDll,
+            };
+            var entries = new List<(string Id, ModFixes.Entry Entry)>();
+            IEnumerable<(string, bool)> Through() => entries.Select(e => (e.Id, !failed.Contains(e.Id) && e.Entry.Verdict != ModFixes.Verdict.CantFix));
             for (int i = 0; i < todo.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -98,6 +154,9 @@ public static class ModConvert
                 void Part(double f) => fraction?.Invoke((i + Math.Clamp(f, 0, 1)) / Math.Max(1, todo.Count));
                 Part(0);
                 var entry = new ModFixes.Entry { Fingerprint = ModFixes.Fingerprint(m) };
+                entries.Add((m.Id, entry));
+                var guarded = only == null && testOut == null;
+                if (guarded) ModCheckGuard.Begin(m, build);
                 try
                 {
                     var dir = Path.Combine(work, "m" + i);
@@ -109,10 +168,30 @@ public static class ModConvert
                         built.Add((m, outDir, stem));
                 }
                 catch (OperationCanceledException) { throw; }
+                catch (TableMerge.DiskFullException ex)
+                {
+                    // the next mods would need the same room: stop here, the work files go in the finally below
+                    failed.Add(m.Id);
+                    report.Problem(ex.Message);
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     failed.Add(m.Id);
+                    lastError = ex.Message;
+                    if (guarded && ex is OutOfMemoryException) ModCheckGuard.LeaveAlone(m, build);
                     report.Problem(L.F("{0}: the check failed ({1}); the mod is left as it is.", m.Name, ex.Message));
+                }
+                finally
+                {
+                    if (guarded) ModCheckGuard.End();
+                    // only the built fix is needed later: its unpacked copies and staged containers go now. Where the
+                    // game's drive can't hard-link (exFAT…) those are real copies of the game's containers, tens of GB
+                    // a mod: kept to the end, they filled players' drives.
+                    var mine = Path.Combine(work, "m" + i);
+                    if (Directory.Exists(mine))
+                        foreach (var sub in Directory.EnumerateDirectories(mine).Where(d => !Path.GetFileName(d).Equals("built", StringComparison.OrdinalIgnoreCase)).ToList())
+                            try { TableMerge.DeleteDir(sub); } catch { }
                 }
                 if (!failed.Contains(m.Id)) state.Mods[m.Id] = entry;
                 Part(1);
@@ -121,6 +200,7 @@ public static class ModConvert
             if (testOut != null)
             {
                 Directory.CreateDirectory(testOut);
+                ctx.KeepRecords(Through());
                 foreach (var (_, d, _) in built)
                     foreach (var f in Directory.EnumerateFiles(d)) File.Copy(f, Path.Combine(testOut, Path.GetFileName(f)), true);
                 report.Ok = true;
@@ -162,28 +242,30 @@ public static class ModConvert
                         incoming.Add((final + ".new", final));
                     }
                 }
+                Swap(toRemove.SelectMany(x => x.Files), incoming, Path.Combine(work, "replaced"));
             }
-            catch
+            finally
             {
-                foreach (var (t, _) in incoming) try { File.Delete(t); } catch { }
-                throw;
+                // none left behind: half-copied ones, and those of a run that was killed, too
+                if (Directory.Exists(dest))
+                    foreach (var t in Directory.GetFiles(dest, "*.new")) try { File.Delete(t); } catch { }
             }
-            foreach (var f in toRemove)
-            {
-                foreach (var file in f.Files) File.Delete(file);
-                report.Line($"removed {f.Name} (its mod is off, changed or checked again)");
-            }
-            foreach (var (t, final) in incoming) File.Move(t, final, overwrite: true);
+            foreach (var f in toRemove) report.Line($"removed {f.Name} (its mod is off, changed or checked again)");
             if (Directory.Exists(dest) && !Directory.EnumerateFileSystemEntries(dest).Any()) Directory.Delete(dest);
             var off = Path.Combine(game.DisabledModsDir, ModFixes.Folder);
             if (Directory.Exists(off) && !Directory.EnumerateFileSystemEntries(off).Any()) Directory.Delete(off);
             state.Checked = DateTime.Now;
             ModFixes.SaveState(state);
+            ctx.KeepRecords(Through());
 
-            report.Ok = true;
+            // every check broke off (no Oodle, disk full…): nothing can be said of the mods
+            var checkedNow = todo.Count - failed.Count;
+            report.Ok = todo.Count == 0 || checkedNow > 0;
             var fixedNames = built.Select(b => b.Mod.Name).ToList();
-            report.Summary = (todo.Count == 0 ? L.T("No mod to check: the fixes are up to date.")
-                : fixedNames.Count == 0 ? L.N(todo.Count, "{0} mod checked: made for this version of the game, nothing to fix.", "{0} mods checked: made for this version of the game, nothing to fix.")
+            report.Summary = (todo.Count == 0 && carried > 0 ? L.N(carried, "{0} mod made for the last version reads the same in this one: nothing to fix.", "{0} mods made for the last version read the same in this one: nothing to fix.")
+                : todo.Count == 0 ? L.T("No mod to check: the fixes are up to date.")
+                : checkedNow == 0 ? L.F("Mod check failed, nothing written in the game: {0}", lastError)
+                : fixedNames.Count == 0 ? L.N(checkedNow, "{0} mod checked: made for this version of the game, nothing to fix.", "{0} mods checked: made for this version of the game, nothing to fix.")
                 : L.F("Fixed for this version of the game: {0}.", string.Join(", ", fixedNames))) +
                 (report.Problems.Count > 0 ? " " + L.N(report.Problems.Count, "{0} thing to check in the report.", "{0} things to check in the report.") : "");
             report.Line("");
@@ -198,6 +280,41 @@ public static class ModConvert
         finally { try { TableMerge.DeleteDir(work); } catch { } GiveBackMemory(); }
         if (testOut == null) Save(report);
         return report;
+    }
+
+    /// <summary>
+    /// The old fixes out and the new ones in, or the mods folder as it was: the old files are moved aside first, and
+    /// moved back when anything fails (a file in use…).
+    /// </summary>
+    /// <param name="aside">a folder of the run (on the game's drive, outside Paks), deleted with it.</param>
+    internal static void Swap(IEnumerable<string> old, IReadOnlyList<(string Temp, string Final)> incoming, string aside)
+    {
+        var moved = new List<(string From, string To)>();
+        var placed = new List<string>();
+        void Aside(string f)
+        {
+            if (!File.Exists(f)) return;
+            var to = Path.Combine(aside, moved.Count + "-" + Path.GetFileName(f)); // copies on and off share a name
+            File.Move(f, to);
+            moved.Add((f, to));
+        }
+        Directory.CreateDirectory(aside);
+        try
+        {
+            foreach (var f in old) Aside(f);
+            foreach (var (temp, final) in incoming)
+            {
+                Aside(final);
+                File.Move(temp, final);
+                placed.Add(final);
+            }
+        }
+        catch
+        {
+            foreach (var f in placed) try { File.Delete(f); } catch { }
+            foreach (var (from, to) in moved) try { File.Move(to, from, overwrite: true); } catch { }
+            throw;
+        }
     }
 
     static void Save(TableMerge.Report r)
@@ -216,6 +333,39 @@ public static class ModConvert
         public CancellationToken Ct => ct;
         public Dictionary<string, Dictionary<string, string>>? Cars => cars;
         MaterialShaders? _shaders;
+        Usmap? _mappings;
+        readonly Dictionary<string, List<string>> _paths = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>A mod's packages, its container's directory read once per run (every check looks at every other mod's).</summary>
+        public List<string> Paths(PakMod m) => _paths.TryGetValue(m.Id, out var p) ? p : _paths[m.Id] = PackagePaths(m);
+        /// <summary>This build's mappings as read from the file (the threads' copies gain game blueprints while they read).</summary>
+        public Usmap Mappings => _mappings ??= LoadUsmap(usmapPath);
+        /// <summary>Each checked mod's layout record, kept once its check is through (<see cref="ModLayouts"/>).</summary>
+        public Dictionary<string, ModLayouts> Records { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public string LayoutsDir { get; init; } = ModLayouts.DefaultDir;
+        public string? OodleDll { get; init; }
+        readonly Dictionary<string, ContainerImports.Header?> _headers = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>A mod's container header (what it holds and imports), read once per run.</summary>
+        public ContainerImports.Header? Header(PakMod m)
+        {
+            lock (_headers)
+                return _headers.TryGetValue(m.Id, out var h) ? h : _headers[m.Id] = ContainerImports.Read(m, OodleDll);
+        }
+        bool _changedKnown;
+        HashSet<string>? _changed;
+        /// <summary>What's laid out differently between this build and the older ones known (<see cref="QuickScan.Changed"/>).</summary>
+        public HashSet<string>? Changed(List<(string Build, string File)> older)
+        {
+            if (!_changedKnown) { _changed = QuickScan.Changed(Mappings, older.Select(o => LoadUsmap(o.File))); _changedKnown = true; }
+            return _changed;
+        }
+
+        /// <summary>The records of the mods checked through (their fix, if any, in place), the others' forgotten.</summary>
+        public void KeepRecords(IEnumerable<(string Id, bool Through)> mods)
+        {
+            foreach (var (id, through) in mods)
+                if (through && Records.TryGetValue(id, out var r)) r.Save(LayoutsDir, id);
+                else ModLayouts.Forget(LayoutsDir, id);
+        }
         public MaterialShaders Shaders(Action<string> say) => _shaders ??= MaterialShaders.Open(game, usmapPath, retoc, work, say, ct);
     }
 
@@ -224,25 +374,78 @@ public static class ModConvert
         string dir, string stem, ModFixes.Entry entry, TableMerge.Report report, Action<string> say, Action<double> part)
     {
         var (game, usmapPath, retoc, ct) = (ctx.Game, ctx.UsmapPath, ctx.Retoc, ctx.Ct);
-        var paths = PackagePaths(mod);
+        var paths = ctx.Paths(mod);
         if (paths.Count == 0) { entry.Verdict = ModFixes.Verdict.Current; report.Line($"{mod.Name}: no packages"); return null; }
 
         // 1. unpack: the mod's packages, then the game's blueprints they derive from
-        var stage = Stage(game, mods, mod, Path.Combine(dir, "stage"));
+        Mark($"{mod.Name}: start ({paths.Count} packages)");
+        say(L.F("Reading {0}…", mod.Name));
+        // the packages no update changed anything for: not even unpacked (QuickScan)
+        QuickScan.Result? scan = null;
+        if (Environment.GetEnvironmentVariable("ACRL_FULLCHECK") != "1")
+            try { if (ctx.Changed(older) is { } changedNow) scan = QuickScan.Scan(game, mod, paths, changedNow, usmapPath, ctx.OodleDll, ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { report.Line($"{mod.Name}: no quick scan ({ex.Message}): every package read"); }
+        var untouched = scan?.Untouched ?? [];
+        Mark($"quick scan: {untouched.Count} of {paths.Count} need no reading, {scan?.InPart.Count} in part");
+        if (untouched.Count > 0) report.Line($"{mod.Name}: {untouched.Count} of {paths.Count} package(s) are made of nothing the game's updates changed: not read");
+        if (untouched.Count == paths.Count)
+        {
+            entry.Verdict = ModFixes.Verdict.Current;
+            return null;
+        }
+        part(0.05);
+        if (IoStoreToc.StopsRetoc(game, mod)) throw new InvalidOperationException(TableMerge.StopsRetocText(game, mod)); // retoc would stop on every package
+        var stage = Stage(ctx, mods, mod, Path.Combine(dir, "stage"));
+        Mark("stage");
+        say(L.F("Reading {0}…", mod.Name)); // copying the game's files may have said something else
         var legacy = Path.Combine(dir, "legacy");
-        var unpacked = Extract(retoc, stage, legacy, paths.Select(Path.GetFileName).OfType<string>(), ct);
-        // nothing unpacked can't be called "made for this build": a failed check, tried again next time
-        if (!paths.Any(p => File.Exists(Path.Combine(legacy, p))))
-            throw new InvalidOperationException(L.F("retoc unpacked none of its {0} package(s)", paths.Count));
-        if (unpacked.Count > 0)
-            report.Line($"{mod.Name}: {unpacked.Count} package(s) retoc can't unpack, not checked ({string.Join(", ", unpacked.Take(4))}{(unpacked.Count > 4 ? ", …" : "")})");
-        part(0.25);
-        AddParents(retoc, stage, legacy, paths, ct);
-        part(0.35);
+        var all = paths;
+        // the last check's record: when the layouts it read the mod with are the same now, only what it marked to read
+        // again is unpacked and read (ModLayouts)
+        var rec = ModLayouts.Load(ctx.LayoutsDir, mod.Id);
+        if (rec != null && (rec.CheckVersion != ModFixes.CheckVersion || rec.Fingerprint != entry.Fingerprint || rec.Packages.Count != all.Count)) rec = null;
+        var parents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // the packages that read as at the last check, with their layout set there
+        var carried = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string>? surelyTooLarge = null;
+        if (rec != null)
+        {
+            // the game blueprints it was read with, as they are now (unpacked beside it: what the reading takes anyway)
+            if (rec.Parents.Count > 0) Extract(retoc, stage, legacy, rec.Parents.Keys.Select(Path.GetFileName).OfType<string>(), ct);
+            parents.UnionWith(rec.Parents.Keys);
+            var parentsSame = rec.Parents.All(kv => ModLayouts.FileHash(Path.Combine(legacy, kv.Key)) == kv.Value);
+            var same = rec.Same(ctx.Mappings, parentsSame);
+            surelyTooLarge = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < all.Count; i++)
+                if (rec.Packages[i] == ModLayouts.TooLarge) surelyTooLarge.Add(all[i]);
+                else if (same[i]) carried[all[i]] = rec.Packages[i];
+            paths = all.Where(p => !carried.ContainsKey(p)).ToList();
+            report.Line($"{mod.Name}: {carried.Count} package(s) laid out as at the last check (build {rec.Build}): not read again" +
+                (parentsSame ? "" : "; game blueprints it's made of changed"));
+            Mark($"record: {carried.Count} carried, {paths.Count} to read, blueprints {(parentsSame ? "same" : "changed")}");
+        }
+        surelyTooLarge ??= SurelyTooLarge(mod);
+        if (untouched.Count > 0) paths = paths.Where(p => !untouched.Contains(p)).ToList();
+        var toRead = paths.Where(p => !surelyTooLarge.Contains(p)).ToList();
+        var notUnpacked = Extract(retoc, stage, legacy, toRead.Select(Path.GetFileName).OfType<string>(), ct,
+            alone: toRead.Where(IsLevel).Select(Path.GetFileName).OfType<string>());
+        Mark("extract");
+        // nothing unpacked of what had to be read can't be called "made for this build", whatever was carried over or
+        // untouched: a failed check, tried again next time
+        if (toRead.Count > 0 && !toRead.Any(p => File.Exists(Path.Combine(legacy, p))))
+            throw new InvalidOperationException(L.F("retoc unpacked none of its {0} package(s)", toRead.Count));
+        if (notUnpacked.Count > 0)
+            report.Problem(L.F("{0}: {1} package(s) could not be unpacked, so they were not checked ({2}).", mod.Name, notUnpacked.Count,
+                string.Join(", ", notUnpacked.Take(4)) + (notUnpacked.Count > 4 ? ", …" : "")));
+        part(0.1);
+        parents.UnionWith(AddParents(retoc, stage, legacy, paths, ct, carried.Count + untouched.Count > 0 ? all : null));
+        Mark("parents");
+        part(0.15);
         ct.ThrowIfCancellationRequested();
         // a package this large is read property by property in tens of GB and a minute (a stage's 285 MB baked data:
         // 29 GB): left as it is, like one that can't be read
-        var tooLarge = paths.Where(p => PackageBytes(Path.Combine(legacy, p)) > MaxCheckedPackage).ToList();
+        var tooLarge = all.Where(p => surelyTooLarge.Contains(p) || PackageBytes(Path.Combine(legacy, p)) > MaxCheckedPackage).ToList();
         if (tooLarge.Count > 0)
         {
             report.Line($"{mod.Name}: {tooLarge.Count} package(s) too large to check (over {MaxCheckedPackage >> 20} MB), left as they are ({string.Join(", ", tooLarge.Take(4).Select(Path.GetFileNameWithoutExtension))}{(tooLarge.Count > 4 ? ", …" : "")})");
@@ -254,21 +457,71 @@ public static class ModConvert
         // each package read once with the current layout: whether it reads exactly, and its material instance if any
         var fails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var instances = new List<(string Rel, string Key, byte[] Extras)>();
-        int read = 0;
+        var classes = new HashSet<string>(StringComparer.Ordinal);
+        if (carried.Count > 0) classes.UnionWith(rec!.Classes);
+        // for the record: what each package that reads exactly is laid out with (the others: read again next time)
+        var layouts = new Dictionary<string, (HashSet<string> Natives, HashSet<string> Enums, bool Blueprints)>(StringComparer.OrdinalIgnoreCase);
+        // a package read in part that no older layout reads can't be brought up from one: nothing to do, and no need to
+        // prove it reads with this one (writing a stage's splines back took most of a minute each, 2026-12-15)
+        var maybeOlder = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var olderFirst = scan != null ? older : [];
+        // the bar by what each package costs to read: a stage's few largest maps are nearly all of the time, and counted as
+        // one package each they left it standing still for two minutes (Ouninpohja, 2026-12-26)
+        double Weight(string rel) => 1 + Cost(Path.Combine(legacy, rel));
+        double weight = paths.Sum(Weight) + olderFirst.Count * paths.Where(p => scan!.InPart.Contains(p)).Sum(Weight), read = 0;
+        var bar = new object();
+        void Done(string rel) { var w = Weight(rel); lock (bar) part(0.15 + 0.6 * (read += w) / weight); }
+        foreach (var (_, f) in olderFirst)
+            ForEachPackage(paths.Where(p => scan!.InPart.Contains(p)), () => LoadUsmap(f), ct, (rel, u) =>
+            {
+                if (File.Exists(Path.Combine(legacy, rel)) && Reads(Path.Combine(legacy, rel), u, scan!.Changed)) maybeOlder[rel] = true;
+                Done(rel);
+            }, legacy);
+        Mark($"older layouts first: {maybeOlder.Count} may be older");
         ForEachPackage(paths, () => LoadUsmap(usmapPath), ct, (rel, current) =>
         {
             var f = Path.Combine(legacy, rel);
-            if (!File.Exists(f)) return;
-            var (exact, mi) = Probe(f, current);
+            if (!File.Exists(f) || scan?.InPart.Contains(rel) == true && !maybeOlder.ContainsKey(rel)) { Done(rel); return; }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var (exact, mi, types) = Probe(f, current, scan?.InPart.Contains(rel) == true ? scan.Changed : null);
+            if (Timing) lock (Slow) Slow.Add((sw.Elapsed.TotalSeconds, rel, PackageBytes(f)));
+            var (n, e) = (new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+            var bp = false;
+            var known = exact && mi == null && types.Count > 0 && ModLayouts.AddNatives(current, types, n, e, out bp);
             lock (fails)
             {
                 if (!exact) fails.Add(rel);
+                classes.UnionWith(types);
                 if (mi is { } x) instances.Add((rel, x.Key, x.Extras));
-                part(0.35 + 0.1 * ++read / paths.Count);
+                if (known) layouts[rel] = (n, e, bp);
             }
-        });
+            Done(rel);
+        }, legacy);
+        // a quick scan leaves classes unread: no whole record for the next game update, which scans again
+        if (scan == null) KeepLayouts(ctx, mod, entry, all, carried, layouts, tooLarge, parents, classes, rec, legacy);
+        Mark($"probe ({fails.Count} fail, {instances.Count} instances)");
+        if (Timing)
+        {
+            Console.Error.WriteLine($"  probe sum {Slow.Sum(s => s.S):F1}s over {Slow.Count}; GC {_gcCount}x {_gcSecs:F1}s; workers {Workers}");
+            foreach (var g in Slow.GroupBy(s => Path.GetExtension(s.Rel) + " " + (s.Rel.Contains("/_Generated_/") ? "WPcell" : s.Rel.Contains("/MI_") || Path.GetFileName(s.Rel).StartsWith("MI_") ? "MI" : "other")))
+                Console.Error.WriteLine($"  {g.Key}: {g.Count()} pkgs, {g.Sum(s => s.S):F1}s, {g.Sum(s => s.B) >> 20} MB");
+            foreach (var s in Slow.OrderByDescending(s => s.S).Take(15)) Console.Error.WriteLine($"  {s.S,6:F2}s {s.B >> 10,8} KB {s.Rel}");
+            Slow.Clear();
+        }
         var shaderFix = StaleShaders(ctx, mod, paths, instances, report, say);
-        if (fails.Count == 0 && shaderFix.Count == 0) { entry.Verdict = ModFixes.Verdict.Current; report.Line($"{mod.Name}: made for this build ({paths.Count} packages)"); return null; }
+        Mark("shaders");
+        if (fails.Count == 0 && shaderFix.Count == 0)
+        {
+            entry.Verdict = ModFixes.Verdict.Current;
+            // what the next game update compares (none when it has its own shaders: those follow every build)
+            if (instances.Count == 0 && tooLarge.Count == 0 && scan == null && classes.Count > 0 && UsmapLayouts.Hash(ctx.Mappings, classes) is { } h)
+            {
+                entry.Classes = classes.Order(StringComparer.Ordinal).ToList();
+                entry.Layout = h;
+            }
+            report.Line($"{mod.Name}: made for this build ({all.Count} packages)");
+            return null;
+        }
         (string Build, string File, int Reads)? madeFor = null;
         foreach (var (b, f) in fails.Count > 0 ? older : [])
         {
@@ -276,12 +529,13 @@ public static class ModConvert
             var n = 0;
             ForEachPackage(fails, () => LoadUsmap(f), ct, (rel, u) =>
             {
-                if (ReadsExactly(Path.Combine(legacy, rel), u)) Interlocked.Increment(ref n);
-            });
+                if (ReadsExactly(Path.Combine(legacy, rel), u, scan?.InPart.Contains(rel) == true ? scan.Changed : null)) Interlocked.Increment(ref n);
+            }, legacy);
             if (n > 0 && (madeFor == null || n > madeFor.Value.Reads)) madeFor = (b, f, n);
             if (n == fails.Count) break;
         }
-        part(0.5);
+        part(0.8);
+        Mark("older layouts");
         if (madeFor == null && shaderFix.Count == 0)
         {
             entry.Verdict = ModFixes.Verdict.Current;
@@ -313,7 +567,7 @@ public static class ModConvert
         foreach (var rel in paths)
         {
             ct.ThrowIfCancellationRequested();
-            part(0.5 + 0.3 * k++ / paths.Count);
+            part(0.8 + 0.1 * k++ / paths.Count);
             var f = Path.Combine(legacy, rel);
             if (!File.Exists(f)) continue;
             var relayout = oldU != null && fails.Contains(rel);
@@ -350,7 +604,7 @@ public static class ModConvert
                 notes.Add($"shaders: the current build's, from the stock {Path.GetFileNameWithoutExtension(sh.From)} (same parent material, switches and overrides)");
             }
             byte[] head, data;
-            try { a.Write(out var h, out var d); head = h.ToArray(); data = d.ToArray(); }
+            try { using var typed = EmptyLists.Typed(a); a.Write(out var h, out var d); head = h.ToArray(); data = d.ToArray(); }
             catch (Exception ex) { return Fail(mod, entry, report, L.F("{0}: {1} can't be written with this game's layout ({2}); the mod is left as it is.", mod.Name, Path.GetFileNameWithoutExtension(rel), ex.Message)); }
             if (notes.Count == 0 && head.AsSpan().SequenceEqual(File.ReadAllBytes(f)) && data.AsSpan().SequenceEqual(File.ReadAllBytes(Path.ChangeExtension(f, ".uexp"))))
                 continue; // same either way
@@ -371,26 +625,29 @@ public static class ModConvert
         if (changed.Count == 0) { entry.Verdict = ModFixes.Verdict.Current; report.Line($"{mod.Name}: nothing to rewrite"); return null; }
 
         // 4. pack, verify, read back
+        Mark($"rewrite ({changed.Count} changed)");
         say(L.F("Packing the fix for {0}…", mod.Name));
         var outDir = Path.Combine(dir, "built");
         Directory.CreateDirectory(outDir);
         var utoc = Path.Combine(outDir, stem + ".utoc");
-        TableMerge.Run(retoc, "to-zen", conv, utoc, "--version", UeVersion);
-        TableMerge.Run(retoc, "verify", utoc);
+        TableMerge.Run(retoc, ct, "to-zen", conv, utoc, "--version", UeVersion);
+        TableMerge.Run(retoc, ct, "verify", utoc);
+        Mark("to-zen + verify");
         part(0.9);
+        TableMerge.DeleteDir(stage); // read to its end; where the game's files are copies, the check takes them over
         var check = Path.Combine(dir, "check");
         Directory.CreateDirectory(check);
         foreach (var f in Directory.EnumerateFiles(game.PaksDir))
-            if (ModScanner.IsStock(Path.GetFileNameWithoutExtension(f)) && IsContainer(f)) TableMerge.Link(f, Path.Combine(check, Path.GetFileName(f)));
-        foreach (var f in Directory.EnumerateFiles(outDir).Where(IsContainer)) TableMerge.Link(f, Path.Combine(check, Path.GetFileName(f)));
+            if (ModScanner.IsStock(Path.GetFileNameWithoutExtension(f)) && IsContainer(f)) TableMerge.Link(f, Path.Combine(check, Path.GetFileName(f)), ct);
+        foreach (var f in Directory.EnumerateFiles(outDir).Where(IsContainer)) TableMerge.Link(f, Path.Combine(check, Path.GetFileName(f)), ct);
         var back = Path.Combine(dir, "back");
         if (Extract(retoc, check, back, changed.Select(Path.GetFileName).OfType<string>(), ct).Count > 0)
             return Fail(mod, entry, report, L.F("{0}: the fix container doesn't read back the same; the mod is left as it is.", mod.Name));
         foreach (var rel in changed)
             if (!TableMerge.SameFile(Path.Combine(back, Path.ChangeExtension(rel, ".uexp")), Path.Combine(conv, Path.ChangeExtension(rel, ".uexp"))))
                 return Fail(mod, entry, report, L.F("{0}: the fix container doesn't read back the same; the mod is left as it is.", mod.Name));
-        TableMerge.DeleteDir(stage);
         TableMerge.DeleteDir(check);
+        Mark("read back");
 
         entry.Verdict = ModFixes.Verdict.Fixed;
         entry.Fix = stem;
@@ -402,6 +659,30 @@ public static class ModConvert
         else if (entry.MadeFor != null)
             report.Problem(L.F("{0} was made for build {1}: it is fixed to load, but settings the update added have the game's default values (the mod has none for them). Drive it and check it behaves.", mod.Name, entry.MadeFor));
         return outDir;
+    }
+
+    /// <summary>The record of what the mod's packages were read with (<see cref="ModLayouts"/>), kept once the check is through.</summary>
+    static void KeepLayouts(Context ctx, PakMod mod, ModFixes.Entry entry, List<string> all, Dictionary<string, int> carried,
+        Dictionary<string, (HashSet<string> Natives, HashSet<string> Enums, bool Blueprints)> layouts, List<string> tooLarge,
+        HashSet<string> parents, HashSet<string> classes, ModLayouts? rec, string legacy)
+    {
+        var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in parents)
+            if (ModLayouts.FileHash(Path.Combine(legacy, p)) is { } h) hashes[p] = h;
+            else return; // can't be told next time: no record, everything read
+        var b = new ModLayouts.Builder(ctx.Mappings);
+        var big = tooLarge.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var packages = all.Select(p =>
+            big.Contains(p) ? ModLayouts.TooLarge
+            : carried.TryGetValue(p, out var k) ? b.Add(rec!.Sets[k].Natives, rec.Sets[k].Enums, rec.Sets[k].Blueprints)
+            : layouts.TryGetValue(p, out var l) ? b.Add(l.Natives, l.Enums, l.Blueprints)
+            : ModLayouts.Reread).ToList();
+        ctx.Records[mod.Id] = new ModLayouts
+        {
+            CheckVersion = ModFixes.CheckVersion, Build = ctx.Game.BuildId ?? "", Fingerprint = entry.Fingerprint,
+            Sets = b.Sets, Packages = packages, Parents = hashes, Classes = classes.Order(StringComparer.Ordinal).ToList(),
+        };
+        Mark($"record kept: {b.Sets.Count} layout sets, {packages.Count(k => k == ModLayouts.Reread)} to read again");
     }
 
     /// <summary>
@@ -474,51 +755,87 @@ public static class ModConvert
 
     /// <summary>The mod's packages as "acr/Content/…/X.uasset".</summary>
     static List<string> PackagePaths(PakMod mod) =>
-        IoStoreToc.PathsOf(mod.Set).Select(p =>
-            {
-                p = p.Replace('\\', '/');
-                while (p.StartsWith("../")) p = p[3..];
-                return p.TrimStart('/');
-            })
-            .Where(p => p.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".umap", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        IoStoreToc.PathsOf(mod.Set).Select(Relative).Where(IsPackage).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    static string Relative(string p)
+    {
+        p = p.Replace('\\', '/');
+        while (p.StartsWith("../")) p = p[3..];
+        return p.TrimStart('/');
+    }
+
+    /// <summary>A level map: a .umap that isn't one of a world partition's generated cells.</summary>
+    static bool IsLevel(string p) => p.EndsWith(".umap", StringComparison.OrdinalIgnoreCase) && !p.Contains("/_Generated_/", StringComparison.OrdinalIgnoreCase);
+
+    static bool IsPackage(string p) => p.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".umap", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The mod's packages that are clearly over <see cref="MaxCheckedPackage"/> by the container's own sizes: not even
+    /// unpacked (a stage's baked data and main map took most of the unpacking, 2026-12-08). Clearly: the zen size
+    /// isn't quite the unpacked one, so those near the limit are unpacked and measured.
+    /// </summary>
+    static HashSet<string> SurelyTooLarge(PakMod mod)
+    {
+        var big = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var utoc = mod.Set.Files.FirstOrDefault(f => f.EndsWith(".utoc", StringComparison.OrdinalIgnoreCase));
+        if (utoc == null) return big;
+        var toc = IoStoreToc.Read(utoc);
+        if (toc.Sizes == null) return big;
+        for (var i = 0; i < toc.Files.Count; i++)
+            if (toc.Sizes[i] > MaxCheckedPackage + MaxCheckedPackage / 4 && Relative(toc.MountPoint + toc.Files[i]) is var p && IsPackage(p)) big.Add(p);
+        return big;
+    }
 
     static bool IsContainer(string f) => f.EndsWith(".utoc", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ucas", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// What a mod is unpacked from: the game's containers, the switched-on mods that ship none of its packages, and
-    /// the mod (references then resolve, and the copy unpacked is this mod's). The launcher's fixes stay out.
+    /// the mod (references then resolve, and the copy unpacked is this mod's). The launcher's fixes stay out. Of the
+    /// other mods only those it imports from, when its container header tells (<see cref="ContainerImports"/>): every
+    /// retoc run reads every container it's given.
     /// </summary>
-    static string Stage(GameInstall game, List<PakMod> mods, PakMod mod, string stage)
+    static string Stage(Context ctx, List<PakMod> mods, PakMod mod, string stage)
     {
+        var game = ctx.Game;
         Directory.CreateDirectory(stage);
         foreach (var f in Directory.EnumerateFiles(game.PaksDir))
-            if (ModScanner.IsStock(Path.GetFileNameWithoutExtension(f)) && IsContainer(f)) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)));
-        var mine = PackagePaths(mod).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var m in mods.Where(m => m.Enabled && m.Set.IsIoStore && !ModFixes.IsFix(m) && m != mod))
+            if (ModScanner.IsStock(Path.GetFileNameWithoutExtension(f)) && IsContainer(f)) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)), ctx.Ct);
+        var mine = ctx.Paths(mod).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var others = mods.Where(m => m.Readable && !ModFixes.IsFix(m) && m != mod && !IoStoreToc.StopsRetoc(game, m))
+            .Where(m => !ctx.Paths(m).Any(mine.Contains)).ToList();
+        var needed = ContainerImports.Needed(mod, others, ctx.Header);
+        Mark($"  staged with {(needed == null ? "every mod" : needed.Count + " of " + others.Count + " other mods")}");
+        foreach (var m in others)
         {
-            if (PackagePaths(m).Any(mine.Contains)) continue;
+            if (needed != null && !needed.Contains(m)) continue;
             var files = m.Files.Where(IsContainer).ToList();
             if (files.Any(f => File.Exists(Path.Combine(stage, Path.GetFileName(f))))) continue; // same file name as one staged
-            foreach (var f in files) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)));
+            foreach (var f in files) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)), ctx.Ct);
         }
-        foreach (var f in mod.Files.Where(IsContainer)) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)));
+        foreach (var f in mod.Files.Where(IsContainer)) TableMerge.Link(f, Path.Combine(stage, Path.GetFileName(f)), ctx.Ct);
         return stage;
     }
 
     /// <summary>retoc to-legacy of the named packages (file names: the same name elsewhere comes out too, harmless).</summary>
-    /// <returns>the names retoc couldn't unpack (it stops on some packages, in stage mods for one): left out.</returns>
-    internal static List<string> Extract(string retoc, string input, string outDir, IEnumerable<string> fileNames, CancellationToken ct = default)
+    /// <returns>the names retoc couldn't unpack (it stops on some packages, in stage mods for one): left out. When it's the
+    /// PC that stops it (no Oodle, disk full…), that's thrown at once: halving would run it 2N times for nothing.</returns>
+    /// <param name="alone">names unpacked in a run of their own each: a stage's level maps, which retoc stops on (it
+    /// panics without saying which package): in a batch, finding one took up to 8 more runs, each unpacking the stage's
+    /// largest maps again (40 s for one level, 2026-12-21).</param>
+    internal static List<string> Extract(string retoc, string input, string outDir, IEnumerable<string> fileNames, CancellationToken ct = default,
+        IEnumerable<string>? alone = null)
     {
-        var names = fileNames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var single = (alone ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var all = fileNames.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var names = all.Where(n => !single.Contains(n)).ToList();
         var failed = new List<string>();
         void Batch(List<string> batch)
         {
             ct.ThrowIfCancellationRequested();
             var args = new List<string> { "to-legacy", input, outDir, "--no-shaders", "--version", UeVersion };
             foreach (var n in batch) { args.Add("--filter"); args.Add(n); }
-            try { TableMerge.Run(retoc, [.. args]); }
-            catch (InvalidOperationException)
+            try { TableMerge.Run(retoc, ct, [.. args]); Mark($"  retoc to-legacy x{batch.Count}"); }
+            catch (InvalidOperationException e) when (e is not TableMerge.RetocUnavailableException)
             {
                 // a package stopped the run: halves until it's found, the others unpacked
                 if (batch.Count == 1) { lock (failed) failed.Add(batch[0]); return; }
@@ -526,43 +843,74 @@ public static class ModConvert
                 Batch(batch[(batch.Count / 2)..]);
             }
         }
-        // a few hundred per run: Windows command lines stop at 32 767 characters. One run at a time: retoc uses every
-        // core already (several at once were slower, 2026-12-03)
-        for (int i = 0; i < names.Count; i += 300) Batch(names.Skip(i).Take(300).ToList());
-        return failed;
+        // a few hundred per run: Windows command lines stop at 32 767 characters. retoc uses several cores, but not all of
+        // them: three runs side by side took a stage's 1200 packages from 4.6 s to 3.0 s (2026-12-21)
+        var batches = all.Where(single.Contains).Select(n => new List<string> { n })
+            .Concat(Enumerable.Range(0, (names.Count + 299) / 300).Select(i => names.Skip(i * 300).Take(300).ToList())).ToList();
+        try
+        {
+            Parallel.ForEach(batches, new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = ct }, Batch);
+        }
+        catch (AggregateException ae) when (ae.InnerExceptions.Count > 0)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ae.InnerExceptions[0]).Throw();
+        }
+        return failed.Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>The game's blueprints the mod's packages derive from (and theirs), unpacked beside them.</summary>
-    static void AddParents(string retoc, string stage, string legacy, List<string> paths, CancellationToken ct)
+    /// <param name="modAll">all the mod's packages, when only some (<paramref name="paths"/>) are read: the others
+    /// they import are unpacked too (a full check has them all beside each other; a prop map read alone had 3 to 9
+    /// exports unreadable, 2026-12-08).</param>
+    /// <returns>the game's blueprints unpacked.</returns>
+    static HashSet<string> AddParents(string retoc, string stage, string legacy, List<string> paths, CancellationToken ct, List<string>? modAll = null)
     {
-        var mine = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var mine = (modAll ?? paths).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var partial = modAll != null;
         var look = paths.ToList();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenOwn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int round = 0; round < 6 && look.Count > 0; round++)
         {
             ct.ThrowIfCancellationRequested();
             var want = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var rel in look)
+            // headers only, on several threads (a stage's thousands of packages: 13 s one at a time, 2026-12-08)
+            Parallel.ForEach(look, new ParallelOptions { MaxDegreeOfParallelism = Workers, CancellationToken = ct }, rel =>
             {
                 var f = Path.Combine(legacy, rel);
-                if (!File.Exists(f)) continue;
+                if (!File.Exists(f)) return;
                 Tidy();
                 UAsset a;
-                try { a = new UAsset(f, Engine, null, CustomSerializationFlags.SkipParsingExports); } catch { continue; }
+                try { a = new UAsset(f, Engine, null, CustomSerializationFlags.SkipParsingExports); } catch { return; }
                 foreach (var im in a.Imports)
                 {
-                    if (!im.ClassName.ToString().EndsWith("BlueprintGeneratedClass", StringComparison.Ordinal) || !im.OuterIndex.IsImport()) continue;
+                    if (!im.OuterIndex.IsImport()) continue;
                     var pkg = im.OuterIndex.ToImport(a).ObjectName.ToString();
                     if (!pkg.StartsWith("/Game/", StringComparison.Ordinal)) continue;
-                    var p = "acr/Content/" + pkg["/Game/".Length..] + ".uasset";
-                    if (mine.Contains(p) || File.Exists(Path.Combine(legacy, p)) || !seen.Add(p)) continue;
-                    want.Add(p);
+                    var p = "acr/Content/" + pkg["/Game/".Length..];
+                    // the mod's own (a .umap is the mod's only: the game's maps aren't imported)
+                    var own = mine.Contains(p + ".uasset") ? p + ".uasset" : mine.Contains(p + ".umap") ? p + ".umap" : null;
+                    if (own != null)
+                    {
+                        // meshes, textures and materials say nothing about how a package reads: not unpacked for it
+                        // (a stage's material instances: 1700 textures, 25 s)
+                        var cls = im.ClassName.ToString();
+                        if (cls.StartsWith("Texture", StringComparison.Ordinal) || cls.StartsWith("StaticMesh", StringComparison.Ordinal) || cls.StartsWith("SkeletalMesh", StringComparison.Ordinal)
+                            || cls.StartsWith("Material", StringComparison.Ordinal) || cls.StartsWith("PhysicalMaterial", StringComparison.Ordinal)) continue;
+                        if (partial && !File.Exists(Path.Combine(legacy, own))) lock (want) if (seenOwn.Add(own)) want.Add(own);
+                        continue;
+                    }
+                    if (!im.ClassName.ToString().EndsWith("BlueprintGeneratedClass", StringComparison.Ordinal)) continue;
+                    p += ".uasset";
+                    if (File.Exists(Path.Combine(legacy, p))) continue;
+                    lock (want) if (seen.Add(p)) want.Add(p);
                 }
-            }
+            });
             if (want.Count == 0) break;
             Extract(retoc, stage, legacy, want.Select(Path.GetFileName).OfType<string>(), ct);
             look = want.ToList();
         }
+        return seen;
     }
 
     // --- reading and rewriting ---
@@ -574,8 +922,11 @@ public static class ModConvert
     /// allocated since the last one. Aggressive: a plain collection frees the memory but keeps it all committed.
     /// </summary>
     static long _allocAtGc;
+    /// <remarks>Under the memory cap (<see cref="MemoryCap"/>) .NET collects by itself before reaching it: no collection is
+    /// forced then (they stopped every thread: 80 of them, 47 s of a 38-mod check, 2026-12-21).</remarks>
     static void Tidy()
     {
+        if (MemoryCap.Active) return;
         if (GC.GetTotalAllocatedBytes() - Interlocked.Read(ref _allocAtGc) < (2L << 30) * Workers) return;
         GiveBackMemory();
     }
@@ -596,30 +947,42 @@ public static class ModConvert
     /// <summary>Collects now and gives the memory back to Windows (large objects compacted). Also after a run.</summary>
     internal static void GiveBackMemory()
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        if (Timing) { Interlocked.Increment(ref _gcCount); lock (Slow) _gcSecs += sw.Elapsed.TotalSeconds; }
         Interlocked.Exchange(ref _allocAtGc, GC.GetTotalAllocatedBytes());
     }
 
     /// <summary>
     /// The packages of a mod, read on several threads (a stage mod has thousands: one at a time, reading them was most
     /// of a check). Each thread has its own copy of the mappings, since reading adds the game's blueprint layouts to
-    /// them. As many threads as memory allows (a package can take GBs while it's read), at most half the cores, 8 at
-    /// most: past that it was no faster. Reading allocates so much that it only scales with the server GC (the apps
+    /// them. As many threads as the memory cap allows (<see cref="MemoryCap.Workers"/>). Reading allocates so much that it only scales with the server GC (the apps
     /// use it): a stage mod's read went from 98 s to 47 s with it, and wasn't faster without it (2026-12-03).
     /// </summary>
-    static void ForEachPackage(IEnumerable<string> paths, Func<Usmap> mappings, CancellationToken ct, Action<string, Usmap> body)
+    static void ForEachPackage(IEnumerable<string> paths, Func<Usmap> mappings, CancellationToken ct, Action<string, Usmap> body, string? root = null)
     {
         using var local = new ThreadLocal<Usmap>(mappings);
+        // the slowest first: a stage's world partition maps take up to a minute each (2026-12-08, Tossa: 12 of 7775
+        // packages were 188 s of 272 s). Started last, they ran alone at the end: 200 s of reading went to 60 s.
+        // One at a time from the front (no chunks), so the order holds.
+        var order = root == null ? paths.ToList() : paths.OrderByDescending(p => Cost(Path.Combine(root, p))).ToList();
+        // (more threads for the small packages gave nothing: a stage's 1178 material instances took as long on 8 as on 2,
+        // their reading is allocation-bound, 2026-12-21)
         try
         {
-            Parallel.ForEach(paths, new ParallelOptions { MaxDegreeOfParallelism = Workers, CancellationToken = ct }, rel => body(rel, local.Value!));
+            Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(order, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering),
+                new ParallelOptions { MaxDegreeOfParallelism = Workers, CancellationToken = ct }, rel => body(rel, local.Value!));
         }
         catch (AggregateException ae) when (ae.InnerExceptions.Count > 0)
         {
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ae.InnerExceptions[0]).Throw();
         }
     }
+
+    /// <summary>How long a package roughly takes to read: maps (many actors each) far more than their size says.</summary>
+    static long Cost(string file) =>
+        PackageBytes(file) * (file.EndsWith(".umap", StringComparison.OrdinalIgnoreCase) ? 100 : 1);
 
     /// <summary>Mappings read one thread at a time: UAssetAPI opens the file for itself alone.</summary>
     static Usmap LoadUsmap(string path)
@@ -628,29 +991,70 @@ public static class ModConvert
     }
     static readonly object UsmapFile = new();
 
-    static int Workers =>
-        Math.Clamp((int)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (6L << 30)), 1, Math.Clamp(Environment.ProcessorCount / 2, 1, 8));
+    static int Workers => MemoryCap.Workers;
 
     /// <summary>Whether a package reads exactly with the layout, and its material instance with switches of its own, if any.</summary>
-    static (bool Exact, (string Key, byte[] Extras)? Instance) Probe(string file, Usmap usmap)
+    static (bool Exact, (string Key, byte[] Extras)? Instance, List<string> Classes) Probe(string file, Usmap usmap, HashSet<string>? only)
     {
         Tidy();
         UAsset a;
-        try { a = new UAsset(file, Engine, usmap); }
+        List<Export> left;
+        try { (a, left) = Open(file, usmap, only); }
         catch (OutOfMemoryException) { throw; }
-        catch { return (false, null); }
+        catch (Exception ex) { if (Timing) Console.Error.WriteLine($"  probe read {Path.GetFileName(file)}: {ex.GetType().Name} {ex.Message}"); return (false, null, []); }
         (string, byte[])? mi = null;
         try { if (MaterialShaders.Instance(a) is { } e) mi = (MaterialShaders.Key(a, e), e.Extras); } catch { }
-        return (!a.Exports.Any(e => e is RawExport) && Exact(a, file), mi);
+        var classes = new List<string>();
+        foreach (var e in a.Exports) try { classes.Add(e.GetExportClassType().ToString()); } catch { }
+        var raw = a.Exports.Count(e => e is RawExport) - left.Count;
+        var exact = raw == 0 && Exact(a, file);
+        if (Timing && !exact) Console.Error.WriteLine($"  probe {Path.GetFileName(file)}: {raw} raw exports, exact {exact}");
+        return (exact, mi, classes);
     }
 
-    static bool ReadsExactly(string file, Usmap usmap)
+    /// <summary>A package read whole, or only its objects of the classes in <paramref name="only"/> (<see cref="QuickScan"/>):
+    /// the others stay as bytes, and are written back as such. A map's few changed objects in a second, not its
+    /// hundreds in a minute.</summary>
+    /// <returns>the objects left as bytes on purpose.</returns>
+    static (UAsset Asset, List<Export> Left) Open(string file, Usmap usmap, HashSet<string>? only)
+    {
+        if (only == null) return (new UAsset(file, Engine, usmap), []);
+        var a = new UAsset(file, Engine, usmap, CustomSerializationFlags.SkipParsingExports);
+        var left = new List<Export>();
+        using var reader = a.PathToReader(file);
+        for (var i = 0; i < a.Exports.Count; i++)
+            if (only.Contains(a.Exports[i].GetExportClassType().ToString())) a.ParseExport(reader, i);
+            else left.Add(a.Exports[i]);
+        return (a, left);
+    }
+
+    /// <summary>Whether a package reads at all with a layout (it may still not be its own).</summary>
+    static bool Reads(string file, Usmap usmap, HashSet<string> only)
+    {
+        Tidy();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            // one object that doesn't read settles it (misread ones can take GBs)
+            var a = new UAsset(file, Engine, usmap, CustomSerializationFlags.SkipParsingExports);
+            using var reader = a.PathToReader(file);
+            var reads = true;
+            for (var i = 0; i < a.Exports.Count && reads; i++)
+                if (only.Contains(a.Exports[i].GetExportClassType().ToString())) { a.ParseExport(reader, i); reads = a.Exports[i] is not RawExport; }
+            if (Timing) Console.Error.WriteLine($"  older {Path.GetFileName(file)}: {sw.Elapsed.TotalSeconds:F1}s, {(reads ? "reads" : "doesn't read")}");
+            return reads;
+        }
+        catch (OutOfMemoryException) { throw; }
+        catch { return false; }
+    }
+
+    static bool ReadsExactly(string file, Usmap usmap, HashSet<string>? only = null)
     {
         Tidy();
         try
         {
-            var a = new UAsset(file, Engine, usmap);
-            return !a.Exports.Any(e => e is RawExport) && Exact(a, file);
+            var (a, left) = Open(file, usmap, only);
+            return a.Exports.Count(e => e is RawExport) == left.Count && Exact(a, file);
         }
         catch (OutOfMemoryException) { throw; } // not "unreadable": the check fails and runs again
         catch { return false; }
@@ -660,12 +1064,13 @@ public static class ModConvert
     {
         try
         {
+            using var typed = EmptyLists.Typed(a);
             a.Write(out var head, out var data);
             return head.ToArray().AsSpan().SequenceEqual(File.ReadAllBytes(file)) &&
                    data.ToArray().AsSpan().SequenceEqual(File.ReadAllBytes(Path.ChangeExtension(file, ".uexp")));
         }
         catch (OutOfMemoryException) { throw; }
-        catch { return false; }
+        catch (Exception ex) { if (Timing) Console.Error.WriteLine($"  exact {Path.GetFileName(file)}: {ex.GetType().Name} {ex.Message}"); return false; }
     }
 
     static string Values(UAsset a) => JObject.Parse(a.SerializeJson(false))["Exports"]!.ToString(Newtonsoft.Json.Formatting.None);

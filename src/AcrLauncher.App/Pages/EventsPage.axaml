@@ -1,0 +1,176 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.EventsPage"
+         x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="Auto,*" Margin="24,0,24,22" DataContext="{Binding Events}" x:DataType="vm:EventsViewModel">
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+      <StackPanel VerticalAlignment="Bottom">
+        <TextBlock Classes="lbl" Text="{vm:T 'EVENTS'}" />
+        <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,4,0,0">
+          <TextBlock Text="{vm:T 'Medals'}" FontSize="26" FontWeight="Bold" />
+          <TextBlock Text="{Binding MedalsText}" FontSize="15" Classes="dim" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Bottom" Margin="4,0,0,5" IsVisible="{Binding HasEvents}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Ellipse Width="10" Height="10" Fill="#E9B949" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding GoldCount}" FontSize="13" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Ellipse Width="10" Height="10" Fill="#C3C8D0" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding SilverCount}" FontSize="13" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Ellipse Width="10" Height="10" Fill="#C98544" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding BronzeCount}" FontSize="13" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+      <Border Grid.Column="1" Classes="glass" Padding="5" VerticalAlignment="Bottom">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Border Background="{StaticResource Fill1}" CornerRadius="0" Padding="2">
+            <ItemsControl ItemsSource="{Binding Categories}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:EventCategoryItem">
+                  <ToggleButton Classes="seg" Content="{Binding Name}" IsChecked="{Binding IsOn}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+          <Button Classes="icon" Command="{Binding Reload}" ToolTip.Tip="{vm:T 'Read the game\'s save again'}">
+            <Path Classes="ico" Data="{StaticResource IcoRefresh}" />
+          </Button>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="glass" Padding="18,16" IsVisible="{Binding NoEvents}" VerticalAlignment="Top" MaxWidth="640" HorizontalAlignment="Left">
+      <StackPanel Spacing="6">
+        <TextBlock Text="{vm:T 'Events aren\'t loaded'}" FontWeight="SemiBold" />
+        <TextBlock Text="{Binding Status}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock Text="{vm:T 'They are read together with cars and stages: once those load (Settings, Reading cars and stages), the events and medal targets show here.'}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="320,*" ColumnSpacing="16" IsVisible="{Binding HasEvents}">
+      <!-- groups of the category -->
+      <Border Classes="glass" Padding="6">
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Groups}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:EventGroupItem">
+                <Button Classes="card" Classes.picked="{Binding IsSelected}" Command="{Binding Select}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8" Margin="0,0,0,2">
+                  <Grid ColumnDefinitions="92,*" ColumnSpacing="12" Opacity="{Binding RowOpacity}">
+                    <Border Width="92" Height="54" CornerRadius="0" ClipToBounds="True" Background="{StaticResource Fill1}">
+                      <Image Source="{Binding Tile}" Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                      <ProgressBar Value="{Binding Progress}" Maximum="100" Height="4" MinHeight="4" MinWidth="0"
+                                   Foreground="{StaticResource Accent}" Background="#1FFFFFFF" CornerRadius="0" />
+                      <StackPanel Orientation="Horizontal" Spacing="9">
+                        <TextBlock Text="{Binding CountText}" FontSize="11.5" Classes="dim" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <Ellipse Width="7" Height="7" Fill="#E9B949" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Gold}" FontSize="11.5" Classes="dim" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <Ellipse Width="7" Height="7" Fill="#C3C8D0" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Silver}" FontSize="11.5" Classes="dim" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <Ellipse Width="7" Height="7" Fill="#C98544" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Bronze}" FontSize="11.5" Classes="dim" />
+                        </StackPanel>
+                      </StackPanel>
+                      <TextBlock Text="{Binding LockText}" IsVisible="{Binding Locked}" FontSize="11" Foreground="{StaticResource Accent}" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+
+      <!-- the group's events -->
+      <Border Grid.Column="1" Classes="glass" Padding="18,16">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="6">
+              <TextBlock Text="{Binding Selected.LongName}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Selected.Description}" Classes="dim" FontSize="12.5" TextWrapping="Wrap" MaxWidth="620" HorizontalAlignment="Left" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="3" IsVisible="{Binding HasCrew}" HorizontalAlignment="Right">
+              <TextBlock Classes="lbl" Text="{vm:T 'CREW'}" FontSize="9.5" HorizontalAlignment="Right" />
+              <TextBlock Text="{Binding DriverText}" FontSize="12.5" HorizontalAlignment="Right" />
+              <TextBlock Text="{Binding CoDriverText}" FontSize="12" Classes="dim" HorizontalAlignment="Right" />
+            </StackPanel>
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="14,*,128,228,100,118" ColumnSpacing="12" Margin="10,16,10,6">
+            <TextBlock Grid.Column="1" Classes="lbl" Text="{vm:T 'EVENT'}" FontSize="9.5" />
+            <TextBlock Grid.Column="2" Classes="lbl" Text="{vm:T 'CONDITIONS'}" FontSize="9.5" />
+            <TextBlock Grid.Column="3" Classes="lbl" Text="{vm:T 'MEDAL TARGETS'}" FontSize="9.5" />
+            <TextBlock Grid.Column="4" Classes="lbl" Text="{vm:T 'YOUR BEST'}" FontSize="9.5" />
+          </Grid>
+          <ScrollViewer Grid.Row="2">
+            <StackPanel>
+              <ItemsControl ItemsSource="{Binding Events}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EventItem">
+                    <Border Padding="10,9" CornerRadius="0" Margin="0,0,0,4" Background="#0DFFFFFF">
+                      <Grid ColumnDefinitions="14,*,128,228,100,118" ColumnSpacing="12">
+                        <Ellipse Width="12" Height="12" Fill="{Binding MedalBrush}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding StageText}" FontSize="12" Classes="dim" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding CarText}" FontSize="12" Classes="dim" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding TypeText}" FontSize="12" />
+                          <TextBlock Text="{Binding Conditions}" FontSize="12" Classes="dim" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Conditions}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Ellipse Width="7" Height="7" Fill="#E9B949" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding GoldTarget}" FontSize="12" />
+                          </StackPanel>
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Ellipse Width="7" Height="7" Fill="#C3C8D0" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding SilverTarget}" FontSize="12" Classes="dim" />
+                          </StackPanel>
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Ellipse Width="7" Height="7" Fill="#C98544" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding BronzeTarget}" FontSize="12" Classes="dim" />
+                          </StackPanel>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding RecordText}" FontSize="13" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding NextText}" FontSize="11" Classes="dim" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                          <Button Classes="icon" Command="{Binding Leaderboard}" ToolTip.Tip="{vm:T 'Your times on this event\'s stage'}">
+                            <Path Classes="ico" Data="{StaticResource IcoTrophy}" />
+                          </Button>
+                          <Button Classes="icon" Command="{Binding Assists}" ToolTip.Tip="{vm:T 'Driving assists (Quick launch sets them for the event)'}">
+                            <Path Classes="ico" Data="{StaticResource IcoWheel}" />
+                          </Button>
+                          <Button Classes="icon" Command="{Binding Drive}" IsEnabled="{Binding CanDrive}" ToolTip.Tip="{Binding DriveTip}">
+                            <Path Data="{StaticResource IcoPlay}" Fill="{StaticResource Accent}" Width="24" Height="24" />
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{Binding SaveText}" FontSize="11" Classes="dim" Margin="4,8,0,0" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</vm:Page>

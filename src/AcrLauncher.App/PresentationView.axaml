@@ -1,0 +1,449 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:AcrLauncher.App"
+             x:Class="AcrLauncher.App.PresentationView"
+             x:DataType="vm:PresentationViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.box">
+      <Setter Property="Background" Value="{StaticResource Glass}" />
+      <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="18,14,18,16" />
+    </Style>
+    <Style Selector="TextBlock.k">
+      <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.field">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.accent"><Setter Property="MinHeight" Value="36" /></Style>
+    <Style Selector="Button.pin">
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Width" Value="36" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.pin Path">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Data" Value="M9,2.5 A6.5,6.5 0 1 1 8.99,2.5 M9,0 L9,5 M9,13 L9,18 M0,9 L5,9 M13,9 L18,9" />
+      <Setter Property="Stroke" Value="White" />
+      <Setter Property="StrokeThickness" Value="1.6" />
+    </Style>
+    <Style Selector="Button.pin.on Path"><Setter Property="Stroke" Value="#F5C46A" /></Style>
+    <Style Selector="Button.thumb">
+      <Setter Property="Background" Value="#14FFFFFF" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Padding" Value="8,8,8,6" /><Setter Property="Margin" Value="0,0,8,8" />
+    </Style>
+    <Style Selector="Button.thumb.on"><Setter Property="BorderBrush" Value="#F5C46A" /></Style>
+    <Style Selector="Button.swatch"><Setter Property="Padding" Value="3" /><Setter Property="Margin" Value="0,0,0,8" /><Setter Property="Background" Value="#33FFFFFF" /></Style>
+    <Style Selector="ToggleButton.scene"><Setter Property="Margin" Value="0,0,6,6" /></Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*" Margin="24,0,24,22">
+    <!-- header: what it is for, the project, what to do with it -->
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+      <WrapPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+        <StackPanel VerticalAlignment="Bottom" Margin="0,0,24,0">
+          <TextBlock Classes="lbl" Text="{vm:T 'MODS'}" />
+          <TextBlock Text="{vm:T 'Mod presentation'}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0" />
+        </StackPanel>
+        <Border Background="{StaticResource Fill1}" VerticalAlignment="Bottom" Padding="2" Margin="0,0,12,0">
+          <StackPanel Orientation="Horizontal">
+            <ToggleButton Classes="seg" Content="{vm:T 'Stage'}" IsChecked="{Binding IsStage}" />
+            <ToggleButton Classes="seg" Content="{vm:T 'Car'}" IsChecked="{Binding IsCar}" />
+          </StackPanel>
+        </Border>
+        <ComboBox ItemsSource="{Binding Projects}" SelectedItem="{Binding Choice}" Width="210" Height="36" VerticalAlignment="Bottom" Margin="0,0,12,0"
+                  PlaceholderText="{vm:T 'No project yet'}" />
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" Margin="0,6,0,0">
+          <TextBox Classes="field" Text="{Binding NewName}" Watermark="{vm:T 'Name of a new one'}" Width="180" Height="36" />
+          <Button Classes="soft" Content="{vm:T 'Create'}" Command="{Binding Create}" />
+        </StackPanel>
+      </WrapPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom" IsEnabled="{Binding HasProject}">
+        <Button Classes="soft" Content="{vm:T 'Open folder'}" Command="{Binding OpenFolder}" />
+        <Button Classes="accent" Content="{vm:T 'Export all'}" Command="{Binding Export}" ToolTip.Tip="{vm:T 'Every picture under its name for Unreal, and the data sheet'}" />
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="box" IsVisible="{Binding NoProject}" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="720">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{vm:T 'Make your mod look finished'}" FontSize="17" FontWeight="SemiBold" />
+        <TextBlock TextWrapping="Wrap" Classes="dim"
+                   Text="{vm:T 'For a stage: its data, map, elevation and description from a map link, its gantry, plate and stickers from templates, and its menu photos. For a car: its livery icon.'}" />
+        <TextBlock TextWrapping="Wrap" Classes="dim" Text="{vm:T 'Type a name above and press Create. Each project is a folder in your documents.'}" />
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="240,*" ColumnSpacing="14" IsVisible="{Binding HasProject}">
+      <!-- the parts -->
+      <StackPanel Spacing="6">
+        <TextBlock Text="{Binding ReadyText}" Classes="k" />
+        <ProgressBar Value="{Binding ReadyShare}" Height="4" MinHeight="4" Margin="0,0,0,6" />
+        <ItemsControl ItemsSource="{Binding Parts}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PresentationPart">
+              <Button Classes="card" Classes.picked="{Binding IsPicked}" Command="{Binding Pick}" HorizontalAlignment="Stretch" Margin="0,0,0,6" Padding="12,9">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Sub}" Classes="dim" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="12" Classes="dim" IsVisible="{Binding !IsReady}" />
+                    <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="12" Foreground="#7BD88F" IsVisible="{Binding IsReady}" />
+                  </Grid>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="12.5" Margin="0,6,0,0" />
+      </StackPanel>
+
+      <ScrollViewer Grid.Column="1" x:Name="PartScroll" AllowAutoHide="False" Padding="0,0,14,0">
+        <Panel>
+          <!-- ===== a picture made from a template ===== -->
+          <ItemsControl ItemsSource="{Binding Arts}" IsVisible="{Binding IsArt}" VerticalAlignment="Top">
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PresentationArt">
+          <StackPanel>
+          <!-- the plate drawn by the launcher -->
+          <Border Classes="box" Margin="0,0,0,12" IsVisible="{Binding HasMaker}">
+            <StackPanel DataContext="{Binding Maker, FallbackValue={x:Null}}" x:DataType="vm:PlateMakerViewModel" Spacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{vm:T 'A plate drawn for this stage'}" FontSize="17" FontWeight="SemiBold" />
+                <TextBlock Classes="dim" TextWrapping="Wrap"
+                           Text="{vm:T 'The launcher draws it from the stage\'s country, landscape, heights and bends. Try designs, words and colours: nothing is saved until you validate it. The gantry and the stickers are then made from it by themselves.'}" />
+              </StackPanel>
+              <WrapPanel Orientation="Horizontal">
+                <StackPanel Margin="0,0,12,8" Spacing="4"><TextBlock Classes="k" Text="{vm:T 'Above the name'}" /><TextBox Classes="field" Text="{Binding Top}" Width="120" MaxLength="20" /></StackPanel>
+                <StackPanel Margin="0,0,12,8" Spacing="4"><TextBlock Classes="k" Text="{vm:T 'Name'}" /><TextBox Classes="field" Text="{Binding Name}" Watermark="{Binding NameHint}" Width="260" MaxLength="40" /></StackPanel>
+              </WrapPanel>
+              <Border Background="#607890" Padding="20" HorizontalAlignment="Left">
+                <Image Source="{Binding Preview}" Width="580" Height="263" Stretch="Uniform" />
+              </Border>
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="accent" Content="{vm:T 'Validate this plate'}" Command="{Binding Validate}" IsEnabled="{Binding NotBusy}" Margin="0,0,8,8"
+                        ToolTip.Tip="{vm:T 'Saves it as the project\'s plate, then makes the gantry and both stickers from it. Those you made yourself are kept.'}" />
+                <Button Classes="soft" Content="{vm:T 'Another version'}" Command="{Binding Another}" Margin="0,0,8,8" />
+                <Button Classes="soft" Content="{vm:T 'Put a picture on it…'}" Command="{Binding ChoosePicture}" Margin="0,0,8,8"
+                        ToolTip.Tip="{vm:T 'A photo or a drawing of yours fills the plate, with the name over its foot'}" />
+                <Button Classes="soft" Content="{vm:T 'Remove the picture'}" Command="{Binding RemovePicture}" IsVisible="{Binding HasPicture}" Margin="0,0,8,8" />
+              </WrapPanel>
+              <WrapPanel Orientation="Horizontal" IsVisible="{Binding HasColours}">
+                <TextBlock Classes="k" Text="{vm:T 'Colours'}" Margin="0,0,10,8" VerticalAlignment="Center" />
+                <ItemsControl ItemsSource="{Binding Swatches}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PlateSwatch">
+                      <Button Classes="swatch" Command="{Binding Pick}">
+                        <StackPanel Orientation="Horizontal">
+                          <Border Width="22" Height="22" Background="{Binding Colours.Main}" /><Border Width="11" Height="22" Background="{Binding Colours.Second}" /><Border Width="11" Height="22" Background="{Binding Colours.Accent}" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="14,0,0,8">
+                  <Border Width="22" Height="22" Background="{Binding MainShown}" VerticalAlignment="Center" /><TextBox Classes="field" Text="{Binding Main}" Width="92" MaxLength="7" ToolTip.Tip="{vm:T 'The plate\'s main colour'}" />
+                  <Border Width="22" Height="22" Background="{Binding SecondShown}" VerticalAlignment="Center" Margin="6,0,0,0" /><TextBox Classes="field" Text="{Binding Second}" Width="92" MaxLength="7" ToolTip.Tip="{vm:T 'The second colour'}" />
+                  <Border Width="22" Height="22" Background="{Binding AccentShown}" VerticalAlignment="Center" Margin="6,0,0,0" /><TextBox Classes="field" Text="{Binding Accent}" Width="92" MaxLength="7" ToolTip.Tip="{vm:T 'Small text and lines'}" />
+                </StackPanel>
+              </WrapPanel>
+              <TextBlock Classes="dim" Text="{vm:T 'This design has colours of its own.'}" IsVisible="{Binding NoColours}" />
+              <TextBlock Classes="lbl" Text="{vm:T 'DESIGNS FOR THIS STAGE'}" />
+              <ItemsControl ItemsSource="{Binding Designs}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlateThumb">
+                    <Button Classes="thumb" Classes.on="{Binding IsPicked}" Command="{Binding Pick}">
+                      <StackPanel Spacing="4">
+                        <Image Source="{Binding Picture}" Width="172" Height="78" Stretch="Uniform" />
+                        <TextBlock Text="{Binding Name}" FontSize="12.5" HorizontalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+          <Border Classes="box" Margin="0,0,0,12">
+            <StackPanel Spacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Help}" Classes="dim" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding HelpMore}" Classes="dim" TextWrapping="Wrap" IsVisible="{Binding HasHelpMore}" />
+              </StackPanel>
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="accent" Content="{vm:T 'Open the template'}" Command="{Binding OpenTemplate}" Margin="0,0,8,8" />
+                <Button Classes="soft" Content="{vm:T 'Choose a picture…'}" Command="{Binding Choose}" Margin="0,0,8,8" />
+                <Button Classes="soft" Content="{vm:T 'Validate it: make the gantry and the stickers'}" Command="{Binding Validate}" IsVisible="{Binding CanValidate}" Margin="0,0,8,8"
+                        ToolTip.Tip="{vm:T 'Makes the gantry and both stickers from this plate. Those you made yourself are kept.'}" />
+                <Button Classes="soft" Content="{vm:T 'Which part goes where'}" Command="{Binding OpenGuide}" IsVisible="{Binding IsGantry}" Margin="0,0,8,8" />
+                <Button Classes="soft" Content="{vm:T 'Make it from the plate'}" Command="{Binding MakeFromPlate}" IsVisible="{Binding FromPlate}" IsEnabled="{Binding NotMaking}" Margin="0,0,8,8"
+                        ToolTip.Tip="{vm:T 'In the layout of the game\'s own ones, with the plate\'s two main colours'}" />
+                <Button Classes="soft" Content="{vm:T 'Swap the colours'}" Command="{Binding SwapColours}" IsVisible="{Binding CanSwap}" IsEnabled="{Binding NotMaking}" Margin="0,0,8,8" />
+                <Button Classes="soft" Content="{vm:T 'Cut it out of the plate'}" Command="{Binding MakeBand}" IsVisible="{Binding IsWide}" IsEnabled="{Binding NotMaking}" Margin="0,0,8,8"
+                        ToolTip.Tip="{vm:T 'The middle band of the plate instead of its name on one colour'}" />
+                <Button Classes="soft" Content="{vm:T 'Shrink to the right size'}" Command="{Binding Resize}" IsVisible="{Binding CanResize}" Margin="0,0,8,8" />
+                <Button Classes="soft" Content="{vm:T 'Add the shine'}" Command="{Binding AddShine}" IsVisible="{Binding IsIcon}" Margin="0,0,8,8"
+                        ToolTip.Tip="{vm:T 'The band of light the game\'s own icons have. The template has it already.'}" />
+                <Button Classes="soft" Content="{vm:T 'Copy a prompt for an AI assistant'}" Command="{Binding CopyPrompt}" IsVisible="{Binding IsIcon}" Margin="0,0,8,8" />
+              </WrapPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsWide}">
+                <TextBlock Classes="k" Text="{vm:T 'Name on it'}" />
+                <TextBox Classes="field" Text="{Binding StickerText}" Watermark="{Binding StickerTextHint}" Width="300" MaxLength="40" />
+              </StackPanel>
+              <TextBlock Text="{Binding SaveHint}" Classes="dim" FontSize="12.5" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding Checks}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PresentationCheck">
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,1">
+                      <TextBlock Text="✓" Foreground="#7BD88F" IsVisible="{Binding Ok}" Width="14" />
+                      <TextBlock Text="!" Foreground="#F5C46A" FontWeight="Bold" IsVisible="{Binding Bad}" Width="14" TextAlignment="Center" />
+                      <TextBlock Text="{Binding Text}" FontSize="13" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="lbl" Text="{Binding PreviewTitle}" />
+              <Border Background="#607890" Padding="20" HorizontalAlignment="Left">
+                <Image Source="{Binding Shown}" MaxHeight="430" MaxWidth="800" Stretch="Uniform" StretchDirection="DownOnly" />
+              </Border>
+              <Border Background="#33FFFFFF" Padding="12" HorizontalAlignment="Left" IsVisible="{Binding HasFlat}">
+                <Image Source="{Binding Flat}" MaxHeight="260" MaxWidth="500" Stretch="Uniform" StretchDirection="DownOnly" />
+              </Border>
+            </StackPanel>
+          </Border>
+          </StackPanel>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- ===== stage data, map, elevation, description ===== -->
+          <StackPanel IsVisible="{Binding IsData}" VerticalAlignment="Top">
+            <StackPanel DataContext="{Binding Data, FallbackValue={x:Null}}" x:DataType="vm:PresentationData" Spacing="12">
+              <Border Classes="box">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{vm:T 'The road'}" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock Classes="dim" TextWrapping="Wrap"
+                             Text="{vm:T 'Make the stage as a route in Google Maps, Mapy, Apple Maps, OpenStreetMap or Bing, with its start and finish, and paste its link. Drag the route where it must pass. The rest is found by itself.'}" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox Classes="field" Text="{Binding Input}" AcceptsReturn="True" MaxHeight="92" TextWrapping="NoWrap"
+                             Watermark="{vm:T 'Route link, or a start and a finish (coordinates or places), one per line'}" />
+                    <Button Grid.Column="1" Classes="accent" Content="{vm:T 'Read the road'}" Command="{Binding Read}" IsVisible="{Binding NotBusy}" VerticalAlignment="Top" />
+                    <Button Grid.Column="1" Classes="soft" Content="{vm:T 'Stop'}" Command="{Binding Stop}" IsVisible="{Binding Busy}" VerticalAlignment="Top" />
+                  </Grid>
+                  <WrapPanel Orientation="Horizontal" IsEnabled="{Binding NotBusy}">
+                    <Button Classes="soft" Content="{vm:T 'How to get the road'}" Command="{Binding OpenLinkGuide}" Margin="0,0,8,4" />
+                    <Button Classes="soft" Content="{vm:T 'Open a file (GPX, KML…)'}" Command="{Binding OpenFile}" Margin="0,0,16,4"
+                            ToolTip.Tip="{vm:T 'GPX, KML, KMZ, GeoJSON, or a .csv table with lat and lon'}" />
+                    <TextBlock Classes="k" Text="{vm:T 'or a stage mod you have:'}" Margin="0,0,8,4" />
+                    <ComboBox x:Name="ModBox" ItemsSource="{Binding StageMods}" SelectedItem="{Binding StageMod}" Width="230" Margin="0,0,6,4"
+                              PlaceholderText="{vm:T 'Choose…'}" DropDownOpened="OnModsOpened" />
+                    <Button Classes="soft" Content="{vm:T 'Read it'}" Command="{Binding ReadStageMod}" IsEnabled="{Binding HasStageMod}" Margin="0,0,0,4" />
+                  </WrapPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsRallyMaps}">
+                    <TextBlock Classes="k" TextWrapping="Wrap" MaxWidth="560"
+                               Text="{vm:T 'rally-maps.com doesn\'t let other programs read its maps. Open the page, then make the same route in Google Maps or Mapy and paste that link here.'}" />
+                    <Button Classes="soft" Content="{vm:T 'Open the page'}" Command="{Binding OpenRallyMaps}" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasLines}">
+                    <TextBlock Classes="k" Text="{vm:T 'This file has several roads:'}" />
+                    <ComboBox ItemsSource="{Binding Lines}" SelectedIndex="{Binding Line}" Width="330" IsEnabled="{Binding NotBusy}" />
+                  </StackPanel>
+                  <ProgressBar IsIndeterminate="True" Height="4" MinHeight="4" IsVisible="{Binding Busy}" />
+                  <TextBlock Text="{Binding ReadStatus}" TextWrapping="Wrap" FontSize="13" IsVisible="{Binding !ReadFailed}" />
+                  <TextBlock Text="{Binding ReadStatus}" TextWrapping="Wrap" FontSize="13" Foreground="#F5C46A" IsVisible="{Binding ReadFailed}" />
+                </StackPanel>
+              </Border>
+
+              <Border Classes="box" IsVisible="{Binding HasRoad}">
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <TextBlock Classes="lbl" Text="{vm:T 'VARIANT'}" VerticalAlignment="Center" />
+                    <ListBox Grid.Column="1" Classes="plain" ItemsSource="{Binding Variants}" SelectedItem="{Binding Variant}">
+                      <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:VariantItem"><TextBlock Text="{Binding Title}" Margin="13,8" FontSize="13" /></DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                      <Button Classes="soft" Content="{vm:T 'Add'}" Command="{Binding AddVariant}" ToolTip.Tip="{vm:T 'Another variant, on a part of the road'}" />
+                      <Button Classes="soft" Content="{vm:T 'Remove'}" Command="{Binding RemoveVariant}" />
+                    </StackPanel>
+                  </Grid>
+
+                  <vm:SplitPair Gap="22" From="820">
+                    <!-- map and elevation, on a dark ground like the menu's -->
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="{Binding PinText}" Foreground="#F5C46A" FontSize="13" TextWrapping="Wrap" IsVisible="{Binding IsPinning}" />
+                      <Border Background="#24262B" Padding="10">
+                        <Viewbox MaxHeight="380" Stretch="Uniform">
+                          <Panel x:Name="MapPanel" Width="800" Height="800" Background="Transparent" PointerMoved="OnMapMoved" PointerExited="OnMapLeft" PointerPressed="OnMapPressed">
+                            <Image Source="{Binding Map}" Width="800" Height="800" />
+                            <Canvas IsVisible="{Binding HasSpot}" IsHitTestVisible="False">
+                              <Ellipse Width="30" Height="30" Stroke="#F5C46A" StrokeThickness="6" Canvas.Left="{Binding SpotX}" Canvas.Top="{Binding SpotY}" />
+                              <Border Background="#E6101216" Padding="10,4" Canvas.Left="{Binding SpotTextX}" Canvas.Top="{Binding SpotTextY}">
+                                <TextBlock Text="{Binding SpotText}" FontSize="30" Foreground="White" />
+                              </Border>
+                            </Canvas>
+                          </Panel>
+                        </Viewbox>
+                      </Border>
+                      <Border Background="#24262B" Padding="10"><Image Source="{Binding Graph}" MaxHeight="142" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" /></Border>
+                      <ItemsControl ItemsSource="{Binding Measured}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:MeasuredRow">
+                            <Grid ColumnDefinitions="170,*" Margin="0,2">
+                              <TextBlock Classes="k" Text="{Binding Label}" VerticalAlignment="Top" TextWrapping="Wrap" />
+                              <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontSize="13" TextWrapping="Wrap" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="14">
+                      <Grid DataContext="{Binding Variant, FallbackValue={x:Null}}" x:DataType="vm:VariantItem" ColumnDefinitions="130,*,Auto" ColumnSpacing="8" RowSpacing="6"
+                            RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                        <TextBlock Classes="k" Text="{vm:T 'Short name'}" />
+                        <TextBox Grid.Column="1" Classes="field" Text="{Binding Name}" />
+                        <TextBlock Grid.Column="2" Classes="k" Text="{Binding NameCount}" ToolTip.Tip="{vm:T 'The game\'s own longest ones'}" />
+                        <TextBlock Grid.Row="1" Classes="k" Text="{vm:T 'Full name'}" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Classes="field" Text="{Binding StageName}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="k" Text="{Binding StageNameCount}" ToolTip.Tip="{vm:T 'The game\'s own longest ones'}" />
+                        <TextBlock Grid.Row="2" Classes="k" Text="{vm:T 'Start / finish, km'}" VerticalAlignment="Top" Margin="0,9,0,0" TextWrapping="Wrap"
+                                   ToolTip.Tip="{vm:T 'Along the road as it was read. Empty: at the end of the road. A start further on than the finish: it is driven the other way.'}" />
+                        <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2">
+                          <Grid ColumnDefinitions="*,Auto,*,Auto" ColumnSpacing="4">
+                            <TextBox Classes="field" Text="{Binding Start, UpdateSourceTrigger=LostFocus}" Watermark="{Binding StartHint}" MinWidth="0" />
+                            <Button Grid.Column="1" Classes="soft pin" Classes.on="{Binding PinsStart}" Command="{Binding PinStart}" Margin="0,0,8,0" ToolTip.Tip="{vm:T 'Pick the start on the map'}"><Path /></Button>
+                            <TextBox Grid.Column="2" Classes="field" Text="{Binding Finish, UpdateSourceTrigger=LostFocus}" Watermark="{Binding FinishHint}" MinWidth="0" />
+                            <Button Grid.Column="3" Classes="soft pin" Classes.on="{Binding PinsFinish}" Command="{Binding PinFinish}" ToolTip.Tip="{vm:T 'Pick the finish on the map'}"><Path /></Button>
+                          </Grid>
+                          <CheckBox Content="{vm:T 'Driven the other way'}" IsChecked="{Binding Reverse}" FontSize="12.5" />
+                        </StackPanel>
+                        <TextBlock Grid.Row="3" Classes="k" Text="{vm:T 'Sectors'}" />
+                        <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding SectorChoices}" SelectedItem="{Binding Sectors}" />
+                        <TextBlock Grid.Row="4" Classes="k" Text="{vm:T 'Difficulty'}" />
+                        <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding Difficulties}" SelectedItem="{Binding Difficulty}" />
+                        <TextBlock Grid.Row="5" Classes="k" Text="{vm:T 'Weather of'}" ToolTip.Tip="{vm:T 'The stage gets the weather of this rally of the game'}" />
+                        <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding Weathers}" SelectedItem="{Binding Weather}" />
+                        <TextBlock Grid.Row="6" Classes="k" Text="{vm:T 'Tyre wear'}" />
+                        <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding Wears}" SelectedItem="{Binding Wear}" />
+                        <TextBlock Grid.Row="7" Classes="k" Text="{vm:T 'Tyres allowed'}" />
+                        <ComboBox Grid.Row="7" Grid.Column="1" ItemsSource="{Binding TyreSets}" SelectedItem="{Binding Tyres}" />
+                      </Grid>
+                      <Button Classes="soft" Content="{vm:T 'What these choices do'}" Command="{Binding OpenDataGuide}" Margin="138,-6,0,0" />
+                      <StackPanel Spacing="6">
+                        <TextBlock Classes="lbl" Text="{vm:T 'ALL VARIANTS'}" />
+                        <Grid ColumnDefinitions="130,*,*" ColumnSpacing="8" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,Auto">
+                          <TextBlock Classes="k" Text="{vm:T 'Start and finish'}" />
+                          <TextBox Grid.Column="1" Classes="field" Text="{Binding FromPlace}" />
+                          <TextBox Grid.Column="2" Classes="field" Text="{Binding ToPlace}" />
+                          <TextBlock Grid.Row="1" Classes="k" Text="{vm:T 'Region, country'}" />
+                          <TextBox Grid.Row="1" Grid.Column="1" Classes="field" Text="{Binding Region}" />
+                          <TextBox Grid.Row="1" Grid.Column="2" Classes="field" Text="{Binding Country}" />
+                          <TextBlock Grid.Row="2" Classes="k" Text="{vm:T 'Road width, m'}" ToolTip.Tip="{vm:T 'Average. ≈ is a guess from the kind of road, as maps hardly ever tell the width: correct it, or read your stage mod, which measures it.'}" />
+                          <TextBox Grid.Row="2" Grid.Column="1" Classes="field" Text="{Binding Width, UpdateSourceTrigger=LostFocus}" Watermark="{Binding WidthHint}" />
+                          <TextBlock Grid.Row="3" Classes="k" Text="{vm:T 'Surface'}" />
+                          <ComboBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Surfaces}" SelectedItem="{Binding Surface}" />
+                        </Grid>
+                      </StackPanel>
+                    </StackPanel>
+                  </vm:SplitPair>
+
+                  <TextBlock Classes="lbl" Text="{vm:T 'DESCRIPTION, IN ENGLISH'}" />
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="k" Text="{vm:T 'What one sees along the road (the text uses two of them)'}" />
+                    <ItemsControl ItemsSource="{Binding Scenes}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SceneChoice"><ToggleButton Classes="seg scene" Content="{Binding Text}" IsChecked="{Binding On}" /></DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                  <TextBox Classes="field" Text="{Binding Description}" TextWrapping="Wrap" MinHeight="84" VerticalContentAlignment="Top" />
+                  <TextBlock Text="{Binding DescriptionCount}" FontSize="12.5" Classes="dim" IsVisible="{Binding !DescriptionOff}" />
+                  <TextBlock Text="{Binding DescriptionCount}" FontSize="12.5" Foreground="#F5C46A" IsVisible="{Binding DescriptionOff}" />
+                  <WrapPanel Orientation="Horizontal">
+                    <Button Classes="soft" Content="{vm:T 'Write a description'}" Command="{Binding Draft}" ToolTip.Tip="{vm:T 'In the manner of the game\'s own, from what the road and your choices show. Press again for another one.'}" Margin="0,0,8,4" />
+                    <Button Classes="soft" Content="{vm:T 'Copy a prompt for an AI assistant'}" Command="{Binding CopyPrompt}" Margin="0,0,8,4" />
+                    <Button Classes="soft" Content="{vm:T 'Paste the answer'}" Command="{Binding Paste}" Margin="0,0,8,4" />
+                  </WrapPanel>
+                  <TextBlock Text="{Binding Credit}" Classes="dim" FontSize="11" TextWrapping="Wrap" IsVisible="{Binding ShowCredit}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </StackPanel>
+
+          <!-- ===== menu photos ===== -->
+          <Border Classes="box" IsVisible="{Binding IsPhotos}" VerticalAlignment="Top">
+            <StackPanel DataContext="{Binding Photos, FallbackValue={x:Null}}" x:DataType="vm:PresentationPhotos" Spacing="12">
+              <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" />
+              <TextBlock Classes="dim" TextWrapping="Wrap"
+                         Text="{vm:T 'A small UE4SS mod takes each picture in Photo Mode at its exact size, under its name. It hasn\'t been tried in the game in this form yet. The small lobby pictures are cut from the banners when you export.'}" />
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="accent" Content="{vm:T 'Put the photo mod in the game'}" Command="{Binding InstallMod}" Margin="0,0,8,4" />
+                <Button Classes="soft" Content="{vm:T 'How to take the photos'}" Command="{Binding OpenGuide}" Margin="0,0,8,4" />
+                <Button Classes="soft" Content="{vm:T 'Take over my photos'}" Command="{Binding Import}" Margin="0,0,8,4" ToolTip.Tip="{vm:T 'The newest one of each name in the game\'s screenshots'}" />
+              </WrapPanel>
+              <ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PresentationPhoto">
+                    <Border Classes="tile" Margin="0,0,0,6">
+                      <Grid ColumnDefinitions="180,*,Auto" ColumnSpacing="14">
+                        <Border Background="#1AFFFFFF" Height="64"><Image Source="{Binding Picture}" Stretch="Uniform" /></Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                          <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <TextBlock FontSize="12" Classes="dim" TextWrapping="Wrap"><Run Text="{Binding Size, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Note, Mode=OneWay}" /></TextBlock>
+                        </StackPanel>
+                        <Button Grid.Column="2" Classes="soft" Content="{vm:T 'Choose a picture…'}" Command="{Binding Choose}" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </Panel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- an explanation, over the page -->
+    <Border Grid.RowSpan="2" ZIndex="20" Margin="-24,0,-24,-22" Background="#D90C0D10" IsVisible="{Binding HasGuide}" PointerPressed="OnGuideOutside">
+      <Border Classes="box" Background="#F21A1C21" Margin="40,24" MaxWidth="1180" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid DataContext="{Binding Guide, FallbackValue={x:Null}}" x:DataType="vm:PresentationGuide" RowDefinitions="Auto,*" RowSpacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="soft" Content="{vm:T 'Close'}" Command="{Binding $parent[UserControl].((vm:PresentationViewModel)DataContext).CloseGuide}" />
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+            <Image Source="{Binding Picture}" Margin="0,0,20,0" MaxWidth="560" Stretch="Uniform" StretchDirection="DownOnly" IsVisible="{Binding HasPicture}" VerticalAlignment="Top" />
+            <ScrollViewer Grid.Column="1">
+              <ItemsControl ItemsSource="{Binding Parts}" MaxWidth="720" HorizontalAlignment="Left" Margin="0,0,20,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:GuidePart">
+                    <StackPanel Margin="0,0,0,14" Spacing="3">
+                      <TextBlock Text="{Binding Head}" FontWeight="SemiBold" FontSize="14" />
+                      <TextBlock Text="{Binding Text}" Classes="dim" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
+        </Grid>
+      </Border>
+    </Border>
+  </Grid>
+</UserControl>

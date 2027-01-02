@@ -34,7 +34,7 @@ public static class StockCars
         try
         {
             if (!File.Exists(PathFor(build))) return null;
-            return Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, Dictionary<string, string>>>(File.ReadAllText(PathFor(build)));
+            return System.Text.Json.JsonSerializer.Deserialize(File.ReadAllText(PathFor(build)), ContentJson.Default.StockCarsFile);
         }
         catch { return null; }
     }
@@ -43,7 +43,7 @@ public static class StockCars
     {
         Directory.CreateDirectory(Dir);
         var tmp = PathFor(build) + ".tmp";
-        File.WriteAllText(tmp, Newtonsoft.Json.JsonConvert.SerializeObject(cars, Newtonsoft.Json.Formatting.Indented));
+        File.WriteAllText(tmp, System.Text.Json.JsonSerializer.Serialize(cars, ContentJsonIndented.Default.StockCarsFile));
         File.Move(tmp, PathFor(build), true);
     }
 
@@ -54,15 +54,20 @@ public static class StockCars
         if (string.IsNullOrEmpty(game.BuildId)) return false;
         if (File.Exists(PathFor(game.BuildId))) return true;
         if (oodleDll == null || !ContentReader.TryInitOodle(oodleDll, out _)) return false;
-        var cars = Read(game, usmap);
-        if (cars.Count == 0) return false;
+        var cars = Read(game, usmap, out var all);
+        // the record is kept for good: a car missing from it would never follow an update
+        if (cars.Count == 0 || !all) return false;
         Save(game.BuildId, cars);
         return true;
     }
 
-    static Dictionary<string, Dictionary<string, string>> Read(GameInstall game, string usmap)
+    // CUE4Parse writes its exports through Newtonsoft and its own converters; neither assembly is trimmed
+    // (TrimMode=partial trims only assemblies marked trimmable)
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Newtonsoft.Json and CUE4Parse are kept whole (partial trimming)")]
+    static Dictionary<string, Dictionary<string, string>> Read(GameInstall game, string usmap, out bool all)
     {
-        var p = new DefaultFileProvider(game.PaksDir, SearchOption.TopDirectoryOnly, new VersionContainer(EGame.GAME_UE5_6), StringComparer.OrdinalIgnoreCase);
+        all = true;
+        using var p = new DefaultFileProvider(game.PaksDir, SearchOption.TopDirectoryOnly, new VersionContainer(EGame.GAME_UE5_6), StringComparer.OrdinalIgnoreCase);
         p.MappingsContainer = new FileUsmapTypeMappingsProvider(usmap, StringComparer.OrdinalIgnoreCase);
         foreach (var f in Directory.EnumerateFiles(game.PaksDir, "*.utoc", SearchOption.TopDirectoryOnly))
             if (ModScanner.IsStock(Path.GetFileNameWithoutExtension(f))) p.RegisterVfs(f);
@@ -77,7 +82,8 @@ public static class StockCars
                 var json = Newtonsoft.Json.JsonConvert.SerializeObject(p.LoadPackage(k).GetExports());
                 foreach (var (_, values) in FromExportsJson(json)) cars["/Game/" + Path.ChangeExtension(k, null)["acr/Content/".Length..]] = values;
             }
-            catch { }
+            // only a car's own asset counts (its blueprint is beside it): these folders hold others, tyres for one
+            catch { if (p.Files.ContainsKey(k.Replace("/DA_", "/BC_", StringComparison.OrdinalIgnoreCase))) all = false; }
         }
         return cars;
     }

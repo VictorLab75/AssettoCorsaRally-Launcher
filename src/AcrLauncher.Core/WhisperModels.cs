@@ -1,7 +1,3 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Security.Cryptography;
-
 namespace AcrLauncher.Core;
 
 /// <summary>A Whisper speech model the launcher can download (whisper.cpp's ggml files, MIT).</summary>
@@ -43,59 +39,8 @@ public static class WhisperModels
             if (File.Exists(p)) File.Delete(p);
     }
 
-    /// <summary>Downloads the model; a stopped download carries on from its .part file. Returns an error, or null.</summary>
-    public static async Task<string?> DownloadAsync(WhisperModel m, IProgress<(long Done, long Total)>? progress, CancellationToken ct,
-        string? dir = null, HttpMessageHandler? handler = null, string? url = null)
-    {
-        dir ??= Dir;
-        Directory.CreateDirectory(dir);
-        var final = PathOf(m, dir);
-        var part = final + ".part";
-        try
-        {
-            using var http = handler == null ? new HttpClient() : new HttpClient(handler);
-            http.Timeout = Timeout.InfiniteTimeSpan;
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("AcrLauncher");
-            long have = File.Exists(part) ? new FileInfo(part).Length : 0;
-            if (have > m.Size) { File.Delete(part); have = 0; }
-            using var req = new HttpRequestMessage(HttpMethod.Get, url ?? BaseUrl + m.File);
-            if (have > 0) req.Headers.Range = new RangeHeaderValue(have, null);
-            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && have == m.Size) { }
-            else
-            {
-                if (!resp.IsSuccessStatusCode) return $"download failed: {(int)resp.StatusCode} {resp.ReasonPhrase}";
-                var resume = have > 0 && resp.StatusCode == HttpStatusCode.PartialContent;
-                if (!resume) have = 0;
-                await using var src = await resp.Content.ReadAsStreamAsync(ct);
-                await using (var dst = new FileStream(part, resume ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true))
-                {
-                    var buf = new byte[1 << 16];
-                    int n;
-                    var last = Environment.TickCount64;
-                    while ((n = await src.ReadAsync(buf, ct)) > 0)
-                    {
-                        await dst.WriteAsync(buf.AsMemory(0, n), ct);
-                        have += n;
-                        if (have > m.Size) return "download failed: the file is bigger than expected";
-                        if (Environment.TickCount64 - last > 100) { progress?.Report((have, m.Size)); last = Environment.TickCount64; }
-                    }
-                }
-                progress?.Report((have, m.Size));
-            }
-            if (new FileInfo(part).Length != m.Size) return "download stopped before the end; press Download again to carry on";
-            string hash;
-            await using (var f = File.OpenRead(part))
-                hash = Convert.ToHexString(await SHA256.HashDataAsync(f, ct)).ToLowerInvariant();
-            if (hash != m.Sha256)
-            {
-                File.Delete(part);
-                return "the downloaded file doesn't match its checksum, so it was deleted";
-            }
-            File.Move(part, final, true);
-            return null;
-        }
-        catch (OperationCanceledException) { return "download cancelled"; }
-        catch (Exception e) { return "download failed: " + e.Message; }
-    }
+    /// <summary>Downloads the model (<see cref="Downloads.GetAsync"/>). Returns an error, or null.</summary>
+    public static Task<string?> DownloadAsync(WhisperModel m, IProgress<(long Done, long Total)>? progress, CancellationToken ct,
+        string? dir = null, HttpMessageHandler? handler = null, string? url = null) =>
+        Downloads.GetAsync(url ?? BaseUrl + m.File, PathOf(m, dir), m.Size, m.Sha256, progress, ct, handler);
 }

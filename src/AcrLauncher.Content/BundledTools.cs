@@ -37,6 +37,7 @@ public static class BundledTools
 
     static string? Place()
     {
+        if (!OperatingSystem.IsWindows()) return null; // the Linux package has its own beside the launcher (tools/build_linux.py)
         var asm = typeof(BundledTools).Assembly;
         if (asm.GetManifestResourceInfo(ExeResource) == null) return null;
         byte[] Read(string name) { using var s = asm.GetManifestResourceStream(name)!; using var m = new MemoryStream(); s.CopyTo(m); return m.ToArray(); }
@@ -76,7 +77,7 @@ public static class BundledTools
             var tmp = target + ".new";
             File.WriteAllBytes(tmp, exe);
             File.Move(tmp, target, overwrite: true);
-            File.WriteAllText(state, JsonSerializer.Serialize(new { sha256 = bundled, writtenAt = DateTime.UtcNow }));
+            File.WriteAllText(state, AcrLauncher.Core.JsonFiles.Object([("sha256", bundled), ("writtenAt", DateTime.UtcNow.ToString("O"))], indented: false));
             foreach (var (name, bytes) in extras ?? new Dictionary<string, byte[]>())
             {
                 var p = Path.Combine(dir, name);

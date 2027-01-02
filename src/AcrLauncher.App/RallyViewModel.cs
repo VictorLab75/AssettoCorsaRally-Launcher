@@ -123,6 +123,7 @@ public sealed class RallyViewModel : Observable
         _start = start;
         content.RalliesLoaded += c => { _catalog = c; Rebuild(); };
         content.Loaded += Rebuild; // stage names, mods switched on or off
+        content.NamesChanged += () => { if (!Edited) Rebuild(); else Raise(nameof(CarText)); }; // a calendar being edited stays
         content.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ContentViewModel.HomeCar)) Raise(nameof(CarText)); };
     }
 
@@ -156,17 +157,38 @@ public sealed class RallyViewModel : Observable
             });
         foreach (var c in _settings.CustomRallies)
             Customs.Add(new RallyPickItem(this, c.Name, $"{LocName(c.Location)} · " + L.N(c.Stages.Count, "{0} stage", "{0} stages"), null, c));
+        var keep = TimeAttackStage?.Row; // read first: the drop-down list lets go of its choice when its list changes
         TimeAttackStages = stages.Where(s => s.Source.Enabled).OrderBy(s => s.Stage?.LocationName).ThenBy(s => s.Title)
             .Select(s => new StageChoice(s.Row, $"{s.Stage?.LocationName} · {s.Title}")).ToList();
         Raise(nameof(TimeAttackStages));
         Raise(nameof(TimeAttackText));
-        if (TimeAttackStage == null || TimeAttackStages.All(s => s.Row != TimeAttackStage.Row))
-            TimeAttackStage = TimeAttackStages.FirstOrDefault(s => s.Row == _catalog.TimeAttack?.Track) ?? TimeAttackStages.FirstOrDefault();
+        TimeAttackStage = TimeAttackStages.FirstOrDefault(s => s.Row == keep)
+            ?? TimeAttackStages.FirstOrDefault(s => s.Row == _catalog.TimeAttack?.Track) ?? TimeAttackStages.FirstOrDefault();
         var again = _picked?.Custom is { } pc ? Customs.FirstOrDefault(i => i.Custom == pc)
             : Locations.SelectMany(l => l.Items).FirstOrDefault(i => i.Preset?.Row == _picked?.Preset?.Row);
-        Load(again ?? Locations.FirstOrDefault()?.Items.FirstOrDefault());
+        if (Edited) KeepEdited(again);
+        else Load(again ?? Locations.FirstOrDefault()?.Items.FirstOrDefault());
         RaiseAll();
     }
+
+    /// <summary>A calendar being edited stays through a reload of the content: only the stages it can pick follow.</summary>
+    void KeepEdited(RallyPickItem? again)
+    {
+        if (again != null) { _picked = again; again.IsPicked = true; }
+        var choices = ChoicesAt(_location);
+        if (choices.SequenceEqual(StageChoices)) return;
+        StageChoices = choices;
+        Raise(nameof(StageChoices));
+        // rows made again: their drop-down lists let go of their choice when the list changes
+        var stages = Stages.Select(s => s.Stage).ToList();
+        Stages.Clear();
+        foreach (var s in stages) Stages.Add(new RallyStageRow(this, s));
+        Renumber();
+    }
+
+    List<StageChoice> ChoicesAt(string location) =>
+        _content.AllStages.Where(s => s.Stage?.LocationRow == location && (s.Source.IsStock || s.Source.Enabled))
+            .Select(s => new StageChoice(s.Row, s.Title)).ToList();
 
     void RaiseAll()
     {
@@ -196,8 +218,7 @@ public sealed class RallyViewModel : Observable
         var preset = item.Preset ?? _catalog?.Presets.FirstOrDefault(p => p.Row == item.Custom!.BasePreset);
         _basePreset = item.Preset?.Row ?? item.Custom!.BasePreset;
         _location = item.Preset?.Location ?? item.Custom!.Location;
-        StageChoices = _content.AllStages.Where(s => s.Stage?.LocationRow == _location && (s.Source.IsStock || s.Source.Enabled))
-            .Select(s => new StageChoice(s.Row, s.Title)).ToList();
+        StageChoices = ChoicesAt(_location);
         Raise(nameof(StageChoices));
         var list = item.Custom?.Stages ?? preset?.Stages ?? [];
         foreach (var s in list) Stages.Add(new RallyStageRow(this, s.Copy()));
@@ -310,6 +331,7 @@ public sealed class RallyViewModel : Observable
         try { _settings.Save(); SaveStatus = L.F("Saved as \"{0}\".", name); }
         catch (Exception ex) { SaveStatus = L.F("Could not save settings: {0}", ex.Message); }
         _picked = new RallyPickItem(this, rally.Name, "", null, rally);
+        Edited = false; // saved: shown as it is now
         Rebuild();
     });
 
@@ -320,6 +342,7 @@ public sealed class RallyViewModel : Observable
         try { _settings.Save(); SaveStatus = L.F("\"{0}\" deleted.", c.Name); }
         catch (Exception ex) { SaveStatus = L.F("Could not save settings: {0}", ex.Message); }
         _picked = null;
+        Edited = false;
         Rebuild();
     });
 

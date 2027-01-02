@@ -28,6 +28,13 @@ public static class PacenoteBuild
     {
         var report = new TableMerge.Report();
         if (GameProcess.IsRunning()) { report.Summary = L.T("Close the game first: the pacenotes are written into its mods folder."); return report; }
+        TableMerge.Report One() => RunOne(game, usmapPath, retoc, edits, progress, testOut, report);
+        return testOut != null ? One() : TableMerge.Alone(report, One);
+    }
+
+    static TableMerge.Report RunOne(GameInstall game, string usmapPath, string retoc, IReadOnlyList<PacenoteEdit> edits,
+        Action<string>? progress, string? testOut, TableMerge.Report report)
+    {
         var on = PacenoteEdits.ForGame(edits);
         if (on.Count == 0 && testOut == null)
         {
@@ -56,7 +63,7 @@ public static class PacenoteBuild
             var written = new List<(string Rel, int Rows)>();
             // a mod's stage has its table in the mod's container: the switched-on mods, the one that wins in game first
             var mods = ModScanner.ScanAll(game)
-                .Where(m => m.Enabled && m.Set.IsIoStore && !PacenoteEdits.IsOwn(m) && !TableMods.IsOwn(m) && !ModFixes.IsFix(m))
+                .Where(m => m.Readable && !PacenoteEdits.IsOwn(m) && !TableMods.IsOwn(m) && !ModFixes.IsFix(m) && !IoStoreToc.StopsRetoc(game, m))
                 .OrderByDescending(m => TableMods.PakOrder(m.Name)).ThenByDescending(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
             var modStages = new Dictionary<PakMod, string>();
             foreach (var e in on)
@@ -144,7 +151,7 @@ public static class PacenoteBuild
 
             if (GameProcess.IsRunning()) { report.Summary = L.T("The game was started meanwhile: nothing written. Close it and try again."); return report; }
             // a switched-off copy goes too: two copies would block switching one back on
-            TableMerge.InstallContainer(built, PacenoteEdits.ModDir(game), Path.Combine(game.DisabledModsDir, PacenoteEdits.Folder));
+            TableMerge.InstallContainer(built, PacenoteEdits.ModDir(game), Path.Combine(game.DisabledModsDir, PacenoteEdits.Folder), report);
             report.Ok = true;
             report.Summary = L.N(written.Count, "Your pacenotes for {0} stage are in the game.", "Your pacenotes for {0} stages are in the game.");
         }

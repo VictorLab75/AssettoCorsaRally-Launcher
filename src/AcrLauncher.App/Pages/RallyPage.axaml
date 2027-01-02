@@ -1,0 +1,168 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.RallyPage"
+         x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="Auto,*" Margin="24,0,24,22" DataContext="{Binding Rally}" x:DataType="vm:RallyViewModel">
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+      <StackPanel VerticalAlignment="Bottom">
+        <TextBlock Classes="lbl" Text="{vm:T 'GAME MODES'}" />
+        <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,4,0,0">
+          <TextBlock Text="{vm:T 'Rally and time attack'}" FontSize="26" FontWeight="Bold" />
+          <TextBlock Text="{Binding CarText}" FontSize="13" Classes="dim" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+        </StackPanel>
+      </StackPanel>
+      <Border Grid.Column="1" Classes="glass" Padding="5" VerticalAlignment="Bottom">
+        <Border Background="{StaticResource Fill1}" CornerRadius="0" Padding="2">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <ToggleButton Classes="seg" Content="{vm:T 'Rally weekend'}" IsChecked="{Binding RallyOn}" />
+            <ToggleButton Classes="seg" Content="{vm:T 'Time attack'}" IsChecked="{Binding TimeAttackOn}" />
+          </StackPanel>
+        </Border>
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="glass" Padding="18,16" IsVisible="{Binding NoData}" VerticalAlignment="Top" MaxWidth="640" HorizontalAlignment="Left">
+      <StackPanel Spacing="6">
+        <TextBlock Text="{vm:T 'Rallies aren\'t loaded'}" FontWeight="SemiBold" />
+        <TextBlock Text="{vm:T 'They are read together with cars and stages: once those load (Settings, Reading cars and stages), the game\'s rally weekends show here.'}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- rally weekend -->
+    <Grid Grid.Row="1" ColumnDefinitions="250,*" ColumnSpacing="16">
+      <Grid.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="HasData" />
+          <Binding Path="IsRally" />
+        </MultiBinding>
+      </Grid.IsVisible>
+      <Border Classes="glass" Padding="12">
+        <ScrollViewer>
+          <StackPanel Spacing="4">
+            <TextBlock Classes="lbl" Text="{vm:T 'START FROM A PRESET'}" FontSize="9.5" Margin="2,0,0,4" />
+            <ItemsControl ItemsSource="{Binding Locations}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RallyLocationGroup">
+                  <StackPanel Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Margin="2,0,0,3" />
+                    <ItemsControl ItemsSource="{Binding Items}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RallyPickItem">
+                          <Button Classes="card" Classes.picked="{Binding IsPicked}" Command="{Binding Pick}" Padding="8,4" Margin="0,0,4,4"
+                                  ToolTip.Tip="{Binding Sub}">
+                            <TextBlock Text="{Binding Name}" FontSize="12" />
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="lbl" Text="{vm:T 'YOUR RALLIES'}" FontSize="9.5" Margin="2,8,0,4" />
+            <TextBlock Text="{vm:T 'None yet: edit a preset and save it.'}" Classes="dim" FontSize="12" IsVisible="{Binding !HasCustoms}" Margin="2,0,0,0" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Customs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RallyPickItem">
+                  <Button Classes="card" Classes.picked="{Binding IsPicked}" Command="{Binding Pick}" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Left" Padding="8,5" Margin="0,0,0,3">
+                    <StackPanel Spacing="1">
+                      <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Sub}" FontSize="11" Classes="dim" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="12">
+        <Border Classes="glass" Padding="18,14">
+          <Grid RowDefinitions="Auto,Auto,*,Auto">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Spacing="3">
+                <TextBox Text="{Binding RallyName}" FontSize="17" FontWeight="Bold" MaxWidth="460" HorizontalAlignment="Left" Watermark="{vm:T 'Rally name'}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding BaseText}" Classes="dim" FontSize="12" />
+                  <TextBlock Text="{Binding DaysText}" Classes="dim" FontSize="12" />
+                  <TextBlock Text="{Binding EditedText}" Foreground="{StaticResource Accent}" FontSize="12" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                <Button Classes="soft" Content="{vm:T 'Revert'}" Command="{Binding Revert}" IsVisible="{Binding Edited}" />
+                <Button Classes="soft" Content="{vm:T 'Delete'}" Command="{Binding DeleteCustom}" IsVisible="{Binding CanDelete}" />
+                <Button Classes="soft" Content="{vm:T 'Save as your rally'}" Command="{Binding SaveCustom}" />
+              </StackPanel>
+            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="28,*,140,160,74,168" ColumnSpacing="10" Margin="0,14,0,4">
+              <TextBlock Grid.Column="1" Classes="lbl" Text="{vm:T 'STAGE'}" FontSize="9.5" />
+              <TextBlock Grid.Column="2" Classes="lbl" Text="{vm:T 'BEFORE THE STAGE'}" FontSize="9.5" />
+              <TextBlock Grid.Column="3" Classes="lbl" Text="{vm:T 'WEATHER'}" FontSize="9.5" />
+              <TextBlock Grid.Column="4" Classes="lbl" Text="{vm:T 'START'}" FontSize="9.5" />
+            </Grid>
+            <ScrollViewer Grid.Row="2">
+              <ItemsControl ItemsSource="{Binding Stages}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RallyStageRow">
+                    <StackPanel>
+                      <TextBlock Text="{Binding DayTitle}" IsVisible="{Binding IsDayStart}" Classes="lbl" FontSize="10" Margin="0,10,0,4" />
+                      <Border Background="#0DFFFFFF" Padding="0,5" Margin="0,0,0,3">
+                        <Grid ColumnDefinitions="28,*,140,160,74,168" ColumnSpacing="10">
+                          <TextBlock Text="{Binding Number}" Classes="dim" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding StageChoices}" SelectedItem="{Binding Track}" HorizontalAlignment="Stretch" />
+                          <CheckBox Grid.Column="2" IsChecked="{Binding ServicePark}" Content="{vm:T 'Service park'}" FontSize="12" />
+                          <ComboBox Grid.Column="3" ItemsSource="{Binding WeatherChoices}" SelectedItem="{Binding Weather}" HorizontalAlignment="Stretch" />
+                          <TextBox Grid.Column="4" Text="{Binding StartText}" Watermark="08:00" ToolTip.Tip="{vm:T 'Start time, HH:MM'}" />
+                          <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="0" HorizontalAlignment="Right">
+                            <Button Classes="icon" Command="{Binding Up}" ToolTip.Tip="{vm:T 'Earlier'}"><Path Classes="ico" Data="{StaticResource IcoUp}" /></Button>
+                            <Button Classes="icon" Command="{Binding Down}" ToolTip.Tip="{vm:T 'Later'}"><Path Classes="ico" Data="{StaticResource IcoUp}" RenderTransform="rotate(180deg)" /></Button>
+                            <Button Classes="icon" Command="{Binding LaterDay}" ToolTip.Tip="{vm:T 'To the next day'}"><Path Classes="ico" Data="{StaticResource IcoRight}" /></Button>
+                            <Button Classes="icon" Command="{Binding Remove}" ToolTip.Tip="{vm:T 'Remove'}"><Path Classes="ico" Data="{StaticResource IcoClose}" /></Button>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="0,12,0,0">
+              <Button Classes="soft" Content="{vm:T '+ Add stage'}" Command="{Binding AddStage}" />
+              <Button Grid.Column="1" Classes="soft" Content="{vm:T '+ Add day'}" Command="{Binding AddDay}" />
+              <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="8,0">
+                <TextBlock Text="{Binding Problem}" IsVisible="{Binding HasProblem}" Foreground="{StaticResource Accent}" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SaveStatus}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="3" Classes="accent" Content="{vm:T 'Drive this rally'}" Command="{Binding DriveRally}" />
+            </Grid>
+          </Grid>
+        </Border>
+        <ContentControl Grid.Row="1" Content="{Binding}" ContentTemplate="{StaticResource RestartKeyPanel}" />
+      </Grid>
+    </Grid>
+
+    <!-- time attack -->
+    <StackPanel Grid.Row="1" Spacing="12" MaxWidth="760" HorizontalAlignment="Left">
+      <StackPanel.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="HasData" />
+          <Binding Path="IsTimeAttack" />
+        </MultiBinding>
+      </StackPanel.IsVisible>
+      <Border Classes="glass" Padding="18,16">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="lbl" Text="{vm:T 'TIME ATTACK'}" FontSize="9.5" />
+          <ComboBox ItemsSource="{Binding TimeAttackStages}" SelectedItem="{Binding TimeAttackStage}" MinWidth="420" />
+          <TextBlock Text="{Binding TimeAttackText}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock Text="{vm:T 'Your car and driving assists come from Home.'}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+          <Button Classes="accent" Content="{vm:T 'Drive time attack'}" Command="{Binding DriveTimeAttack}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource RestartKeyPanel}" />
+    </StackPanel>
+  </Grid>
+</vm:Page>

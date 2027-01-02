@@ -9,6 +9,9 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- the setup only builds with a payload: its Smart App Control texts are checked from the source -->
+    <Compile Include="..\..\src\AcrLauncher.Setup\SmartAppControl.cs" Link="SmartAppControl.cs" />
+    <Compile Include="..\..\src\AcrLauncher.Setup\FileSwap.cs" Link="FileSwap.cs" />
     <ProjectReference Include="..\..\src\AcrLauncher.Core\AcrLauncher.Core.csproj" />
     <ProjectReference Include="..\..\src\AcrLauncher.Content\AcrLauncher.Content.csproj" />
   </ItemGroup>

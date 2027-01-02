@@ -1,8 +1,10 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:AcrLauncher.App"
              x:Class="AcrLauncher.App.App"
              RequestedThemeVariant="Dark">
   <Application.Resources>
+    <ResourceDictionary>
     <!-- palette: near-black ground, light text, one red accent (the game's #FF0018), square corners; categories each get a colour -->
     <SolidColorBrush x:Key="Ground" Color="#0B0C0E" />
     <SolidColorBrush x:Key="Rail" Color="#111214" />
@@ -36,6 +38,11 @@
     <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="Transparent" />
     <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#D6D8DC" />
     <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#FFFFFF" />
+    <ResourceDictionary.MergedDictionaries>
+      <ResourceInclude Source="/Styles/Icons.axaml" />
+      <vm:Templates />
+    </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
   </Application.Resources>
 
   <Application.Styles>
@@ -121,6 +128,19 @@
     </Style>
     <Style Selector="Button.icon.active Path.ico">
       <Setter Property="Stroke" Value="White" />
+    </Style>
+    <!-- a site's logo: filled, grey, in its own colour under the mouse (or with the keyboard on it) -->
+    <Style Selector="Path.brand">
+      <Setter Property="Fill" Value="#C4C7CC" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Height" Value="18" />
+    </Style>
+    <Style Selector="Button.icon:pointerover Path.brand.discord, Button.icon:focus-visible Path.brand.discord">
+      <Setter Property="Fill" Value="#5865F2" />
+    </Style>
+    <Style Selector="Button.icon:pointerover Path.brand.patreon, Button.icon:focus-visible Path.brand.patreon">
+      <Setter Property="Fill" Value="#FF424D" />
     </Style>
 
     <!-- rally cards (location picker): facts show on hover or when picked, the name bar turns red when picked -->
@@ -332,5 +352,6 @@
       <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
       <Setter Property="BorderThickness" Value="2" />
     </Style>
+    <StyleInclude Source="/Styles/Controls.axaml" />
   </Application.Styles>
 </Application>

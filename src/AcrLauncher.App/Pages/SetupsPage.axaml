@@ -1,0 +1,329 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.SetupsPage"
+         x:DataType="vm:MainViewModel">
+  <vm:Page.Resources>
+    <!-- a surface, weather or tag to tick on the setup -->
+    <DataTemplate x:Key="SetupMarkRow" x:DataType="vm:SetupMark">
+      <CheckBox Content="{Binding Label}" IsChecked="{Binding IsOn}" FontSize="13" MinWidth="170" MinHeight="30" />
+    </DataTemplate>
+    <!-- a box of settings, as the game draws it: name, then ‹ value › with a thin bar under it; the box's title below, a red
+         frame round the box under the mouse -->
+    <DataTemplate x:Key="SetupBoxCard" x:DataType="vm:SetupBox">
+      <Border Classes="setupbox">
+        <StackPanel>
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SetupRow">
+                <Border Classes="setuprow" PointerEntered="OnRowEntered" GotFocus="OnRowFocused">
+                  <Grid ColumnDefinitions="10*,20,9*,20">
+                    <TextBlock Text="{Binding Label}" FontSize="12.5" LineHeight="15" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <RepeatButton Grid.Column="1" Classes="arrow" Command="{Binding Less}" IsEnabled="{Binding CanLess}" IsVisible="{Binding HasArrows}">
+                      <Path Data="M5 0 L0 4.5 L5 9 Z" />
+                    </RepeatButton>
+                    <RepeatButton Grid.Column="3" Classes="arrow" Command="{Binding More}" IsEnabled="{Binding CanMore}" IsVisible="{Binding HasArrows}">
+                      <Path Data="M0 0 L5 4.5 L0 9 Z" />
+                    </RepeatButton>
+                    <Grid Grid.Column="2" RowDefinitions="*,Auto">
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsNumber}">
+                        <NumericUpDown Classes="setupvalue" Value="{Binding EditValue}" Minimum="{Binding Minimum}"
+                                       Maximum="{Binding Maximum}" Increment="{Binding Increment}" FormatString="{Binding FormatString}"
+                                       ShowButtonSpinner="False" ClipValueToMinMax="False" Foreground="{Binding ValueBrush}" />
+                        <TextBlock IsVisible="{Binding HasUnit}" Text="{Binding Unit}" FontSize="12" Foreground="{Binding ValueBrush}" Opacity="0.75" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <Button Classes="setupswitch" IsVisible="{Binding IsBool}" Click="OnSetupSwitch" Content="{Binding OnText}" Foreground="{Binding ValueBrush}" />
+                      <!-- a part or gear set: the game's choices for this car -->
+                      <ComboBox Classes="setupvalue" IsVisible="{Binding IsList}" ItemsSource="{Binding OptionNames}" SelectedIndex="{Binding OptionIndex}"
+                                Foreground="{Binding ValueBrush}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <TextBlock IsVisible="{Binding IsText}" Margin="-20,0" Text="{Binding Text}" FontSize="12.5" Foreground="{Binding ValueBrush}" Opacity="0.75"
+                                 TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      <Slider Grid.Row="1" Theme="{StaticResource SetupBar}" IsVisible="{Binding HasSlider}"
+                              Minimum="{Binding SliderMin}" Maximum="{Binding SliderMax}" Value="{Binding SliderValue, Mode=OneWay}"
+                              TickFrequency="{Binding Increment}" IsSnapToTickEnabled="True" SmallChange="{Binding Increment}"
+                              ValueChanged="OnSetupSlider" />
+                    </Grid>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="gametitle" Text="{Binding TitleUpper}" FontSize="19" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,6" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </vm:Page.Resources>
+  <Grid RowDefinitions="Auto,Auto,*" Margin="24,0,24,22" DataContext="{Binding Setups}" x:DataType="vm:SetupsViewModel">
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+      <StackPanel VerticalAlignment="Bottom">
+        <TextBlock Classes="lbl" Text="{vm:T 'GARAGE'}" />
+        <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,4,0,0">
+          <TextBlock Text="{vm:T 'Setups'}" FontSize="26" FontWeight="Bold" />
+          <TextBlock Text="{Binding CountText}" FontSize="15" Classes="dim" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+        </StackPanel>
+      </StackPanel>
+      <Border Grid.Column="1" Classes="glass" Padding="5" VerticalAlignment="Bottom">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button Classes="soft" Content="{vm:T 'Import…'}" Click="OnImportSetups" ToolTip.Tip="{vm:T 'Add setups from .acrsetup files to the game\'s save'}" />
+          <Button Classes="icon" Command="{Binding OpenFolder}" ToolTip.Tip="{vm:T 'Open the game\'s save folder'}">
+            <Path Classes="ico" Data="{StaticResource IcoFolder}" />
+          </Button>
+          <Button Classes="icon" Command="{Binding Reload}" ToolTip.Tip="{vm:T 'Read the setup save again'}">
+            <Path Classes="ico" Data="{StaticResource IcoRefresh}" />
+          </Button>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <StackPanel Grid.Row="1" Spacing="2" Margin="2,0,0,6">
+      <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{StaticResource Accent}" TextWrapping="Wrap"
+                 IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Text="{Binding ReadOnlyText}" FontSize="12" Foreground="{StaticResource Accent}" TextWrapping="Wrap"
+                 IsVisible="{Binding ReadOnlyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+
+    <Border Grid.Row="2" Classes="glass" Padding="18,16" IsVisible="{Binding NoSetups}" VerticalAlignment="Top" MaxWidth="640" HorizontalAlignment="Left">
+      <StackPanel Spacing="6">
+        <TextBlock Text="{vm:T 'No saved setups'}" FontWeight="SemiBold" />
+        <TextBlock Text="{vm:T 'Setups you save in the game\'s garage show here, or import a .acrsetup file.'}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding PathText}" Classes="dim" FontSize="11" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="290,*" ColumnSpacing="12" IsVisible="{Binding HasSetups}">
+      <!-- cars and their setups -->
+      <Border Classes="glass" Padding="6">
+        <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,0,0,6">
+          <Border Background="{StaticResource Fill1}" Padding="12,0" Height="36">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <Path Classes="ico" Data="{StaticResource IcoSearch}" RenderTransform="scale(0.7)" Margin="-4,0" />
+              <TextBox Grid.Column="1" Classes="bare search" Text="{Binding CarSearch}" Watermark="{vm:T 'Search cars'}" />
+            </Grid>
+          </Border>
+          <Button Grid.Column="1" Classes="icon" Width="36" Height="36" Background="{StaticResource Fill1}" ToolTip.Tip="{Binding SortTip}">
+            <Path Classes="ico" Data="{StaticResource IcoSort}" />
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="glass" Opened="OnFlyoutOpened">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="lbl" Text="{vm:T 'SORT THE CARS BY'}" Margin="2,0,0,4" />
+                  <ItemsControl ItemsSource="{Binding SortChoices}" ItemTemplate="{StaticResource ChoiceRow}" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </Grid>
+        <TextBlock DockPanel.Dock="Top" Text="{vm:T 'No car found'}" IsVisible="{Binding NothingFound}" Classes="dim" FontSize="12.5" Margin="10,8" />
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Cars}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SetupCarItem">
+                <StackPanel Margin="0,0,0,4" IsVisible="{Binding IsShown}">
+                  <!-- the car: a click unfolds its setups and folds the car open before -->
+                  <Button Classes="card" Command="{Binding Toggle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          Padding="8,6" Margin="0,0,0,2" Background="Transparent">
+                    <Grid ColumnDefinitions="72,*,Auto,Auto" ColumnSpacing="10">
+                      <Border Width="72" Height="40" CornerRadius="0" Background="{StaticResource Fill1}" ClipToBounds="True">
+                        <Image Source="{Binding Bitmap}" Stretch="Uniform" />
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Text="{Binding Brand}" IsVisible="{Binding HasBrand}" FontSize="11.5" Classes="dim" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding CountText}" FontSize="11.5" Classes="dim" />
+                      </StackPanel>
+                      <Viewbox Grid.Column="2" Width="15" Height="15" VerticalAlignment="Center" IsVisible="{Binding IsFavorite}" ToolTip.Tip="{vm:T 'Favorite'}">
+                        <Path Data="{StaticResource IcoStar}" Fill="#F5C46A" Width="24" Height="24" />
+                      </Viewbox>
+                      <TextBlock Grid.Column="3" Text="{Binding Glyph}" FontSize="14" Classes="dim" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    </Grid>
+                  </Button>
+                  <ItemsControl ItemsSource="{Binding Setups}" IsVisible="{Binding IsOpen}" Margin="0,0,0,6">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SetupItem">
+                        <Button Classes="card" Classes.picked="{Binding IsSelected}" Command="{Binding Select}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,7" Margin="0,0,0,2">
+                          <StackPanel Spacing="1" Opacity="{Binding RowOpacity}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding MarkText}" FontSize="11" Foreground="{StaticResource Accent}" IsVisible="{Binding HasMark}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding SubText}" FontSize="11.5" Classes="dim" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        </DockPanel>
+      </Border>
+
+      <!-- the selected setup -->
+      <Border x:Name="SetupPanel" Grid.Column="1" Classes="glass" Padding="0" ClipToBounds="True" IsVisible="{Binding HasSelected}">
+        <Panel>
+        <!-- the car, large and blurred, behind the page -->
+        <Image Source="{Binding CarBlur}" Stretch="UniformToFill" Opacity="0.5" IsHitTestVisible="False" RenderTransform="scale(1.5)"
+               RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <Rectangle IsHitTestVisible="False">
+          <Rectangle.Fill>
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+              <GradientStop Color="#B00B0C0E" Offset="0" />
+              <GradientStop Color="#400B0C0E" Offset="0.4" />
+              <GradientStop Color="#A00B0C0E" Offset="1" />
+            </LinearGradientBrush>
+          </Rectangle.Fill>
+        </Rectangle>
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="16,12">
+          <!-- save and discard, the name, what can be done with the setup -->
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Classes="accent" Content="{vm:T 'Save'}" Command="{Binding SaveEdits}" IsEnabled="{Binding HasUnsaved}"
+                      ToolTip.Tip="{vm:T 'Write the changes to the game\'s setup save (game closed)'}" />
+              <Button Classes="soft" Content="{vm:T 'Discard'}" Command="{Binding DiscardEdits}" IsEnabled="{Binding HasUnsaved}" />
+            </StackPanel>
+            <!-- as the game's title: CAR | setup -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <TextBlock x:Name="SetupCarTitle" Classes="gametitle" Text="{Binding SelCarUpper}" FontSize="23" MaxWidth="330" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Rectangle Width="2" Height="20" Fill="White" VerticalAlignment="Center" />
+              <TextBlock Classes="gametitle" FontWeight="Medium" Text="{Binding SelName}" FontSize="23" VerticalAlignment="Center" IsVisible="{Binding SelIsDefault}" />
+              <TextBox Text="{Binding RenameText}" Width="170" VerticalContentAlignment="Center" IsVisible="{Binding SelIsUser}" />
+              <Button Classes="soft" Content="{vm:T 'Rename'}" Command="{Binding Rename}" IsVisible="{Binding SelIsUser}" />
+            </StackPanel>
+            <TextBlock x:Name="SetupMeta" Grid.Column="2" Text="{Binding SelMeta}" FontSize="11" Classes="dim" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" ToolTip.Tip="{Binding SelMeta}" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+              <Button Classes="soft" Content="{vm:T 'Export…'}" Click="OnExportSetup" ToolTip.Tip="{vm:T 'Save this setup as a .acrsetup file to share or keep'}" />
+              <Button Classes="soft" Content="{vm:T 'Duplicate'}" Command="{Binding Duplicate}" IsVisible="{Binding SelIsUser}" />
+              <Button Classes="soft" Content="{Binding DeleteText}" Command="{Binding Delete}" IsVisible="{Binding SelIsUser}" />
+            </StackPanel>
+          </Grid>
+
+          <!-- what the setup is for (kept in it), then how it is shown -->
+          <WrapPanel Grid.Row="1" Margin="0,8,0,0">
+            <Button Classes="soft mark" IsEnabled="{Binding CanMark}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock Classes="lbl" Text="{vm:T 'SURFACES'}" FontSize="9.5" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding SelSurfaces}" FontSize="12" MaxWidth="190" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="glass" Opened="OnFlyoutOpened">
+                  <ItemsControl ItemsSource="{Binding SurfaceMarks}" ItemTemplate="{StaticResource SetupMarkRow}" />
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Classes="soft mark" IsEnabled="{Binding CanMark}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock Classes="lbl" Text="{vm:T 'WEATHER'}" FontSize="9.5" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding SelWeathers}" FontSize="12" MaxWidth="190" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="glass" Opened="OnFlyoutOpened">
+                  <ItemsControl ItemsSource="{Binding WeatherMarks}" ItemTemplate="{StaticResource SetupMarkRow}" />
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Classes="soft mark" IsEnabled="{Binding CanMark}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock Classes="lbl" Text="{vm:T 'TAGS'}" FontSize="9.5" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding SelTags}" FontSize="12" MaxWidth="190" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="glass" Opened="OnFlyoutOpened">
+                  <ItemsControl ItemsSource="{Binding TagMarks}" ItemTemplate="{StaticResource SetupMarkRow}" />
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="4,0,12,4" IsVisible="{Binding SelStage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <TextBlock Classes="lbl" Text="{vm:T 'MADE ON'}" FontSize="9.5" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding SelStage}" FontSize="12" Classes="dim" VerticalAlignment="Center" MaxWidth="240" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="4,0,12,4" IsVisible="{Binding HasRanges}">
+              <TextBlock Classes="lbl" Text="{vm:T 'SETUP FOR'}" FontSize="9.5" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding RangeSurfaceNames}" SelectedIndex="{Binding RangeIndex}" MinWidth="110" Height="30" MinHeight="30" FontSize="12"
+                        ToolTip.Tip="{vm:T 'The surface this setup is for: its ranges and the game\'s defaults follow it'}" />
+            </StackPanel>
+            <CheckBox Content="{vm:T 'Left and right together'}" IsChecked="{Binding LinkSides}" FontSize="12" MinHeight="30" Margin="4,0,12,4"
+                      ToolTip.Tip="{vm:T 'Changing one side changes the other (the pairs the game keeps symmetrical)'}" />
+          </WrapPanel>
+
+          <StackPanel Grid.Row="2">
+            <TextBlock Text="{Binding RangeNote}" FontSize="11.5" Classes="dim" TextWrapping="Wrap"
+                       IsVisible="{Binding RangeNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding OutOfRangeText}" FontSize="12" Foreground="#FF6B6B"
+                       IsVisible="{Binding OutOfRangeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+
+          <!-- the game's tabs -->
+          <Border Grid.Row="3" Background="#99101216" Margin="0,6,0,0">
+          <ItemsControl ItemsSource="{Binding Tabs}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SetupTab">
+                <Button Classes="setuptab" Classes.on="{Binding IsOn}" Command="{Binding Pick}">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <TextBlock Classes="gametitle" Text="{Binding TitleUpper}" FontSize="16" TextTrimming="CharacterEllipsis" />
+                    <Ellipse Width="6" Height="6" Fill="#F5C46A" VerticalAlignment="Center" IsVisible="{Binding HasChanges}" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          </Border>
+
+          <!-- the tab's boxes round the car, and what the setting under the mouse does -->
+          <Grid x:Name="SetupBody" Grid.Row="4" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto" Margin="0,8,0,0">
+            <ScrollViewer x:Name="SetupScroll">
+              <Panel DataContext="{Binding Tab, FallbackValue={x:Null}}" x:DataType="vm:SetupTab">
+                <TextBlock Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" Classes="dim" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
+                           HorizontalAlignment="Center" Margin="20,60,20,20" />
+                <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" Margin="0,0,10,0">
+                  <ItemsControl ItemsSource="{Binding Left}" ItemTemplate="{StaticResource SetupBoxCard}" />
+                  <StackPanel Grid.Column="1">
+                    <ItemsControl ItemsSource="{Binding Middle}" ItemTemplate="{StaticResource SetupBoxCard}" />
+                    <Image Source="{Binding $parent[vm:SetupsPage].((vm:MainViewModel)DataContext).Setups.CarPicture}" IsVisible="{Binding CarInMiddle}"
+                           Stretch="Uniform" MaxHeight="430" Margin="0,8" />
+                  </StackPanel>
+                  <ItemsControl Grid.Column="2" ItemsSource="{Binding Right}" ItemTemplate="{StaticResource SetupBoxCard}" />
+                  <Image Grid.Column="1" Grid.ColumnSpan="2" Source="{Binding $parent[vm:SetupsPage].((vm:MainViewModel)DataContext).Setups.CarPicture}" IsVisible="{Binding CarBeside}"
+                         Stretch="Uniform" MaxHeight="300" VerticalAlignment="Top" Margin="20,40,20,8" />
+                  <Image Grid.Row="1" Grid.ColumnSpan="3" Source="{Binding $parent[vm:SetupsPage].((vm:MainViewModel)DataContext).Setups.CarPicture}" IsVisible="{Binding CarBelow}"
+                         Stretch="Uniform" MaxHeight="240" Margin="0,8" />
+                </Grid>
+              </Panel>
+            </ScrollViewer>
+            <Border x:Name="SetupAbout" Grid.Column="1" BorderBrush="#B3FFFFFF" Padding="16,2,2,2">
+              <ScrollViewer>
+                <Panel>
+                  <!-- nothing pointed at: what the tab is about -->
+                  <StackPanel Spacing="8" IsVisible="{Binding !HasHovered}">
+                    <StackPanel Spacing="8" DataContext="{Binding Tab, FallbackValue={x:Null}}" x:DataType="vm:SetupTab">
+                      <TextBlock Classes="gametitle" Text="{Binding TitleUpper}" FontSize="21" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding About}" FontSize="12" LineHeight="17" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </StackPanel>
+                  <StackPanel Spacing="8" DataContext="{Binding Hovered, FallbackValue={x:Null}}" x:DataType="vm:SetupRow"
+                              IsVisible="{Binding, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Classes="gametitle" Text="{Binding LabelUpper}" FontSize="21" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding StateNote}" FontSize="12" Foreground="{Binding ValueBrush}" TextWrapping="Wrap"
+                               IsVisible="{Binding StateNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{Binding About}" FontSize="12" LineHeight="17" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding FactsText}" FontSize="12" Classes="dim" TextWrapping="Wrap"
+                               IsVisible="{Binding FactsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                </Panel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </Grid>
+        </Panel>
+      </Border>
+    </Grid>
+  </Grid>
+</vm:Page>

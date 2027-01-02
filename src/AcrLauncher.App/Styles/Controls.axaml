@@ -1,0 +1,260 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:AcrLauncher.App">
+  <Styles.Resources>
+    <!-- a setting's bar on the Car setup page: white up to the value, a thin mark to drag -->
+    <ControlTheme x:Key="SetupBarPart" TargetType="RepeatButton">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent"><Rectangle Height="3" VerticalAlignment="Center" Fill="{TemplateBinding Foreground}" /></Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+    <ControlTheme x:Key="SetupBar" TargetType="Slider">
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent" Height="12" Padding="4,0">
+            <Track x:Name="PART_Track" Orientation="Horizontal" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                   Value="{TemplateBinding Value, Mode=TwoWay}">
+              <Track.DecreaseButton>
+                <RepeatButton x:Name="PART_DecreaseButton" Theme="{StaticResource SetupBarPart}" Foreground="White" Focusable="False" />
+              </Track.DecreaseButton>
+              <Track.IncreaseButton>
+                <RepeatButton x:Name="PART_IncreaseButton" Theme="{StaticResource SetupBarPart}" Foreground="#33FFFFFF" Focusable="False" />
+              </Track.IncreaseButton>
+              <Thumb x:Name="PART_Thumb" Width="4" Height="12">
+                <Thumb.Template>
+                  <ControlTemplate><Border Background="Transparent"><Rectangle x:Name="Mark" Width="4" Height="9" Fill="White" /></Border></ControlTemplate>
+                </Thumb.Template>
+              </Thumb>
+            </Track>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+  </Styles.Resources>
+  <Style Selector="FlyoutPresenter.glass">
+    <Setter Property="Background" Value="#F0141518" />
+    <Setter Property="BorderBrush" Value="#17FFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="12" />
+    <Setter Property="MaxWidth" Value="420" />
+    <Setter Property="MaxHeight" Value="560" />
+  </Style>
+  <!-- drop-down lists as large as their boxes in a scaled window -->
+  <Style Selector="ComboBox /template/ Popup#PART_Popup">
+    <Setter Property="InheritsTransform" Value="True" />
+  </Style>
+  <!-- Car setups: a tab, a setting's line, a button that opens a list to tick -->
+  <Style Selector="TextBlock.gametitle">
+    <Setter Property="FontFamily" Value="avares://AcrLauncher/Assets/Fonts#Rajdhani" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style Selector="Button.setuptab">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.setuptab.on /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Accent}" />
+    <Setter Property="Foreground" Value="{StaticResource OnAccent}" />
+  </Style>
+  <Style Selector="Border.setupbox">
+    <Setter Property="Background" Value="#A6101216" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Margin" Value="0,0,0,12" />
+  </Style>
+  <Style Selector="Border.setupbox:pointerover">
+    <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+  </Style>
+  <Style Selector="Border.setuprow">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="#33FFFFFF" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Height" Value="36" />
+  </Style>
+  <Style Selector="Border.setuprow:pointerover">
+    <Setter Property="Background" Value="#1FFFFFFF" />
+  </Style>
+  <Style Selector="RepeatButton.arrow">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="RepeatButton.arrow:disabled"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector="RepeatButton.arrow Path"><Setter Property="Fill" Value="White" /></Style>
+  <Style Selector="RepeatButton.arrow:pointerover Path"><Setter Property="Fill" Value="{StaticResource Accent}" /></Style>
+  <Style Selector="NumericUpDown.setupvalue">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="NumericUpDown.setupvalue /template/ TextBox#PART_TextBox">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="NumericUpDown.setupvalue /template/ TextBox#PART_TextBox /template/ Border#PART_BorderElement">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="NumericUpDown.setupvalue /template/ TextBox#PART_TextBox:pointerover /template/ Border#PART_BorderElement, NumericUpDown.setupvalue /template/ TextBox#PART_TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="#33FFFFFF" />
+  </Style>
+  <Style Selector="ComboBox.setupvalue, Button.setupswitch"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="ComboBox.setupvalue">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="ComboBox.setupvalue /template/ Border#Background"><Setter Property="BorderThickness" Value="0" /></Style>
+  <Style Selector="ComboBox.setupvalue /template/ PathIcon#DropDownGlyph"><Setter Property="IsVisible" Value="False" /></Style>
+  <Style Selector="ComboBox.setupvalue /template/ ContentControl#ContentPresenter"><Setter Property="Grid.ColumnSpan" Value="2" /></Style>
+  <Style Selector="Button.setupswitch">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.mark">
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Margin" Value="0,0,8,4" />
+  </Style>
+  <Style Selector="ToggleSwitch.small">
+    <Setter Property="OnContent" Value="{x:Null}" />
+    <Setter Property="OffContent" Value="{x:Null}" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Width" Value="44" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <!-- the favorites' star: an outline, filled when on -->
+  <Style Selector="Path.star.on">
+    <Setter Property="Fill" Value="#F5C46A" />
+    <Setter Property="Stroke" Value="#F5C46A" />
+  </Style>
+  <Style Selector="Button.icon:pointerover Path.star.on">
+    <Setter Property="Stroke" Value="#FFD98F" />
+  </Style>
+  <!-- a render button: red with Car Studio there, grey without it (a click then offers the download) -->
+  <Style Selector="Button.render">
+    <Setter Property="Height" Value="40" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{StaticResource Accent}" />
+    <Setter Property="Foreground" Value="{StaticResource OnAccent}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.render:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#FF3347" />
+    <Setter Property="Foreground" Value="{StaticResource OnAccent}" />
+  </Style>
+  <Style Selector="Button.render:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#40FF0018" />
+  </Style>
+  <Style Selector="Button.render.missing">
+    <Setter Property="Background" Value="#12FFFFFF" />
+    <Setter Property="Foreground" Value="#7C7F86" />
+  </Style>
+  <Style Selector="Button.render.missing:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Fill2}" />
+    <Setter Property="Foreground" Value="#B4B7BD" />
+  </Style>
+  <!-- the mods button's small arrow -->
+  <Style Selector="Button.fold">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.fold:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Fill2}" />
+  </Style>
+  <!-- only for a while (an even count ends as it began): an endless one keeps the whole window being drawn -->
+  <Style Selector="Button.blink">
+    <Style.Animations>
+      <Animation Duration="0:0:0.8" IterationCount="20" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.25" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+  <!-- a find of the search bar -->
+  <Style Selector="Button.hit">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="8,6" />
+  </Style>
+  <Style Selector="Button.hit.on">
+    <Setter Property="Background" Value="{StaticResource Fill2}" />
+  </Style>
+  <Style Selector="Button.hit:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Fill2}" />
+  </Style>
+  <!-- the Settings box the first-launch prompt sent the player to: outlined for a few seconds -->
+  <Style Selector="Border.glass.flash">
+    <Setter Property="BorderBrush" Value="#FF0018" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <!-- one setting in a Settings box: a line above it; outlined like a box, without moving what is in it -->
+  <Style Selector="Border.sect">
+    <Setter Property="BorderBrush" Value="{StaticResource GlassBorder}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Margin" Value="-10,0" />
+    <Setter Property="Padding" Value="10,12,10,14" />
+  </Style>
+  <Style Selector="Border.sect.flash">
+    <Setter Property="BorderBrush" Value="#FF0018" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="Padding" Value="8,11,8,12" />
+  </Style>
+  <Style Selector="TextBlock.set">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Path.ico.group">
+    <Setter Property="Stroke" Value="#FF0018" />
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="Stretch" Value="Uniform" />
+  </Style>
+</Styles>

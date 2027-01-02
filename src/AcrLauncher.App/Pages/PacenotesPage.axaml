@@ -1,0 +1,520 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.PacenotesPage"
+         x:DataType="vm:MainViewModel">
+  <UserControl.Resources>
+    <!-- one of your notes: its text -->
+    <DataTemplate x:Key="NoteText" x:DataType="vm:PacenoteEditItem">
+      <StackPanel Spacing="1">
+        <TextBlock Text="{Binding Stage}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Sub}" Classes="dim" FontSize="11" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Also}" Classes="dim" FontSize="11" TextWrapping="Wrap" IsVisible="{Binding Also, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </DataTemplate>
+    <!-- its menu: another name, delete -->
+    <DataTemplate x:Key="NoteMenu" x:DataType="vm:PacenoteEditItem">
+      <StackPanel Spacing="8" Width="260">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBox Text="{Binding NewName}" Watermark="{vm:T 'Name these notes'}" />
+          <Button Grid.Column="1" Classes="soft" Content="{vm:T 'Rename'}" Command="{Binding Rename}" Click="OnFlyoutChoice" />
+        </Grid>
+        <Button Classes="soft" Content="{Binding DeleteText}" Command="{Binding Delete}" HorizontalAlignment="Stretch" />
+      </StackPanel>
+    </DataTemplate>
+    <!-- on the start page's board: a click opens it, a right click opens its menu -->
+    <DataTemplate x:Key="BoardNote" x:DataType="vm:PacenoteEditItem">
+      <Grid ColumnDefinitions="Auto,*" Margin="0,2">
+        <CheckBox IsChecked="{Binding Enabled}" ToolTip.Tip="{vm:T 'Put in the game'}" />
+        <Button Grid.Column="1" Classes="soft" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="NaN" Padding="10,7"
+                Command="{Binding Open}" Content="{Binding}" ContentTemplate="{StaticResource NoteText}">
+          <Button.ContextFlyout>
+            <Flyout Placement="Pointer" FlyoutPresenterClasses="glass" Opened="OnNoteMenu">
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource NoteMenu}" />
+            </Flyout>
+          </Button.ContextFlyout>
+        </Button>
+      </Grid>
+    </DataTemplate>
+    <!-- beside an open stage: a click opens what can be done with it -->
+    <DataTemplate x:Key="NoteItem" x:DataType="vm:PacenoteEditItem">
+      <Grid ColumnDefinitions="Auto,*" Margin="0,2">
+        <CheckBox IsChecked="{Binding Enabled}" ToolTip.Tip="{vm:T 'Put in the game'}" />
+        <Button Grid.Column="1" Classes="soft" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="NaN" Padding="10,7"
+                Content="{Binding}" ContentTemplate="{StaticResource NoteText}">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="glass" Opened="OnNoteMenu">
+              <StackPanel Spacing="8">
+                <Button Classes="soft" Content="{vm:T 'Open'}" Command="{Binding Open}" Click="OnFlyoutChoice" HorizontalAlignment="Stretch" />
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource NoteMenu}" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid RowDefinitions="Auto,Auto,*" Margin="24,0,24,22" DataContext="{Binding Pacenotes}" x:DataType="vm:PacenotesViewModel">
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+      <StackPanel Orientation="Horizontal" Spacing="22">
+        <StackPanel VerticalAlignment="Bottom">
+          <TextBlock Classes="lbl" Text="{vm:T 'CO-DRIVER'}" />
+          <TextBlock Text="{vm:T 'Pacenotes editor'}" FontSize="26" FontWeight="Bold" Margin="0,4,0,0" />
+        </StackPanel>
+        <Button Classes="accent" Command="{Binding TogglePicker}" VerticalAlignment="Bottom" Height="40" Padding="22,0" IsEnabled="{Binding HasData}">
+          <TextBlock Text="{vm:T 'Pick a stage'}" FontSize="15" FontWeight="SemiBold" />
+        </Button>
+        <Button Classes="soft" Command="{Binding CloseStage}" VerticalAlignment="Bottom" Height="40" Padding="20,0" Margin="-12,0,0,0" IsVisible="{Binding HasOpenStage}">
+          <TextBlock Text="{vm:T 'Close'}" FontSize="15" FontWeight="SemiBold" />
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- closing a stage with changes that aren't saved -->
+    <Border Grid.RowSpan="3" ZIndex="30" Background="#B3000000" IsVisible="{Binding LeaveOpen}">
+      <Border Background="#F5141518" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="22,18" Width="440" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="12">
+          <TextBlock Text="{vm:T 'Save your changes?'}" FontSize="17" FontWeight="Bold" />
+          <TextBlock Text="{Binding Title}" FontSize="13" TextWrapping="Wrap" />
+          <TextBlock Text="{vm:T 'The changes to these pacenotes are not saved. Discard loses them.'}" Classes="dim" FontSize="12.5" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Margin="0,6,0,0">
+            <Button Classes="soft" Content="{vm:T 'Cancel'}" Command="{Binding LeaveCancel}" />
+            <Button Classes="soft" Content="{vm:T 'Discard'}" Command="{Binding LeaveDiscard}" />
+            <Button Classes="accent" Content="{vm:T 'Save'}" Command="{Binding LeaveSave}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- stage picker: the locations in a row, the picked one's stages under it -->
+    <Border Grid.Row="1" Grid.RowSpan="2" ZIndex="20" IsVisible="{Binding PickerOpen}" VerticalAlignment="Top"
+            Background="#F50F1013" BorderBrush="#1FFFFFFF" BorderThickness="1" Padding="16,14,16,16">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="lbl" Text="{vm:T 'LOCATION'}" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="icon" Command="{Binding ClosePicker}" ToolTip.Tip="{vm:T 'Close'}">
+            <Path Classes="ico" Data="{StaticResource IcoClose}" />
+          </Button>
+        </Grid>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding PickerLocations}" Margin="0,0,0,10">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PacenoteLocationTile">
+                <Button Classes="tile" Classes.picked="{Binding IsPicked}" Command="{Binding Open}" Width="260" Height="130" Opacity="{Binding TileOpacity}">
+                  <Panel>
+                    <Image Source="{Binding Bitmap}" Stretch="UniformToFill" />
+                    <Rectangle>
+                      <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                          <GradientStop Color="#00000000" Offset="0.35" />
+                          <GradientStop Color="#D90A0B0D" Offset="1" />
+                        </LinearGradientBrush>
+                      </Rectangle.Fill>
+                    </Rectangle>
+                    <StackPanel VerticalAlignment="Bottom" Margin="14,0,14,12" Spacing="1">
+                      <TextBlock Text="{Binding NameUpper}" FontSize="19" FontWeight="SemiBold" LetterSpacing="0.5" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding CountText}" FontSize="12" Classes="dim" />
+                    </StackPanel>
+                  </Panel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Grid.Row="2" Classes="lbl" Text="{vm:T 'STAGE'}" IsVisible="{Binding HasPickerLocation}" />
+        <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasPickerLocation}">
+          <ItemsControl ItemsSource="{Binding PickerLocation.Tracks, FallbackValue={x:Null}}" Margin="0,0,0,10">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PacenoteTrackTile">
+                <Button Classes="tile" Classes.picked="{Binding IsPicked}" Command="{Binding Open}" Width="260" Height="110" Opacity="{Binding TileOpacity}">
+                  <Panel>
+                    <Image Source="{Binding Card.Bitmap}" Stretch="UniformToFill" />
+                    <Rectangle Fill="#80000000" />
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12,0" Spacing="2">
+                      <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold" TextAlignment="Center" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding CountText}" FontSize="12" Classes="dim" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </Panel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Grid.Row="4" Classes="lbl" Text="{vm:T 'VARIANT'}" IsVisible="{Binding HasPickerTrack}" />
+        <ScrollViewer Grid.Row="5" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" IsVisible="{Binding HasPickerTrack}">
+          <ItemsControl ItemsSource="{Binding PickerTrack.Variants, FallbackValue={x:Null}}" Margin="0,0,0,10">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PacenoteStageTile">
+                <Button Classes="tile" Classes.picked="{Binding IsCurrent}" Command="{Binding Open}" Width="260" Height="130">
+                  <Panel>
+                    <Image Source="{Binding Card.Bitmap}" Stretch="UniformToFill" />
+                    <Rectangle>
+                      <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                          <GradientStop Color="#00000000" Offset="0.3" />
+                          <GradientStop Color="#D90A0B0D" Offset="1" />
+                        </LinearGradientBrush>
+                      </Rectangle.Fill>
+                    </Rectangle>
+                    <StackPanel VerticalAlignment="Bottom" Margin="14,0,14,12" Spacing="1">
+                      <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Meta}" FontSize="11.5" Classes="dim" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Panel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <!-- copy to other variants: where the copy goes on each variant sharing the road -->
+    <Border Grid.Row="1" Grid.RowSpan="2" ZIndex="20" IsVisible="{Binding CopyOpen}" VerticalAlignment="Top" HorizontalAlignment="Right"
+            Width="760" Background="#F50F1013" BorderBrush="#1FFFFFFF" BorderThickness="1" Padding="18,14,18,16">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="lbl" Text="{Binding CopyTitle}" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="icon" Command="{Binding CloseCopy}" ToolTip.Tip="{vm:T 'Close'}">
+            <Path Classes="ico" Data="{StaticResource IcoClose}" />
+          </Button>
+        </Grid>
+        <TextBlock Text="{vm:T 'These variants drive over the same road the same way. Pick where the copy goes on each: their calls are replaced only on the shared road.'}"
+                   Classes="dim" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock Text="{vm:T 'Looking for variants on the same road…'}" FontSize="12.5" IsVisible="{Binding CopyScanning}" />
+        <TextBlock Text="{vm:T 'No other variant drives over this road the same way.'}" FontSize="12.5" IsVisible="{Binding CopyEmpty}" />
+        <ItemsControl ItemsSource="{Binding CopyTargets}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PacenoteCopyTarget">
+              <Grid ColumnDefinitions="*,230,Auto" ColumnSpacing="14" Margin="0,6">
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding Info}" Classes="dim" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                <CheckBox Grid.Column="2" Content="{vm:T 'In game'}" IsChecked="{Binding PutInGame}" IsEnabled="{Binding IsCopied}" VerticalAlignment="Center"
+                          ToolTip.Tip="{vm:T 'Puts this layout in the game for the variant (its other layouts are switched off).'}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="soft" Content="{vm:T 'Cancel'}" Command="{Binding CloseCopy}" />
+          <Button Classes="accent" Content="{vm:T 'Copy'}" Command="{Binding ApplyCopy}" IsEnabled="{Binding !CopyScanning}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- start page: your notes by location; a click on a location unfolds its notes -->
+    <Grid Grid.Row="1" Grid.RowSpan="2" RowDefinitions="Auto,*" RowSpacing="14" IsVisible="{Binding AtStart}">
+      <Border Classes="glass" Padding="18,10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel VerticalAlignment="Center" Spacing="3">
+            <TextBlock Classes="lbl" Text="{vm:T 'YOUR NOTES'}" />
+            <TextBlock Text="{Binding InGameText}" Classes="dim" FontSize="12.5" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Status}" Foreground="{StaticResource Accent}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="accent" Content="{vm:T 'Put in game'}" Command="{Binding PutInGame}" IsEnabled="{Binding !Busy}" VerticalAlignment="Center"
+                  ToolTip.Tip="{vm:T 'Writes the switched-on notes as a pak in the game\'s mods folder (game closed). The game\'s own files are not changed.'}" />
+        </Grid>
+      </Border>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{vm:T 'Cars and stages aren\'t loaded yet.'}" Classes="dim" FontSize="12.5" IsVisible="{Binding NoData}" />
+          <TextBlock Text="{vm:T 'None yet: edit a stage and save it as your notes.'}" Classes="dim" FontSize="12.5" IsVisible="{Binding !HasEdits}" />
+          <ItemsControl ItemsSource="{Binding Board}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PacenoteBoardTile">
+                <Button Classes="tile" Classes.picked="{Binding IsUnfolded}" Command="{Binding Toggle}" Width="300" Height="168" Margin="0,0,12,12">
+                  <Panel>
+                    <Image Source="{Binding Location.Bitmap, FallbackValue={x:Null}}" Stretch="UniformToFill" />
+                    <Rectangle>
+                      <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                          <GradientStop Color="#00000000" Offset="0.35" />
+                          <GradientStop Color="#D90A0B0D" Offset="1" />
+                        </LinearGradientBrush>
+                      </Rectangle.Fill>
+                    </Rectangle>
+                    <StackPanel VerticalAlignment="Bottom" Margin="14,0,14,12" Spacing="1">
+                      <TextBlock Text="{Binding NameUpper}" FontSize="19" FontWeight="SemiBold" LetterSpacing="0.5" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding CountText}" FontSize="13" />
+                    </StackPanel>
+                  </Panel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Classes="glass" Padding="16,12" IsVisible="{Binding HasBoardOpen}">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="lbl" Text="{Binding BoardOpen.NameUpper, FallbackValue=''}" />
+              <ItemsControl ItemsSource="{Binding BoardOpen.Notes, FallbackValue={x:Null}}" ItemTemplate="{StaticResource BoardNote}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemWidth="370" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.Styles>
+                  <Style Selector="ItemsControl > ContentPresenter"><Setter Property="Margin" Value="0,0,14,4" /></Style>
+                </ItemsControl.Styles>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- header: stage, info, actions -->
+    <Border Grid.Row="1" Classes="glass" Padding="18,10" Margin="0,0,0,12" IsVisible="{Binding HasOpenStage}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Info}" Classes="dim" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Problem}" Foreground="#F5C46A" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Text="{Binding Status}" Foreground="{StaticResource Accent}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding HasStage}">
+          <Button Classes="soft" Content="{vm:T 'Undo changes'}" Command="{Binding Revert}" IsVisible="{Binding Dirty}" />
+          <!-- the notes layout: its name (type a new one to save a new layout), and the stage's layouts unfolded -->
+          <Grid x:Name="LayoutBox" ColumnDefinitions="*,Auto" Width="250" Height="36" ToolTip.Tip="{vm:T 'The name your notes are saved under. Unfold to open another layout of this stage.'}">
+            <TextBox Classes="field" Text="{Binding LayoutName}" Watermark="{vm:T 'Name these notes'}" MinHeight="0" Padding="10,0" VerticalContentAlignment="Center" />
+            <ToggleButton Grid.Column="1" Classes="soft" IsChecked="{Binding LayoutMenuOpen}" Width="36" Padding="0">
+              <Path Classes="ico" Data="{StaticResource IcoUp}" RenderTransform="rotate(180deg) scale(0.75)" />
+            </ToggleButton>
+            <Popup IsOpen="{Binding LayoutMenuOpen, Mode=TwoWay}" PlacementTarget="{Binding #LayoutBox}" Placement="BottomEdgeAlignedRight"
+                   IsLightDismissEnabled="True">
+              <Border Background="#F5141518" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="6" Width="320">
+                <StackPanel Spacing="2">
+                  <TextBlock Classes="lbl" Text="{vm:T 'NOTES LAYOUTS OF THIS STAGE'}" FontSize="9.5" Margin="8,4,8,6" />
+                  <TextBlock Text="{vm:T 'None yet.'}" Classes="dim" FontSize="12" Margin="8,0,8,6" IsVisible="{Binding !HasLayouts}" />
+                  <ItemsControl ItemsSource="{Binding Layouts}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PacenoteEditItem">
+                        <Button Classes="soft" Classes.picked="{Binding IsOpen}" Command="{Binding Open}" HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch" Margin="0,1">
+                          <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                            <StackPanel>
+                              <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding Sub}" Classes="dim" FontSize="11" />
+                            </StackPanel>
+                            <Border Grid.Column="1" IsVisible="{Binding Enabled}" Background="{StaticResource Accent}" Padding="6,1" VerticalAlignment="Center">
+                              <TextBlock Text="{vm:T 'in game'}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource OnAccent}" />
+                            </Border>
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Rectangle Height="1" Fill="#1FFFFFFF" Margin="4,6" />
+                  <Button Classes="soft" Content="{vm:T 'New notes layout'}" Command="{Binding NewLayout}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                  <Button Classes="soft" Content="{vm:T 'Delete this layout'}" Command="{Binding DeleteLayout}" IsVisible="{Binding HasLayout}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                  <Button Classes="soft" Content="{vm:T 'Back to the game\'s notes'}" Command="{Binding UseGameNotes}" IsVisible="{Binding HasLayouts}"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                          ToolTip.Tip="{vm:T 'Switches this stage\'s layouts off; they are kept.'}" />
+                </StackPanel>
+              </Border>
+            </Popup>
+          </Grid>
+          <Button Classes="soft" Content="{vm:T 'Copy to other variants'}" Command="{Binding CopyToVariants}" IsVisible="{Binding HasLayout}" IsEnabled="{Binding !Busy}"
+                  ToolTip.Tip="{vm:T 'Copies this layout to the other variants that drive over the same road the same way (not the reverse ones). Their own calls stay where the roads part.'}" />
+          <Button Classes="accent" Content="{vm:T 'Save notes'}" Command="{Binding Save}" IsEnabled="{Binding CanSave}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="300,*,310" ColumnSpacing="12" IsVisible="{Binding HasOpenStage}">
+      <!-- calls -->
+      <Border Classes="glass" Padding="0,10,0,6">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid ColumnDefinitions="48,52,*" Margin="18,0,16,6">
+            <TextBlock Classes="lbl" Text="{vm:T 'CALL'}" FontSize="9.5" />
+            <TextBlock Grid.Column="1" Classes="lbl" Text="{vm:T 'AT M'}" FontSize="9.5" />
+            <TextBlock Grid.Column="2" Classes="lbl" Text="{vm:T 'SAYS'}" FontSize="9.5" />
+          </Grid>
+          <ListBox Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding PickedRow}" Background="Transparent" Padding="4,0">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PacenoteRow">
+                <Grid ColumnDefinitions="48,52,*">
+                  <TextBlock Text="{Binding Number}" Classes="dim" FontSize="12" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding At}" FontSize="12" VerticalAlignment="Center" />
+                  <Grid Grid.Column="2" ColumnDefinitions="*,Auto">
+                    <ItemsControl ItemsSource="{Binding Chips}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TokenChip">
+                          <Border Background="{Binding Back}" Padding="6,2" Margin="0,1,4,1">
+                            <TextBlock Text="{Binding Text}" Foreground="{Binding Fore}" FontSize="12" />
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Grid.Column="1" Text="›" Classes="dim" FontSize="13" IsVisible="{Binding Links}" VerticalAlignment="Center" ToolTip.Tip="{vm:T 'Runs into the next call'}" />
+                  </Grid>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="16,8,16,4" IsVisible="{Binding HasStage}">
+            <Button Classes="soft" Content="{vm:T 'Add call'}" Command="{Binding AddCall}" ToolTip.Tip="{vm:T 'A new call after the picked one'}" />
+            <Button Classes="soft" Content="{vm:T 'Delete call'}" Command="{Binding DeleteCall}" IsEnabled="{Binding HasPicked}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- map -->
+      <Border Grid.Column="1" Classes="glass" Padding="0" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,*">
+          <Grid RowDefinitions="Auto,Auto" Margin="16,10,12,0" RowSpacing="6">
+            <StackPanel>
+              <TextBlock Text="{Binding ZoomText}" FontSize="12.5" />
+              <TextBlock Text="{vm:T 'Drag the red dot to move the call along the road, drag the map to look around, right-drag to turn and tilt it, double-click the road to add a call, click the small map to jump; the wheel zooms, the arrow keys step through the calls.'}" Classes="dim" FontSize="11.5" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
+              <Button Classes="soft" Content="‹" Command="{Binding Previous}" ToolTip.Tip="{vm:T 'Previous call'}" />
+              <Button Classes="soft" Content="›" Command="{Binding Next}" ToolTip.Tip="{vm:T 'Next call'}" />
+              <Button Classes="soft" Content="−" Command="{Binding ZoomOut}" ToolTip.Tip="{vm:T 'Zoom out'}" />
+              <Button Classes="soft" Content="+" Command="{Binding ZoomIn}" ToolTip.Tip="{vm:T 'Zoom in'}" />
+              <Button Classes="soft" Content="{vm:T 'Whole stage'}" Command="{Binding FitStage}" />
+              <Button Classes="soft" Content="{vm:T 'Top view'}" Command="{Binding TopView}"
+                      ToolTip.Tip="{vm:T 'Looks straight down at the map again'}" />
+              <TextBlock Text="{vm:T 'Scenery'}" VerticalAlignment="Center" FontSize="13" Margin="10,0,2,0"
+                         ToolTip.Tip="{vm:T 'Shows the trees, buildings and ground around the road, as the stage has them (read once, then kept)'}" />
+              <CheckBox Content="{vm:T 'Hide'}" IsChecked="{Binding HideScenery}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+          <vm:StageMapControl Grid.Row="1" State="{Binding Map}" Margin="4" ClipToBounds="True" />
+          <TextBlock Grid.Row="1" Text="{vm:T 'Reading the stage…'}" Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Loading}" />
+        </Grid>
+      </Border>
+
+      <!-- picked call, words, your notes -->
+      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="12">
+          <Border Classes="glass" Padding="16,12" IsVisible="{Binding HasPicked}">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="lbl" Text="{Binding PickedTitle}" FontSize="9.5" />
+              <ItemsControl x:Name="Chips" ItemsSource="{Binding PickedChips}" Background="Transparent">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TokenChip">
+                    <Button Command="{Binding Remove}" Background="{Binding Back}" Padding="8,3" Margin="0,0,5,5" CornerRadius="0" ToolTip.Tip="{vm:T 'Click to take this word out, drag it to move it'}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding Text}" Foreground="{Binding Fore}" FontSize="12.5" />
+                        <TextBlock Text="×" Foreground="{Binding Fore}" Opacity="0.6" FontSize="12.5" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{vm:T 'Words picked below are added at the end.'}" Classes="dim" FontSize="11.5" />
+              <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+                <TextBlock Text="{vm:T 'At (m)'}" VerticalAlignment="Center" FontSize="12.5" />
+                <TextBox Grid.Column="1" Text="{Binding PickedAt, UpdateSourceTrigger=LostFocus}" />
+                <TextBlock Grid.Row="1" Text="{vm:T 'Length (m)'}" VerticalAlignment="Center" FontSize="12.5" />
+                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PickedLength, UpdateSourceTrigger=LostFocus}" />
+                <TextBlock Grid.Row="2" Text="{vm:T 'Link'}" VerticalAlignment="Center" FontSize="12.5" />
+                <CheckBox Grid.Row="2" Grid.Column="1" Content="{vm:T 'runs into the next call'}" IsChecked="{Binding PickedLink}" />
+                <TextBlock Grid.Row="3" Text="{vm:T 'Note'}" VerticalAlignment="Center" FontSize="12.5" />
+                <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PickedDescription}" Watermark="{vm:T 'for you, not said'}" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- voice: say a call, Whisper on this PC -->
+          <Border Classes="glass" Padding="16,12" IsVisible="{Binding HasStage}">
+            <StackPanel Spacing="8" DataContext="{Binding Voice}" x:DataType="vm:PacenoteVoiceViewModel">
+              <TextBlock Classes="lbl" Text="{vm:T 'SAY A CALL'}" FontSize="9.5" />
+              <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" HorizontalAlignment="Stretch"
+                        IsEnabled="{Binding NotListening}" ToolTip.Tip="{vm:T 'The speech model (Whisper, English)'}" />
+              <TextBlock Text="{Binding ModelStatus}" Classes="dim" FontSize="11.5" TextWrapping="Wrap" />
+              <ProgressBar Value="{Binding DownloadPercent}" Maximum="100" Height="4" MinHeight="4" MinWidth="0" IsVisible="{Binding Downloading}" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Classes="soft" Content="{vm:T 'Download'}" Command="{Binding Download}" IsVisible="{Binding NotInstalled}" />
+                <Button Classes="soft" Content="{vm:T 'Cancel'}" Command="{Binding CancelDownload}" IsVisible="{Binding Downloading}" />
+                <Button Classes="soft" Content="{vm:T 'Delete model'}" Command="{Binding DeleteModel}" IsVisible="{Binding Installed}"
+                        IsEnabled="{Binding NotListening}" />
+              </StackPanel>
+
+              <StackPanel Spacing="8" IsVisible="{Binding Installed}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <ComboBox ItemsSource="{Binding Mics}" SelectedItem="{Binding SelectedMic}" HorizontalAlignment="Stretch" IsEnabled="{Binding NotListening}" />
+                  <Button Grid.Column="1" Classes="soft" Content="↻" Command="{Binding RefreshMics}" ToolTip.Tip="{vm:T 'Look for microphones again'}" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                  <Button Classes="accent" Command="{Binding ToggleListen}" IsEnabled="{Binding CanSpeak}" MinWidth="90"
+                          ToolTip.Tip="{vm:T 'Start, then stop when the call is said (Ctrl+Space)'}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Ellipse Width="8" Height="8" Fill="#FF4D55" IsVisible="{Binding Listening}" />
+                      <TextBlock Text="{Binding SpeakText}" />
+                    </StackPanel>
+                  </Button>
+                  <ProgressBar Grid.Column="1" Value="{Binding Level}" Maximum="1" Height="6" MinHeight="6" MinWidth="0" VerticalAlignment="Center"
+                               IsVisible="{Binding Listening}" />
+                  <TextBlock Grid.Column="1" Text="{vm:T 'or Ctrl+Space'}" Classes="dim" FontSize="11.5" VerticalAlignment="Center"
+                             IsVisible="{Binding NotListening}" />
+                </Grid>
+                <TextBlock Text="{Binding HeardText}" FontStyle="Italic" Classes="dim" FontSize="12.5" TextWrapping="Wrap"
+                           IsVisible="{Binding HasHeard}" />
+                <ItemsControl ItemsSource="{Binding Words}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VoiceChip">
+                      <Border Background="{Binding Back}" BorderBrush="{Binding Edge}" BorderThickness="1" Padding="8,3" Margin="0,0,5,5"
+                              Opacity="{Binding Opacity}" ToolTip.Tip="{Binding Tip}">
+                        <TextBlock Text="{Binding Text}" Foreground="{Binding Fore}" FontSize="12.5" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding ReplacedText}" Foreground="#F0A030" FontSize="11.5" TextWrapping="Wrap" IsVisible="{Binding HasReplaced}" />
+                <WrapPanel IsVisible="{Binding CanUse}">
+                  <Button Classes="soft" Content="{vm:T 'Use on the picked call'}" Command="{Binding UseOnCall}" IsEnabled="{Binding CanUseOnCall}" Margin="0,0,6,6" />
+                  <Button Classes="soft" Content="{vm:T 'Add as a new call'}" Command="{Binding AddAsCall}" Margin="0,0,6,6" />
+                  <Button Classes="soft" Content="×" Command="{Binding Discard}" ToolTip.Tip="{vm:T 'Throw these words away'}" Margin="0,0,6,6" />
+                </WrapPanel>
+              </StackPanel>
+              <TextBlock Text="{Binding Error}" Foreground="#FF8C92" FontSize="11.5" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="glass" Padding="16,12" IsVisible="{Binding HasStage}">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="lbl" Text="{Binding PaletteTitle}" FontSize="9.5" />
+              <TextBox Text="{Binding PaletteFilter}" Watermark="{vm:T 'Find a word'}" />
+              <ItemsControl ItemsSource="{Binding Palette}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PaletteGroup">
+                    <StackPanel Spacing="4" Margin="0,4,0,0">
+                      <TextBlock Text="{Binding Name}" Classes="dim" FontSize="12" />
+                      <ItemsControl ItemsSource="{Binding Tokens}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:PaletteToken">
+                            <Button Classes="soft" Content="{Binding Text}" Command="{Binding Add}" Padding="7,2" Margin="0,0,4,4" FontSize="12" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="glass" Padding="16,12">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="lbl" Text="{vm:T 'YOUR NOTES'}" FontSize="9.5" />
+              <TextBlock Text="{vm:T 'None yet: edit a stage and save it as your notes.'}" Classes="dim" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !HasEdits}" />
+              <ItemsControl ItemsSource="{Binding Edits}" ItemTemplate="{StaticResource NoteItem}" />
+              <TextBlock Text="{Binding InGameText}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+              <Button Classes="accent" Content="{vm:T 'Put in game'}" Command="{Binding PutInGame}" IsEnabled="{Binding !Busy}" HorizontalAlignment="Left"
+                      ToolTip.Tip="{vm:T 'Writes the switched-on notes as a pak in the game\'s mods folder (game closed). The game\'s own files are not changed.'}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</vm:Page>

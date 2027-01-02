@@ -1,0 +1,317 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.SettingsPage"
+         x:DataType="vm:MainViewModel">
+  <ScrollViewer Margin="24,0,24,22">
+    <!-- one box per subject, a line between its settings (Border.sect; search and prompts scroll to them by name).
+         The second column starts at Game (box 2), counted from 0 -->
+    <vm:SplitColumnsPanel SecondFrom="2">
+      <Border x:Name="LauncherGroup" Classes="glass" Padding="18,16,18,4">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,12">
+            <Path Classes="ico group" Data="{StaticResource IcoGear}" />
+            <TextBlock Text="{vm:T 'Launcher'}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+          <Border x:Name="LanguageBox" Classes="sect">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'The launcher\'s own text, and the game\'s names (cars, rallies, options, liveries) from the game\'s own translation. Applies when the launcher starts again.'}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Language'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'Applies when the launcher starts again.'}" />
+              </StackPanel>
+              <ComboBox Grid.Column="1" ItemsSource="{Binding LanguageNames}" SelectedIndex="{Binding LanguageIndex}" MinWidth="200" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
+                       Text="{vm:T 'The game itself has no Polish, Portuguese, Russian or Japanese: in those, its names stay in English.'}" />
+            <Button Classes="accent" IsVisible="{Binding LanguageRestartNeeded}" Click="OnRestart" Content="{vm:T 'Restart the launcher'}" HorizontalAlignment="Left" />
+          </StackPanel>
+          </Border>
+          <Border x:Name="FontBox" Classes="sect">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'Shows the launcher in Rajdhani, the font of the game\'s menus, with small text a little larger. It has no Cyrillic, Chinese or Japanese letters: those keep the usual font. Applies when the launcher starts again.'}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Use the game\'s font'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'Applies when the launcher starts again.'}" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" Classes="small" IsChecked="{Binding UseGameFont}" VerticalAlignment="Center" />
+            </Grid>
+            <Button Classes="accent" IsVisible="{Binding FontRestartNeeded}" Click="OnRestart" Content="{vm:T 'Restart the launcher'}" HorizontalAlignment="Left" />
+          </StackPanel>
+          </Border>
+          <Border x:Name="UpdatesBox" Classes="sect" DataContext="{Binding Update}" x:DataType="vm:UpdateViewModel">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Updates'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'Check at start whether a newer launcher is out (nothing is downloaded)'}" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" Classes="small" IsChecked="{Binding CheckAtStart}" VerticalAlignment="Center" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="soft" Content="{vm:T 'Check now'}" Command="{Binding CheckNowCommand}" Height="40" IsEnabled="{Binding !Checking}" />
+              <Button Classes="soft" Content="{vm:T 'What\'s new'}" Height="40" IsVisible="{x:Static vm:WhatsNewViewModel.Has}"
+                      Command="{Binding $parent[vm:SettingsPage].((vm:MainViewModel)DataContext).WhatsNew.OpenCommand}" />
+              <TextBlock Text="{Binding Status}" FontSize="12" Classes="dim" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+          </Border>
+          <Border x:Name="CarStudioBox" Classes="sect" DataContext="{Binding CarStudio}" x:DataType="vm:CarStudioViewModel">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'Optional. Renders pictures of your cars and liveries on this PC, from the game\'s own files (the Render buttons).'}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Car Studio'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'Optional. Renders pictures of your cars and liveries on this PC.'}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding StateText}" FontSize="12.5" HorizontalAlignment="Right" />
+                <TextBlock Text="{Binding SizeText}" FontSize="12" Classes="dim" HorizontalAlignment="Right" IsVisible="{Binding Missing}" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="accent" Content="{Binding DownloadText}" Command="{Binding Download}" IsVisible="{Binding CanDownload}" />
+              <Button Classes="soft" Content="{vm:T 'Uninstall'}" Command="{Binding AskUninstall}" IsVisible="{Binding CanUninstall}" Height="40" />
+            </StackPanel>
+            <Grid ColumnDefinitions="320,Auto" ColumnSpacing="10" IsVisible="{Binding Busy}">
+              <StackPanel Spacing="5" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ProgressText}" Classes="dim" FontSize="12" />
+                <ProgressBar Value="{Binding Percent}" Maximum="100" Height="4" MinWidth="0" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="soft" Content="{vm:T 'Stop'}" Command="{Binding Cancel}" HorizontalAlignment="Left" />
+            </Grid>
+            <Border IsVisible="{Binding Confirming}" Background="#1FFF0018" Padding="12">
+              <StackPanel Spacing="10">
+                <TextBlock Text="{vm:T 'Remove Car Studio from this PC? The pictures already rendered stay. You can download it again any time.'}" TextWrapping="Wrap" FontSize="12.5" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="accent" Content="{vm:T 'Uninstall'}" Command="{Binding Uninstall}" />
+                  <Button Classes="soft" Content="{vm:T 'Cancel'}" Command="{Binding CancelUninstall}" Height="40" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" FontSize="12.5" Foreground="#FF6B6B" TextWrapping="Wrap" />
+          </StackPanel>
+          </Border>
+          <Border x:Name="ExperimentalBox" Classes="sect">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Show experimental features'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'Mod presentation, for mod makers. Not yet tried enough in the game.'}" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" Classes="small" IsChecked="{Binding ShowExperimental}" VerticalAlignment="Center" />
+            </Grid>
+          </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+      <Border x:Name="ModsGroup" Classes="glass" Padding="18,16,18,4">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,12">
+            <Path Classes="ico group" Data="{StaticResource IcoBox}" />
+            <TextBlock Text="{vm:T 'Mods'}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+          <Border x:Name="SortBox" Classes="sect">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'Each mod goes in the folder of its category (the one shown in the list), switched on or off. The game loads mods by their file names, not their folders: sorting changes nothing in game.'}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Keep pak mods sorted'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'In Cars, Stages, Co-drivers and Misc folders. Changes nothing in game.'}" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" Classes="small" IsChecked="{Binding SortModsIntoFolders}" VerticalAlignment="Center" />
+            </Grid>
+          </StackPanel>
+          </Border>
+          <Border x:Name="LibraryBox" Classes="sect" IsVisible="{Binding ShowModLibrary}">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'Only mods the launcher installs itself, and only while the game is closed. The version before is kept, to go back to. Each mod has its own Auto update switch in the Mod library.'}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Update mods by themselves'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'Only mods the launcher installs itself, while the game is closed.'}" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" Classes="small" IsChecked="{Binding AutoUpdateMods}" VerticalAlignment="Center" />
+            </Grid>
+          </StackPanel>
+          </Border>
+          <Border x:Name="ExtrasBox" Classes="sect" DataContext="{Binding Extras}" x:DataType="vm:ExtrasViewModel">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'Small add-ons for the game that come with the launcher. They aren\'t in your mods lists; changes apply at the next game start.'}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Extras'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'Small add-ons for the game. Changes apply at the next game start.'}" />
+              </StackPanel>
+            </Grid>
+            <TextBlock FontSize="12.5" Foreground="#F5C46A" TextWrapping="Wrap" IsVisible="{Binding NoUe4ss}"
+                       Text="{vm:T 'They need UE4SS, which isn\'t installed in the game.'}" />
+            <ItemsControl ItemsSource="{Binding Items}" Margin="0,4,0,0" IsEnabled="{Binding HasUe4ss}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ExtraItem">
+                            <StackPanel Spacing="4">
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                <StackPanel Spacing="2">
+                                  <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
+                                  <TextBlock Text="{Binding Text}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" Classes="small" IsChecked="{Binding IsOn}" VerticalAlignment="Center" />
+                              </Grid>
+                              <TextBlock Text="{Binding Note}" IsVisible="{Binding HasNote}" FontSize="12" Foreground="#F5C46A" TextWrapping="Wrap" />
+                              <ItemsControl ItemsSource="{Binding Keys}" IsVisible="{Binding ShowKeys}" ItemTemplate="{StaticResource KeyRow}" Margin="14,2,0,0" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+            <Border IsEnabled="{Binding HasUe4ss}" Margin="0,6,0,0">
+              <StackPanel Spacing="4" DataContext="{Binding RestartButton}" x:DataType="vm:RestartButtonViewModel">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                      ToolTip.Tip="{vm:T 'The game has no restart input: while it runs, the launcher reads this button and its game add-on (UE4SS) presses Restart in the pause menu. The keyboard key is on the Rally page.'}">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{vm:T 'Restart stage button'}" FontSize="14" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Text}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="soft" Content="{vm:T 'Clear'}" Command="{Binding Clear}" IsVisible="{Binding HasButton}" Height="40" />
+                    <Button Classes="soft" Content="{vm:T 'Set a wheel button'}" Command="{Binding Pick}" Height="40" />
+                  </StackPanel>
+                </Grid>
+                <TextBlock Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" FontSize="12" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+          </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+      <Border x:Name="GameGroup" Classes="glass" Padding="18,16,18,4">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,12">
+            <Path Classes="ico group" Data="{StaticResource IcoWheel}" />
+            <TextBlock Text="{vm:T 'Game'}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+          <Border x:Name="GameBox" Classes="sect">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+              <StackPanel Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Game path'}" />
+                <TextBlock Text="{Binding GameText}" FontSize="13" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button x:Name="ChooseGameButton" Grid.Column="1" Classes="soft" Content="{vm:T 'Choose the game folder…'}" Click="OnChooseGame" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Text="{Binding GameNote}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding GameNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding BuildText}" Classes="dim" FontSize="12" IsVisible="{Binding ShowBuild}" />
+            <!-- UE4SS: the launcher puts it in when the game has none (setup, quick launch); only its own install can be removed -->
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+              <TextBlock Text="{Binding Ue4ssText}" Classes="dim" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="soft" Content="{vm:T 'Remove UE4SS'}" Command="{Binding RemoveUe4ss}" IsVisible="{Binding CanRemoveUe4ss}" VerticalAlignment="Center"
+                      ToolTip.Tip="{vm:T 'Takes out the UE4SS files the launcher put in the game (your UE4SS mods stay). Quick launch puts it back the next time you use it.'}" />
+            </Grid>
+          </StackPanel>
+          </Border>
+          <Border x:Name="ReadingBox" Classes="sect" DataContext="{Binding Content}" x:DataType="vm:ContentViewModel">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'The launcher finds the game\'s mappings (.usmap) and the Oodle runtime on this PC by itself. Set them here only if it can\'t, or make new mappings below.'}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Reading cars and stages'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'Found by itself. Set these only if the launcher can\'t find them.'}" />
+              </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto" RowSpacing="8">
+              <TextBlock Text="{vm:T 'Mappings (file or folder)'}" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" />
+              <TextBox Grid.Column="1" Classes="field" Text="{Binding UsmapSetting}" Watermark="{vm:T 'folder holding &lt;buildid&gt;.usmap'}" />
+              <TextBlock Grid.Row="1" Text="{vm:T 'Oodle DLL'}" VerticalAlignment="Center" FontSize="13" />
+              <TextBox Grid.Row="1" Grid.Column="1" Classes="field" Text="{Binding OodleSetting}" Watermark="{vm:T 'oodle-data-shared.dll'}" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="accent" Content="{vm:T 'Save and load'}" Click="OnSaveContentSetup" />
+              <Button Classes="soft" Content="{vm:T 'Find again'}" Click="OnFindContentTools" Height="40" />
+            </StackPanel>
+            <TextBlock Text="{Binding Status}" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+            <Border IsVisible="{Binding OodleMissing}" Background="#1FFF0018" Padding="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{vm:T 'No Oodle runtime on this PC'}" FontWeight="SemiBold" FontSize="13" />
+                  <TextBlock Text="{vm:T 'The game\'s files are compressed with Oodle, and neither ACR nor your other games carry a runtime the launcher can use. Download Oodle fetches oodle-data-shared.dll from the OodleUE project on GitHub, the one FModel uses, and keeps it in the launcher\'s own folder.'}"
+                             TextWrapping="Wrap" FontSize="12" Classes="dim" />
+                  <TextBlock Text="{Binding OodleLog}" IsVisible="{Binding OodleLog, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             TextWrapping="Wrap" FontSize="12" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="accent" Content="{vm:T 'Download Oodle'}" Command="{Binding DownloadOodleCommand}"
+                        IsEnabled="{Binding ShowOodleDownload}" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+          </StackPanel>
+          </Border>
+          <Border x:Name="MakeMappingsBox" Classes="sect" DataContext="{Binding Content}" x:DataType="vm:ContentViewModel">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'After a game update no mappings file fits the new build. acr-mappings makes one: it starts ACR through Steam, reads its data layout from outside the game (read-only, nothing is changed in the game), saves the file and closes ACR again. It takes about a minute.'}">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="set" Text="{vm:T 'Make mappings'}" />
+                <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Text="{vm:T 'Needed after a game update. Starts the game for about a minute, then closes it.'}" />
+              </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="150,*">
+              <TextBlock Text="{vm:T 'acr-mappings.exe'}" VerticalAlignment="Center" FontSize="13" />
+              <TextBox Grid.Column="1" Classes="field" Text="{Binding MappingsToolSetting}" Watermark="{vm:T 'found automatically when empty'}" />
+            </Grid>
+            <TextBlock Text="{Binding ToolFoundText}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'After a game update, make them by myself when ACR closes (20 s countdown you can stop; once per build)'}">
+              <TextBlock Text="{vm:T 'Make them by itself after a game update'}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <ToggleSwitch Grid.Column="1" Classes="small" IsChecked="{Binding AutoMake}" VerticalAlignment="Center" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Background="Transparent"
+                  ToolTip.Tip="{vm:T 'Try with signatures from another build (after a game update; the result is still checked)'}">
+              <TextBlock Text="{vm:T 'Try with signatures from another build'}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <ToggleSwitch Grid.Column="1" Classes="small" IsChecked="{Binding AllowBuildMismatch}" VerticalAlignment="Center" />
+            </Grid>
+            <Button Classes="accent" Content="{vm:T 'Make mappings'}" Command="{Binding AskMakeCommand}" IsVisible="{Binding ShowMakeButton}" HorizontalAlignment="Left" />
+            <Border IsVisible="{Binding ConfirmMake}" Background="#1FFF0018" CornerRadius="0" Padding="12">
+              <StackPanel Spacing="10">
+                <TextBlock Text="{vm:T 'ACR will start now and close again by itself when the file is made. Don\'t play in the meantime. If ACR is already running, it is read where it is and stays open.'}"
+                           TextWrapping="Wrap" FontSize="12.5" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="accent" Content="{vm:T 'Start ACR and make mappings'}" Command="{Binding MakeCommand}" />
+                  <Button Classes="soft" Content="{vm:T 'Cancel'}" Command="{Binding CancelMakeCommand}" Height="40" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding MakingMappings}">
+              <ProgressBar IsIndeterminate="True" Width="160" VerticalAlignment="Center" />
+              <Button Classes="soft" Content="{vm:T 'Stop'}" Command="{Binding CancelMakeCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding MakeLog}" IsVisible="{Binding MakeLog, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" FontSize="12" Classes="dim" />
+          </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+      <Border x:Name="HelpBox" Classes="glass" Padding="18,16,18,4">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,12">
+            <Path Classes="ico group" Data="{StaticResource IcoHelp}" />
+            <TextBlock Text="{vm:T 'Help and feedback'}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+          <Border Classes="sect">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap" Background="Transparent" Text="{vm:T 'Nothing is sent by itself.'}"
+                       ToolTip.Tip="{vm:T 'Sends the launcher\'s team your logs, settings and mod lists, the end of the game\'s and UE4SS\'s logs, and what the game noted about its last crashes. Your Windows user name is taken out.'}" />
+            <WrapPanel>
+              <Button Classes="accent" Content="{vm:T 'Report a problem'}" Command="{Binding ReportProblemCommand}" Margin="0,0,8,8"
+                      ToolTip.Tip="{vm:T 'Sends the launcher\'s team your logs, settings and mod lists, the end of the game\'s and UE4SS\'s logs, and what the game noted about its last crashes. Your Windows user name is taken out.'}" />
+              <Button Classes="soft" Content="{vm:T 'Ideas and questions'}" Command="{Binding OpenDiscussionsCommand}" Height="40" Margin="0,0,8,8" />
+              <Button Classes="soft" Content="{vm:T 'ACR Launcher on GitHub'}" Command="{Binding OpenRepoCommand}" Height="40" Margin="0,0,8,8" />
+              <Button Classes="soft" Content="{vm:T 'Reports folder'}" Command="{Binding OpenReportsFolderCommand}" Height="40" Margin="0,0,8,8" />
+            </WrapPanel>
+          </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </vm:SplitColumnsPanel>
+  </ScrollViewer>
+</vm:Page>

@@ -12,9 +12,13 @@ public sealed class TrackTile : Observable
     public required string TrackRow { get; init; }
     public required string Name { get; init; }
     public required string LocationName { get; init; }
+    /// <summary>The rally's row: two rallies may read the same.</summary>
+    public required string LocationRow { get; init; }
     public required string CountryName { get; init; }
     public required IReadOnlyList<ContentCard> Variants { get; init; }
     public required ICommand Open { get; init; }
+    /// <summary>Opens the box that edits its names (a mod's stage).</summary>
+    public required ICommand EditNames { get; init; }
     public ContentImage? LoadingImage => Variants.Select(v => v.Stage?.Images.FirstOrDefault(i => i.Kind == "Loading")).FirstOrDefault(i => i != null);
     public ContentImage? FlagImage => Variants.Select(v => v.Stage?.Images.FirstOrDefault(i => i.Kind == "Flag")).FirstOrDefault(i => i != null);
     public string CountText => L.N(Variants.Count, "{0} variant", "{0} variants");
@@ -42,6 +46,12 @@ public sealed class LocationTile : Observable
     /// <summary>The rally's own picture; a mod location without one shows its first main stage's loading picture.</summary>
     public ContentImage? Image => Variants.Select(v => v.Stage?.Images.FirstOrDefault(i => i.Kind == "Location")).FirstOrDefault(i => i != null)
                                   ?? Tracks.Select(t => t.LoadingImage).FirstOrDefault(i => i != null);
+    /// <summary>The user's picture of one of its main stages, for a rally without a picture of its own (or the launcher's
+    /// "Mod stages", whose picture is the game's plain one).</summary>
+    public string? OwnPicture(Func<ContentCard, string?> of) => OwnPicture(LocationRow, Variants, of);
+    internal static string? OwnPicture(string row, IEnumerable<ContentCard> stages, Func<ContentCard, string?> of) =>
+        row != NamedContent.MadeRally && stages.Any(v => v.Stage?.Images.Any(i => i.Kind == "Location") == true) ? null
+        : stages.Select(of).FirstOrDefault(p => p != null);
     public ContentImage? LogoImage => Variants.Select(v => v.Stage?.Images.FirstOrDefault(i => i.Kind == "LocationLogo")).FirstOrDefault(i => i != null);
     public ContentImage? FlagImage => Tracks.Select(t => t.FlagImage).FirstOrDefault(i => i != null);
     public string CountText
@@ -65,6 +75,8 @@ public sealed class LocationTile : Observable
     public string Surface => string.Join(" / ", Tracks.SelectMany(t => t.Surface.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         .Distinct(StringComparer.OrdinalIgnoreCase));
     public bool IsMod => Tracks.Any(t => t.IsMod);
+    /// <summary>One of its variants is a favorite (the tiles are made again when that changes).</summary>
+    public bool HasFavorite => Variants.Any(v => v.IsFavorite);
     public Bitmap? Bitmap { get; set { field = value; Raise(); } }
     public Bitmap? Logo { get; set { field = value; Raise(); } }
     public Bitmap? Flag { get; set { field = value; Raise(); } }
@@ -89,15 +101,18 @@ public sealed class LiveryItem : Observable
     public required string? Row { get; init; }
     public required string Name { get; init; }
     public ContentImage? Icon { get; init; }
+    /// <summary>The player's own livery: its icon.png.</summary>
+    public string? IconFile { get; init; }
     public required ICommand Pick { get; init; }
     public Bitmap? Bitmap { get; set { field = value; Raise(); } }
-    public bool HasIcon => Icon != null;
+    public bool HasIcon => Icon != null || IconFile != null;
     public bool IsPicked { get; set { field = value; Raise(); } }
     /// <summary>A livery that isn't stock (a mod's, or the player's own) can get a picture of the user's.</summary>
     public bool CanCustomize { get; init; }
-    /// <summary>Key of its picture in settings (null for "Game's choice").</summary>
+    /// <summary>Keys of its picture and of the icon the user picked, in settings (null for "Game's choice").</summary>
     public string? ImageKey { get; init; }
-    public bool HasCustom { get; set { field = value; Raise(); } }
+    public string? IconKey { get; init; }
+    internal LiveryEntry? Livery { get; init; }
     internal CarTile? Tile { get; set; }
 }
 
@@ -112,10 +127,11 @@ public sealed class CarTile : Observable
     public Bitmap? Bitmap => Card.Bitmap;
     public bool IsPicked => Card.IsPicked;
     public string LiveryText { get; set { field = value; Raise(); } } = "";
+    /// <summary>The picked livery's icon, in the card's corner: only when the card can't show the livery itself, so not for
+    /// the car's default livery, nor for one that has a picture (rendered or chosen).</summary>
+    public Bitmap? LiveryIcon { get; set { field = value; Raise(); Raise(nameof(HasLiveryIcon)); } }
+    public bool HasLiveryIcon => LiveryIcon != null;
     public bool HasLiveries => Liveries.Count > 1;
-    /// <summary>Modded cars only: the user can swap the mod's picture for one of their own.</summary>
-    public bool CanChangeImage => Card.IsMod;
-    public bool HasCustomImage { get; set { field = value; Raise(); } }
     internal void RaiseCard() { Raise(nameof(Bitmap)); Raise(nameof(IsPicked)); }
 }
 
@@ -140,7 +156,7 @@ public sealed class OptionRow : Observable
     public string Label => Def.Label;
     public string Description => Def.Description;
 
-    /// <summary>The game's default value, when known (game data, or read in game by the mod). Unknown: the row
+    /// <summary>The game's default value, when known (game data, or read in game by the mod). Unknown, or a driving aid: the row
     /// offers "Game setting" (leave the game's value alone) first.</summary>
     public string? Default { get; }
 
@@ -150,7 +166,7 @@ public sealed class OptionRow : Observable
         Def = def;
         var values = def.Choices.Select(c => new OptionChoiceItem(c.Value, c.Label)).ToList();
         Default = values.Any(c => c.Value == gameDefault) ? gameDefault : null;
-        Choices = Default != null ? values : [new OptionChoiceItem(null, L.T("Game setting")), .. values];
+        Choices = Default != null || IsPercent ? values : [new OptionChoiceItem(null, L.T("Game setting")), .. values];
         _selected = Choices.FirstOrDefault(c => c.Value == current) ?? DefaultChoice;
     }
     OptionChoiceItem DefaultChoice => Choices.FirstOrDefault(c => c.Value == Default) ?? Choices[0];
@@ -163,7 +179,7 @@ public sealed class OptionRow : Observable
         {
             if (value == null || value == _selected) return;
             _selected = value;
-            Raise(); Raise(nameof(IsSet)); Raise(nameof(IsGameSetting)); Raise(nameof(Shown));
+            Raise(); Raise(nameof(IsSet)); Raise(nameof(IsGameSetting)); Raise(nameof(Shown)); Raise(nameof(Percent));
             _owner.OptionChanged(this);
         }
     }
@@ -177,8 +193,8 @@ public sealed class OptionRow : Observable
     public string Heading { get; init; } = "";
     public bool HasHeading => Heading != "";
     /// <summary>The arrows: step through the values, "Game setting" included, like the game's arrows.</summary>
-    public ICommand Prev => new Command(() => { if (!IsLocked) Selected = Choices[(Index + Choices.Count - 1) % Choices.Count]; });
-    public ICommand Next => new Command(() => { if (!IsLocked) Selected = Choices[(Index + 1) % Choices.Count]; });
+    public ICommand Prev => new Command(() => Step(-1));
+    public ICommand Next => new Command(() => Step(1));
 
     /// <summary>The game's lock in force (another option's value locks this one), or null.</summary>
     public OptionLock? ActiveLock
@@ -193,8 +209,52 @@ public sealed class OptionRow : Observable
     }
     public bool IsLocked => ActiveLock != null;
     /// <summary>What the row shows and quick launch sends: the lock's value when the lock has one, else the pick.</summary>
-    public OptionChoiceItem Shown => ActiveLock?.LockedValue is { } v && Choices.FirstOrDefault(c => c.Value == v) is { } c ? c : Selected;
-    int Index => Math.Max(0, Choices.ToList().IndexOf(Selected));
+    public OptionChoiceItem Shown
+    {
+        get
+        {
+            if (ActiveLock?.LockedValue is { } v && Choices.FirstOrDefault(c => c.Value == v) is { } c) return c;
+            if (Selected.Value is { } s && Excluded.Contains(s)) return DefaultChoice;
+            return IsPercent ? Choices[IsHidden ? 0 : Math.Max(PercentIndex(Selected), MinPercent)] : Selected;
+        }
+    }
+
+    // --- what the stage and the weather allow ---
+    /// <summary>Values this stage can't have (snow in Greece): not offered; a pick among them shows the default meanwhile.</summary>
+    public IReadOnlySet<string> Excluded { get; private set; } = new HashSet<string>();
+    /// <summary>The row makes no sense on this stage (the snow level where the game allows no snow): not shown, sent at 0.</summary>
+    public bool IsHidden { get; private set; }
+    public bool IsPercent => Def.Kind == OptionKind.Percent;
+    /// <summary>The lowest level the game allows in the weather picked.</summary>
+    public int MinPercent { get; private set; }
+    static int PercentIndex(OptionChoiceItem c) => c.Value != null && double.TryParse(c.Value, System.Globalization.CultureInfo.InvariantCulture, out var d) ? (int)Math.Round(d * 100) : 0;
+    public double Percent
+    {
+        get => IsPercent ? PercentIndex(Shown) : 0;
+        set { if (IsPercent && !IsLocked && (int)Math.Round(value) is var i and >= 0 and <= 100 && i != PercentIndex(Shown)) Selected = Choices.First(c => c.Value == ContentReader.Level(i / 100.0)); }
+    }
+
+    internal void SetRules(IReadOnlySet<string> excluded, bool hidden, double min)
+    {
+        var m = (int)Math.Round(min * 100);
+        if (excluded.SetEquals(Excluded) && hidden == IsHidden && m == MinPercent) return;
+        Excluded = excluded; IsHidden = hidden; MinPercent = m;
+        foreach (var p in new[] { nameof(IsHidden), nameof(MinPercent), nameof(Shown), nameof(Percent) }) Raise(p);
+    }
+
+    void Step(int by)
+    {
+        if (IsLocked) return;
+        if (IsPercent) { Percent = Math.Clamp(Percent + by, MinPercent, 100); return; }
+        var i = Math.Max(0, Choices.ToList().IndexOf(Shown));
+        for (var n = 0; n < Choices.Count; n++)
+        {
+            i = (i + by + Choices.Count) % Choices.Count;
+            if (Choices[i].Value is not { } v || !Excluded.Contains(v)) break;
+        }
+        // back on the default while a pick this stage can't have is kept: that is the pick now
+        Selected = Choices[i];
+    }
     /// <summary>The row the help panel describes (pointer over it).</summary>
     public bool IsFocused { get; set { field = value; Raise(); } }
 }
@@ -219,11 +279,19 @@ public sealed class HomeViewModel : Observable
         _content = content;
         _settings = settings;
         content.Loaded += Rebuild;
+        content.NamesChanged += Rebuild;
+        content.FavoritesChanged += cars =>
+        {
+            if (cars) FillCarGroups();
+            else if (OpenTrack != null) _locationsStale = true; // a stage is being looked at: when its page closes
+            else FillLocations(keepPictures: true);
+        };
+        content.PictureChanged += c => _ = PictureChangedAsync(c);
         content.OptionsLoaded += defs => { _defs = defs; BuildOptions(); };
-        content.ForecastLoaded += fc => { _forecast = fc; BuildForecast(); };
+        content.ForecastLoaded += fc => { _forecast = fc; UpdateLocks(); RaiseSummaries(); };
         content.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ContentViewModel.HomeStage)) { RaiseStage(); BuildForecast(); FillLeaderboard(); _ = LoadStageImagesAsync(); }
+            if (e.PropertyName == nameof(ContentViewModel.HomeStage)) { RaiseStage(); UpdateLocks(); RaiseSummaries(); FillLeaderboard(); _ = LoadStageImagesAsync(); }
             if (e.PropertyName == nameof(ContentViewModel.HomeCar)) { RaiseCar(); FillLeaderboard(); }
         };
     }
@@ -237,7 +305,7 @@ public sealed class HomeViewModel : Observable
             field = value;
             foreach (var p in new[] { nameof(IsOverlay), nameof(IsLocation), nameof(IsCars), nameof(IsWeather), nameof(IsLeaderboard),
                                       nameof(IsAssists), nameof(IsRace), nameof(OverlayTitle), nameof(IsOptions),
-                                      nameof(PageRows), nameof(HelpTitle), nameof(HelpText) }) Raise(p);
+                                      nameof(PageRows), nameof(HelpTitle), nameof(HelpText), nameof(Favorites), nameof(NoCarFound) }) Raise(p);
         }
     } = "";
     public bool IsOverlay => Overlay != "";
@@ -260,6 +328,7 @@ public sealed class HomeViewModel : Observable
     };
     public void Open(string what)
     {
+        if (what == "cars" && CarSearch != "") CarSearch = ""; // a search is for once; the filters stay
         if (what == "location") { OpenTrack = null; ShowTrackOf(_content.HomeStage); }
         if (what == "leaderboard") { _boardStage = null; _boardCar = null; EventName = ""; ReloadSave(); _ = LoadBoardFlagAsync(); }
         if (what is "weather" or "assists" or "race") Help = null;
@@ -285,6 +354,8 @@ public sealed class HomeViewModel : Observable
         }
     }
     public Bitmap? StageFlag { get; private set { field = value; Raise(); } }
+    /// <summary>The rally location's badge, on the stage tile.</summary>
+    public Bitmap? StageLogo { get; private set { field = value; Raise(); } }
     public string CarTitle => Car?.Title ?? L.T("Pick a car");
     public string CarMeta => Car?.Subtitle ?? "";
     public string CarLivery
@@ -292,7 +363,7 @@ public sealed class HomeViewModel : Observable
         get
         {
             if (Car?.Car is not { } c) return "";
-            return _settings.CarLiveries.TryGetValue(c.Row, out var row) && c.Liveries.FirstOrDefault(l => l.Row == row) is { } l
+            return _settings.CarLiveries.TryGetValue(c.Row, out var row) && _content.LiveriesOf(Car).FirstOrDefault(l => l.Row == row) is { } l
                 ? L.F("Livery: {0}", LiveryName(l)) : L.T("Livery: game's choice");
         }
     }
@@ -310,8 +381,16 @@ public sealed class HomeViewModel : Observable
 
     async Task LoadStageImagesAsync()
     {
-        StageFlag = null;
-        if (Stage?.Stage?.Images.FirstOrDefault(i => i.Kind == "Flag") is { } f) StageFlag = await _content.LoadImageAsync(f, 64);
+        StageFlag = StageLogo = null;
+        var stage = Stage;
+        if (stage?.Stage is not { } s) return;
+        static ContentImage? Badge(ContentCard? c) => c?.Stage?.Images.FirstOrDefault(i => i.Kind == "LocationLogo");
+        // a stage without a badge of its own takes the one of another stage of the same rally
+        var badge = Badge(stage) ?? (s.LocationRow is { Length: > 0 } row
+            ? _content.AllStages.Where(c => c.Stage?.LocationRow == row).Select(Badge).FirstOrDefault(i => i != null) : null);
+        var logo = badge != null ? await _content.LoadImageAsync(badge, 400) : null;
+        var flag = s.Images.FirstOrDefault(i => i.Kind == "Flag") is { } f ? await _content.LoadImageAsync(f, 64) : null;
+        if (Stage == stage) { StageLogo = logo; StageFlag = flag; } // not changed again meanwhile
     }
 
     // --- location picker: main stages, then the variants of one ---
@@ -324,11 +403,12 @@ public sealed class HomeViewModel : Observable
             field = value;
             foreach (var t in Tracks) t.IsOpenTrack = t == value;
             SameLocation.Clear();
-            if (value != null) foreach (var t in Tracks.Where(t => t.LocationName == value.LocationName)) SameLocation.Add(t);
-            Raise(); Raise(nameof(ShowTrackList)); Raise(nameof(ShowVariants));
+            if (value != null) foreach (var t in Tracks.Where(t => t.LocationRow == value.LocationRow)) SameLocation.Add(t);
+            if (value == null && _locationsStale) FillLocations(keepPictures: true);
+            Raise(); Raise(nameof(ShowTrackList)); Raise(nameof(ShowVariants)); Raise(nameof(Favorites));
         }
     }
-    bool _openedFromList;
+    bool _openedFromList, _locationsStale;
     public bool ShowTrackList => OpenTrack == null;
     public bool ShowVariants => OpenTrack != null;
     public ObservableCollection<TrackTile> SameLocation { get; } = [];
@@ -362,7 +442,9 @@ public sealed class HomeViewModel : Observable
         var v = Variant;
         VariantImage = v?.Bitmap; VariantMap = null; VariantElevationMap = null;
         if (v?.Stage is not { } st) return;
-        var img = st.Images.FirstOrDefault(i => i.Kind == "Variant") ?? st.Images.FirstOrDefault(i => i.Kind == "Lobby");
+        var own = _content.CustomImageFor(v);
+        if (own != null && await ContentViewModel.LoadFileAsync(own, 1400) is { } ob && Variant == v) VariantImage = ob;
+        var img = own != null ? null : st.Images.FirstOrDefault(i => i.Kind == "Variant") ?? st.Images.FirstOrDefault(i => i.Kind == "Lobby");
         if (img != null && await _content.LoadImageAsync(img, 1400) is { } b && Variant == v) VariantImage = b;
         if (st.Images.FirstOrDefault(i => i.Kind == "Map") is { } m && await _content.LoadImageAsync(m, 700) is { } mb && Variant == v) VariantMap = mb;
         if (st.Images.FirstOrDefault(i => i.Kind == "Elevation") is { } el && await _content.LoadImageAsync(el, 700) is { } eb && Variant == v) VariantElevationMap = eb;
@@ -403,6 +485,80 @@ public sealed class HomeViewModel : Observable
     // --- car picker ---
     public ObservableCollection<CarClassGroup> CarGroups { get; } = [];
 
+    // --- the car picker's search and filters (not saved) ---
+    public string CarSearch { get; set { field = value ?? ""; Raise(); _ = SearchCarsAsync(); } } = "";
+    int _carTyped;
+    /// <summary>Searches once the typing pauses, not at every letter; a box emptied shows every car at once.</summary>
+    async Task SearchCarsAsync()
+    {
+        var n = ++_carTyped;
+        if (CarSearch != "") await Task.Delay(150);
+        if (n == _carTyped) FillCarGroups();
+    }
+    string _carSource = "All";
+    public bool CarSrcAll { get => _carSource == "All"; set => SetCarSource("All", value); }
+    public bool CarSrcStock { get => _carSource == "Stock"; set => SetCarSource("Stock", value); }
+    public bool CarSrcMods { get => _carSource == "Mods"; set => SetCarSource("Mods", value); }
+    void SetCarSource(string s, bool on)
+    {
+        if (on) _carSource = s;
+        Raise(nameof(CarSrcAll)); Raise(nameof(CarSrcStock)); Raise(nameof(CarSrcMods));
+        FillCarGroups();
+    }
+    string? _carClass, _carBrand; // null: all
+    public IReadOnlyList<string> CarClasses { get; private set; } = [L.T("All classes")];
+    public IReadOnlyList<string> CarBrands { get; private set; } = [L.T("All brands")];
+    // a drop-down list sets null while its items change: not a pick, and the choice is shown again once they have
+    // (the binding passes on changes only: it is given nothing first)
+    bool _noChoice;
+    void ShowAgain(string choice)
+    {
+        if (_noChoice) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { _noChoice = true; Raise(choice); _noChoice = false; Raise(choice); });
+    }
+    public string? CarClassChoice
+    {
+        get => _noChoice ? null : _carClass ?? CarClasses[0];
+        set { if (value == null) ShowAgain(nameof(CarClassChoice)); if (value == null || value == CarClassChoice) return; _carClass = value == CarClasses[0] ? null : value; Raise(); FillCarGroups(); }
+    }
+    public string? CarBrandChoice
+    {
+        get => _noChoice ? null : _carBrand ?? CarBrands[0];
+        set { if (value == null) ShowAgain(nameof(CarBrandChoice)); if (value == null || value == CarBrandChoice) return; _carBrand = value == CarBrands[0] ? null : value; Raise(); FillCarGroups(); }
+    }
+    public bool HasCarFilter => CarSearch.Trim() != "" || _carSource != "All" || _carClass != null || _carBrand != null;
+    public bool NoCarFound => IsCars && CarGroups.Count == 0 && HasCarFilter;
+    public ICommand ClearCarFilters => new Command(() =>
+    {
+        _carSource = "All"; _carClass = _carBrand = null;
+        foreach (var p in new[] { nameof(CarSrcAll), nameof(CarSrcStock), nameof(CarSrcMods), nameof(CarClassChoice), nameof(CarBrandChoice) }) Raise(p);
+        CarSearch = "";
+    });
+
+    static string ClassOf(ContentCard c) => c.Car?.ClassName is { Length: > 0 } n ? n : c.Car?.Class ?? "";
+    static string BrandOf(ContentCard c) => c.Car?.ManufacturerName is { Length: > 0 } n ? n : c.Car?.Manufacturer ?? "";
+
+    /// <summary>The classes (in the game's order) and brands of the cars there are now; one picked that is gone is let go.</summary>
+    void FillCarFilters()
+    {
+        var cars = _content.DriveCars;
+        List<string> classes = [L.T("All classes"), .. cars.GroupBy(ClassOf).Where(g => g.Key != "")
+            .OrderBy(g => g.Min(c => c.Car?.ClassOrder ?? int.MaxValue)).ThenBy(g => g.Key).Select(g => g.Key)];
+        List<string> brands = [L.T("All brands"), .. cars.Select(BrandOf).Where(b => b != "").Distinct().Order(StringComparer.CurrentCultureIgnoreCase)];
+        if (_carClass != null && !classes.Contains(_carClass)) _carClass = null;
+        if (_carBrand != null && !brands.Contains(_carBrand)) _carBrand = null;
+        if (!classes.SequenceEqual(CarClasses)) { CarClasses = classes; Raise(nameof(CarClasses)); }
+        if (!brands.SequenceEqual(CarBrands)) { CarBrands = brands; Raise(nameof(CarBrands)); }
+        Raise(nameof(CarClassChoice)); Raise(nameof(CarBrandChoice));
+    }
+
+    /// <summary>Puts a car on Home in one of its liveries (the global search).</summary>
+    public void PickCar(ContentCard card, string? livery)
+    {
+        card.Tile?.Liveries.FirstOrDefault(l => l.Row == livery)?.Pick.Execute(null);
+        _content.Pick(card);
+    }
+
     static string LiveryName(LiveryEntry l) => l.Name;
 
     CarTile MakeCarTile(ContentCard card)
@@ -418,15 +574,15 @@ public sealed class HomeViewModel : Observable
             Raise(nameof(CarLivery));
             _ = RefreshTile(); // the livery may have a picture of the user's
         }
-        async Task RefreshTile() { await _content.RefreshCardImageAsync(card); tile!.RaiseCard(); }
+        async Task RefreshTile() { _ = LoadCornerIconAsync(tile!); await _content.RefreshCardImageAsync(card); tile!.RaiseCard(); }
         items.Add(new LiveryItem { Row = null, Name = L.T("Game's choice"), Pick = new Command(() => SetLivery(null)) });
-        foreach (var l in card.Car?.Liveries ?? [])
+        foreach (var l in _content.LiveriesOf(card))
         {
             var key = CustomImages.LiveryKey(card.Key, l.Row);
             items.Add(new LiveryItem
             {
-                Row = l.Row, Name = LiveryName(l), Icon = l.Icon, Pick = new Command(() => SetLivery(l.Row)),
-                CanCustomize = !l.IsStock, ImageKey = key, HasCustom = !l.IsStock && _settings.CarImages.ContainsKey(key),
+                Row = l.Row, Name = LiveryName(l), Icon = l.Icon, IconFile = l.IconFile, Pick = new Command(() => SetLivery(l.Row)),
+                CanCustomize = !l.IsStock, ImageKey = key, IconKey = CustomImages.LiveryIconKey(card.Key, l.Row), Livery = l,
             });
         }
         var current = _settings.CarLiveries.GetValueOrDefault(card.Row);
@@ -436,65 +592,100 @@ public sealed class HomeViewModel : Observable
             Card = card, Liveries = items,
             Pick = new Command(() => { _content.Pick(card); Overlay = ""; }),
             LiveryText = (items.FirstOrDefault(i => i.Row == current) ?? items[0]).Name,
-            HasCustomImage = card.IsMod && _settings.CarImages.ContainsKey(CustomImages.CarKey(card.Key)),
         };
         foreach (var i in items) i.Tile = tile;
+        _ = LoadCornerIconAsync(tile);
         return tile;
     }
 
-    /// <summary>Livery icons load when a car's livery menu opens (the user's picture first, for non-stock liveries).</summary>
+    async Task LoadCornerIconAsync(CarTile tile)
+    {
+        var picked = tile.Liveries.FirstOrDefault(l => l.IsPicked);
+        var show = picked is { Row: not null } && (picked.HasIcon || OwnFile(picked.IconKey) != null)
+                   && !ContentViewModel.IsDefaultLivery(tile.Card, picked.Row) && OwnFile(picked.ImageKey) == null;
+        var bmp = show ? await IconAsync(picked!) : null;
+        if (tile.Liveries.FirstOrDefault(l => l.IsPicked) == picked) tile.LiveryIcon = bmp; // not picked again meanwhile
+    }
+
+    /// <summary>The user's file for a livery (its icon or its picture), when it is there.</summary>
+    string? OwnFile(string? key) => key != null && _settings.CarImages.TryGetValue(key, out var p) && File.Exists(p) ? p : null;
+
+    /// <summary>A livery's icon: the one the user picked, else the game's, the mod's or the livery folder's.</summary>
+    async Task<Bitmap?> IconAsync(LiveryItem l) => OwnFile(l.IconKey) is { } own ? await ContentViewModel.LoadFileAsync(own, 240)
+        : l.Icon != null ? await _content.LoadImageAsync(l.Icon, 240)
+        : l.IconFile != null ? await ContentViewModel.LoadFileAsync(l.IconFile, 240) : null;
+
+    /// <summary>Livery icons load when a car's livery menu opens.</summary>
     public async Task LoadLiveryIconsAsync(CarTile tile)
     {
         foreach (var l in tile.Liveries)
             if (l.Bitmap == null) await LoadLiveryIconAsync(l);
     }
 
-    async Task LoadLiveryIconAsync(LiveryItem l)
-    {
-        if (l.CanCustomize && l.ImageKey != null && _settings.CarImages.TryGetValue(l.ImageKey, out var p) && File.Exists(p))
-            l.Bitmap = await ContentViewModel.LoadFileAsync(p, 240);
-        else l.Bitmap = l.Icon != null ? await _content.LoadImageAsync(l.Icon, 240) : null;
-    }
+    /// <summary>The icon; a livery without one shows its picture instead, when the user gave it one.</summary>
+    async Task LoadLiveryIconAsync(LiveryItem l) =>
+        l.Bitmap = await IconAsync(l) ?? (OwnFile(l.ImageKey) is { } p ? await ContentViewModel.LoadFileAsync(p, 240) : null);
 
-    /// <summary>A modded car's picture: the user's file, or null to go back to the mod's own.</summary>
-    public async Task SetCarImageAsync(CarTile tile, string? file)
+    /// <summary>A picture of the car, or the icon or picture of one of its liveries, changed.</summary>
+    async Task PictureChangedAsync(ContentCard card)
     {
-        if (!tile.CanChangeImage) return;
-        var err = await _content.SetCustomImageAsync(CustomImages.CarKey(tile.Card.Key), file, tile.Card);
-        if (err != null) { _content.ShowProblem(L.T("Car picture"), err); return; }
-        tile.HasCustomImage = file != null;
+        if (!card.IsCar)
+        {
+            foreach (var t in Tracks.Where(t => t.Variants.Contains(card)).ToList()) await LoadTrackImageAsync(t);
+            foreach (var l in Locations.Where(l => l.Tracks.Any(t => t.Variants.Contains(card))).ToList()) await LoadLocationImageAsync(l);
+            if (OpenTrack != null) await LoadVariantImagesAsync();
+            return;
+        }
+        if (card.Tile is not { } tile) return;
+        foreach (var l in tile.Liveries.Where(l => l.ImageKey != null)) await LoadLiveryIconAsync(l); // from the cache of small copies
+        await LoadCornerIconAsync(tile);
         tile.RaiseCard();
     }
 
-    /// <summary>A non-stock livery's picture: the user's file, or null to go back to the game's icon.</summary>
-    public async Task SetLiveryImageAsync(LiveryItem item, string? file)
+    /// <summary>Home or the Library opens: a livery the player added, removed or switched meanwhile shows in the menus.</summary>
+    public void CheckLiveries() { if (_content.ReadPlayerLiveries() && _content.AllCars.Count > 0) Rebuild(); }
+
+    /// <summary>The image button of a livery: the box with its icon and its picture.</summary>
+    public void OpenLiveryPictures(LiveryItem item)
     {
-        if (!item.CanCustomize || item.ImageKey == null || item.Tile is not { } tile) return;
-        var err = await _content.SetCustomImageAsync(item.ImageKey, file, tile.Card);
-        if (err != null) { _content.ShowProblem(L.T("Livery picture"), err); return; }
-        item.HasCustom = file != null;
-        await LoadLiveryIconAsync(item);
-        tile.RaiseCard();
+        if (item is { CanCustomize: true, Livery: { } livery, Tile: { } tile })
+            _content.OpenLiveryPictures(tile.Card, livery, () => IconAsync(item));
     }
 
-    void Rebuild()
+    /// <summary>The favorites button of the open picker (cars, rally locations), or null.</summary>
+    public FavoriteView? Favorites => IsCars ? _content.CarFavorites : IsLocation && ShowTrackList ? _content.StageFavorites : null;
+
+    /// <summary>The location picker's tiles. Favorites first: the rallies that have one come first, then inside a rally its main
+    /// stages and their variants; favorites only: nothing else is offered.</summary>
+    /// <param name="keepPictures">the same stages shown another way (favorites): tiles keep the pictures they have</param>
+    void FillLocations(bool keepPictures = false)
     {
+        _locationsStale = false;
+        var oldTracks = keepPictures ? Tracks.ToDictionary(t => t.TrackRow) : new();
+        var oldLocations = keepPictures ? Locations.ToDictionary(l => l.LocationRow) : new();
+        var fav = _content.StageFavorites;
         Tracks.Clear();
-        var stages = _content.AllStages.Where(s => s.Source.Enabled).ToList();
-        foreach (var g in stages.GroupBy(s => s.TrackRow).OrderBy(g => g.First().Stage?.LocationName).ThenBy(g => g.First().Group))
+        var stages = _content.AllStages.Where(s => s.Source.Enabled && (!fav.Only || s.IsFavorite)).OrderBy(s => fav.First && !s.IsFavorite).ToList();
+        var starred = stages.Where(s => fav.First && s.IsFavorite).Select(s => s.Stage?.LocationName).ToHashSet();
+        foreach (var g in stages.GroupBy(s => s.TrackRow).OrderBy(g => !starred.Contains(g.First().Stage?.LocationName))
+                     .ThenBy(g => g.First().Stage?.LocationName).ThenBy(g => fav.First && !g.Any(s => s.IsFavorite)).ThenBy(g => g.First().Group))
         {
             var first = g.First();
             TrackTile? tile = null;
             tile = new TrackTile
             {
                 TrackRow = g.Key, Name = first.Group, LocationName = first.Stage?.LocationName is { Length: > 0 } l ? l : first.Group,
+                LocationRow = first.Stage?.LocationRow is { Length: > 0 } r ? r : first.Stage?.LocationName is { Length: > 0 } n ? n : first.Group,
                 CountryName = first.Stage?.CountryName ?? "", Variants = g.ToList(),
                 Open = new Command(() => OpenTrackTile(tile!)),
+                // the variant on show, or the first of a stage that isn't open
+                EditNames = new Command(() => (tile!.IsOpenTrack && Variant is { } v ? v : tile.Variants[0]).EditNames.Execute(null)),
             };
+            if (oldTracks.TryGetValue(tile.TrackRow, out var old) && old.LoadingImage == tile.LoadingImage) (tile.Bitmap, tile.Flag) = (old.Bitmap, old.Flag);
             Tracks.Add(tile);
         }
         Locations.Clear();
-        foreach (var g in Tracks.GroupBy(t => t.Variants[0].Stage?.LocationRow is { Length: > 0 } r ? r : t.LocationName))
+        foreach (var g in Tracks.GroupBy(t => t.LocationRow))
         {
             LocationTile? loc = null;
             loc = new LocationTile
@@ -502,19 +693,58 @@ public sealed class HomeViewModel : Observable
                 LocationRow = g.Key, Name = g.First().LocationName, CountryName = g.First().CountryName, Tracks = g.ToList(),
                 Open = new Command(() => OpenLocation(loc!)),
             };
+            if (oldLocations.TryGetValue(loc.LocationRow, out var old) && old.Image == loc.Image
+                && old.OwnPicture(_content.CustomImageFor) == loc.OwnPicture(_content.CustomImageFor))
+                (loc.Bitmap, loc.Logo, loc.Flag) = (old.Bitmap, old.Logo, old.Flag);
             Locations.Add(loc);
         }
-        CarGroups.Clear();
+        ShowTrackOf(Stage);
+        _ = LoadTrackImagesAsync();
+    }
+
+    void Rebuild()
+    {
+        var (open, variant) = (OpenTrack?.TrackRow, Variant);
+        FillLocations();
+        // names changed from the variant page: the same stage again, with its new tile
+        if (open != null)
+        {
+            if (Tracks.FirstOrDefault(t => t.TrackRow == open) is { } again) OpenTrackTile(again, variant, _openedFromList);
+            else { OpenTrack = null; Raise(nameof(OverlayTitle)); }
+        }
+        _content.ReadPlayerLiveries();
         // One tile per car, also for the Library's cards (disabled mods included), so both show the same livery and picture.
         foreach (var c in _content.AllCars) c.Tile = MakeCarTile(c);
-        foreach (var g in _content.DriveCars.GroupBy(c => c.Car?.ClassName is { Length: > 0 } n ? n : c.Car?.Class ?? "").OrderBy(g => g.Key))
-            CarGroups.Add(new CarClassGroup { Name = g.Key == "" ? "Other" : g.Key, Cars = g.OrderBy(c => c.Title).Select(c => c.Tile!).ToList() });
+        FillCarGroups();
         RaiseStage(); RaiseCar();
-        _ = LoadTrackImagesAsync();
         _ = LoadStageImagesAsync();
         FillLeaderboard();
         // Car pictures decode in the background in ContentViewModel: refresh the tiles as they come.
-        foreach (var c in _content.AllCars) c.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ContentCard.Bitmap)) RefreshCarTile(c); };
+        foreach (var c in _content.AllCars)
+        {
+            c.PropertyChanged -= OnCarCard; // the same cards again after a name change
+            c.PropertyChanged += OnCarCard;
+        }
+    }
+
+    /// <summary>The car picker's groups: by class, with the favorites on top or alone when asked.</summary>
+    void FillCarGroups()
+    {
+        FillCarFilters();
+        CarGroups.Clear();
+        var shown = _content.DriveCars.Where(c => (_carSource == "All" || (_carSource == "Mods") == c.IsMod)
+            && (_carClass == null || ClassOf(c) == _carClass) && (_carBrand == null || BrandOf(c) == _carBrand)
+            && TextSearch.Matches(c.SearchText, CarSearch)).ToList();
+        foreach (var (name, cars) in _content.WithFavorites(shown, all => all
+                     .GroupBy(ClassOf).OrderBy(g => g.Key)
+                     .Select(g => (g.Key == "" ? L.T("Other") : g.Key, (IReadOnlyList<ContentCard>)g.OrderBy(c => c.Title).ToList()))))
+            CarGroups.Add(new CarClassGroup { Name = name, Cars = cars.Select(c => c.Tile).OfType<CarTile>().ToList() });
+        Raise(nameof(HasCarFilter)); Raise(nameof(NoCarFound));
+    }
+
+    void OnCarCard(object? s, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ContentCard.Bitmap) && s is ContentCard c) RefreshCarTile(c);
     }
 
     void RefreshCarTile(ContentCard c)
@@ -522,20 +752,33 @@ public sealed class HomeViewModel : Observable
         foreach (var g in CarGroups) foreach (var t in g.Cars) if (t.Card == c) t.RaiseCard();
     }
 
+    int _tileRun;
     async Task LoadTrackImagesAsync()
     {
+        var run = ++_tileRun;
         foreach (var l in Locations.ToList())
         {
-            if (l.Image is { } img && l.Bitmap == null) l.Bitmap = await _content.LoadImageAsync(img, 640);
+            if (run != _tileRun) return; // the tiles were made again meanwhile
+            if (l.Bitmap == null) await LoadLocationImageAsync(l);
             if (l.LogoImage is { } lg && l.Logo == null) l.Logo = await _content.LoadImageAsync(lg, 200);
             if (l.FlagImage is { } f && l.Flag == null) l.Flag = await _content.LoadImageAsync(f, 48);
         }
         foreach (var t in Tracks.ToList())
         {
-            if (t.LoadingImage is { } img && t.Bitmap == null) t.Bitmap = await _content.LoadImageAsync(img, 520);
+            if (run != _tileRun) return;
+            if (t.Bitmap == null) await LoadTrackImageAsync(t);
             if (t.FlagImage is { } f && t.Flag == null) t.Flag = await _content.LoadImageAsync(f, 48);
         }
     }
+
+    /// <summary>A main stage's picture: the user's, else its loading picture.</summary>
+    async Task LoadTrackImageAsync(TrackTile t) =>
+        t.Bitmap = t.Variants.Select(_content.CustomImageFor).FirstOrDefault(p => p != null) is { } own ? await ContentViewModel.LoadFileAsync(own, 520)
+            : t.LoadingImage is { } img ? await _content.LoadImageAsync(img, 520) : null;
+
+    async Task LoadLocationImageAsync(LocationTile l) =>
+        l.Bitmap = l.OwnPicture(_content.CustomImageFor) is { } own ? await ContentViewModel.LoadFileAsync(own, 640)
+            : l.Image is { } img ? await _content.LoadImageAsync(img, 640) : null;
 
     // --- race options ---
     public ObservableCollection<OptionRow> WeatherRows { get; } = [];
@@ -554,13 +797,21 @@ public sealed class HomeViewModel : Observable
         }
     }
     public string HelpTitle => Help?.Label ?? OverlayTitle;
-    public string HelpText => Help?.Description ?? Overlay switch
+    public string HelpText => Help is { } h ? h.Description + Note(h) : Overlay switch
     {
-        "assists" => L.T("Quick launch sets these in the game's own options, as its Driving Aids menu does, so they stay after the session. " +
-                     "Each starts at the game's default, as its Driving Aids menu shows it (a dot marks a changed one)."),
+        "assists" => L.T("Quick launch keeps the driving aids you set in the game. Pick a value here to use it instead: it is set in the game's own options, " +
+                     "so it stays after the session (a dot marks a changed one)."),
         _ => L.T("Quick launch sets these on the Single Stage it starts; the game then keeps them as your Single Stage settings. " +
              "Each starts at the game's default (a dot marks a changed one). Launch doesn't change anything."),
     };
+
+    /// <summary>What the stage or the weather changes on a row, under the game's own help text.</summary>
+    static string Note(OptionRow r) =>
+        r is { IsPercent: true, MinPercent: > 0 } ? "\n\n" + L.F("The game starts with at least {0} in this weather.", r.MinPercent + "%")
+        : r.Excluded.Count > 0 ? "\n\n" + L.T("This stage can't have snow in the game, so snow is left out.") : "";
+
+    /// <summary>The weather and race options are read: a quick launch sends what the pages show.</summary>
+    public bool OptionsReady => _defs.Count > 0;
 
     void BuildOptions()
     {
@@ -572,7 +823,7 @@ public sealed class HomeViewModel : Observable
             var first = !lastSection.TryGetValue(d.Page, out var prev) || prev != d.Section;
             lastSection[d.Page] = d.Section;
             var row = new OptionRow(this, d, _settings.QuickOptions.GetValueOrDefault(d.Key),
-                d.Default ?? gameDefaults.GetValueOrDefault(d.Target + "|" + d.Path)) { Heading = first ? d.Section : "" };
+                d.StartValue(gameDefaults)) { Heading = first ? d.Section : "" };
             (d.Page switch { "Weather" => WeatherRows, "Race" => RaceRows, _ => AssistRows }).Add(row);
         }
         UpdateLocks();
@@ -608,6 +859,18 @@ public sealed class HomeViewModel : Observable
             }
             if (!changed) break;
         }
+        // the stage's own limits: no snow where the game allows none, and no dry road at the start in the rain
+        var snow = _forecast?.AllowsSnow(Stage?.Stage?.WeatherLocation ?? "") ?? true;
+        var weather = Row("WeatherPreset");
+        foreach (var r in WeatherRows)
+        {
+            IReadOnlySet<string> none = new HashSet<string>();
+            if (r.Def.Kind == OptionKind.Weather)
+                r.SetRules(snow ? none : r.Choices.Select(c => c.Value).OfType<string>().Where(v => EnumName(v) is "WT_LIGHT_SNOW" or "WT_HEAVY_SNOW" or "WT_BLIZZARD").ToHashSet(), false, 0);
+        }
+        foreach (var r in WeatherRows.Where(r => r.IsPercent))
+            r.SetRules(new HashSet<string>(), r.Def.Key == "StartingSnow" && !snow,
+                weather?.Shown.Value is { } w ? r.Def.MinByWeather.GetValueOrDefault(w) : 0);
     }
 
     OptionRow? Row(string key) => WeatherRows.Concat(RaceRows).Concat(AssistRows).FirstOrDefault(r => r.Def.Key == key);
@@ -619,21 +882,22 @@ public sealed class HomeViewModel : Observable
         {
             var parts = new[] { "DynamicWeather", "StartingGrip" }.Select(Row).Where(r => r?.IsSet == true)
                 .Select(r => $"{r!.Label}: {r.Shown.Label}").ToList();
+            parts.InsertRange(0, WeatherRows.Where(r => r is { IsPercent: true, IsHidden: false, Percent: > 0 }).Select(r => $"{r.Label}: {r.Shown.Label}"));
             return parts.Count > 0 ? string.Join(" · ", parts) : "";
         }
     }
-    public string AssistsText => Count(AssistRows);
-    public string RaceText => Count(RaceRows);
-    static string Count(IEnumerable<OptionRow> rows) => rows.Count(r => r.IsSet) is var n && n > 0 ? L.F("{0} changed", n) : L.T("Game defaults");
+    public string AssistsText => Count(AssistRows, L.T("Game setting"));
+    public string RaceText => Count(RaceRows, L.T("Game defaults"));
+    static string Count(IEnumerable<OptionRow> rows, string none) => rows.Count(r => r.IsSet) is var n && n > 0 ? L.F("{0} changed", n) : none;
     void RaiseSummaries()
     {
-        foreach (var p in new[] { nameof(WeatherTime), nameof(WeatherKind), nameof(WeatherExtra), nameof(WeatherSpeed), nameof(AssistsText), nameof(RaceText) }) Raise(p);
+        foreach (var p in new[] { nameof(WeatherTime), nameof(WeatherKind), nameof(WeatherExtra), nameof(WeatherSpeed), nameof(AssistsText), nameof(RaceText), nameof(HelpText) }) Raise(p);
         BuildForecast();
     }
 
     // --- the weather tile's forecast, built like the game's main-stage forecast ---
     WeatherForecastData? _forecast;
-    readonly Dictionary<string, Bitmap?> _weatherIcons = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, Bitmap> _weatherIcons = new(StringComparer.OrdinalIgnoreCase);
     public ObservableCollection<ForecastSlot> Forecast { get; } = [];
     public bool HasForecast => Forecast.Count > 0;
     public string WeatherSpeed => Row("WeatherTimeSpeed") is { Shown.Value: not null } r ? r.Shown.Label : L.T("Game setting");
@@ -675,27 +939,29 @@ public sealed class HomeViewModel : Observable
         if (!_weatherIcons.TryGetValue(type, out var bmp))
         {
             bmp = fc.Icons.TryGetValue(type, out var img) ? await _content.LoadImageAsync(img, 96) : null;
-            _weatherIcons[type] = bmp;
+            if (bmp != null) _weatherIcons[type] = bmp; // not read (the content was being read again): asked for next time
         }
         slot.Icon = bmp;
     }
 
     /// <summary>The options to hand the quick launch mod: every value shown (defaults included), so the game drives
-    /// with what the pages show; "Game setting" rows are left out.</summary>
+    /// with what the pages show; "Game setting" rows (the driving aids nobody picked here) are left out.</summary>
     public List<QuickOption> QuickOptions() =>
         WeatherRows.Concat(RaceRows).Concat(AssistRows).Where(r => r.Shown.Value != null)
             .Select(r => new QuickOption(r.Def.Target, r.Def.Path, r.Def.Kind.ToString(), r.Shown.Value!)).ToList();
 
     /// <summary>Options whose game default isn't known yet: the mod reads them in game for next time.</summary>
     public List<QuickOption> DefaultAsks() =>
-        WeatherRows.Concat(RaceRows).Concat(AssistRows).Where(r => r.Default == null)
+        WeatherRows.Concat(RaceRows).Concat(AssistRows).Where(r => r.Default == null && !r.Def.IsPlayerChoice)
             .Select(r => new QuickOption(r.Def.Target, r.Def.Path, r.Def.Kind.ToString(), "")).ToList();
 
     /// <summary>After a game session: the mod may have read more defaults.</summary>
     public void ReloadDefaults() { if (_defs.Count > 0) BuildOptions(); }
 
     public string? QuickLivery() => Car is { } c && _settings.CarLiveries.TryGetValue(c.Row, out var l)
-        && !AcrLauncher.Content.ContentReader.IsUserLiverySlot(l) ? l : null; // a pick from before the slot was left out
+        && !AcrLauncher.Content.ContentReader.IsUserLiverySlot(l) // a pick from before the slot was left out
+        && (!l.StartsWith(AcrLauncher.Core.Liveries.RowPrefix, StringComparison.Ordinal) || _content.PickedLivery(c) != null) // the player's, gone since
+        ? l : null;
 
     // --- personal leaderboard of the Home stage ---
     public ObservableCollection<LeaderRow> Leaders { get; } = [];

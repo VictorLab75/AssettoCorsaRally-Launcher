@@ -58,7 +58,7 @@ Built 2026-11-18 (untested in game): `ue4ss/AcrQuickLaunch` + Home "Quick launch
 - Track picker: `PlayerRaceConfigurationComponent.ServerSetTrack(GarageComponent.GetSelectedTrackVariantId)`; car:
   `PlayerProfile.SetRaceEventDefaultCar(GarageComponent.GetSelectedCarId)`. `UFsm.Trigger` / `IsValidTransition` take
   `FFsmTransition { Type (1 = State), Value }`. Every state has a hookable BP `OnEnter_<State>`.
-- Function names came from a UE4SS header dump of 2026-11-07 (C:/acr_gc/work/spike/dump, read-only).
+- Function names came from a UE4SS header dump of 2026-11-07.
 - Weather/time, race settings and driving aids: built 2026-11-18 (Home pop-ups -> `opt=` lines, written by the mod
   on `RaceEventRaceSettingsSingleEventComponent` and the player's game options), plus `livery=` and `event=`
   (events quick launch). Untested in game. Next: test them; add starting wetness / snow once the mod has logged

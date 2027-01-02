@@ -12,11 +12,12 @@ namespace AcrLauncher.App;
 /// The stage map of the Pacenotes page: the stage's real road line, the calls at their distance, the picked call's
 /// stretch of road in red with a dot to drag it along the road, and the whole stage in an inset. Zoomed on the picked
 /// call (<see cref="PacenoteMapState.ViewM"/>), or the whole stage. The mouse wheel zooms, dragging the map off a call
-/// moves it, dragging with the right button turns it, a double click on the road adds a call there (a faint dot shows
-/// the spot under the mouse), and a click (or drag) in the inset jumps there. With <see cref="PacenoteMapState.RoadAhead"/> the zoomed
-/// view turns so the road ahead points up and tilts back in perspective, so more of the road ahead fits.
+/// moves it, dragging with the right button orbits it like a 3D viewer (sideways turns it, up and down tilts it, never
+/// under the ground), a double click on the road adds a call there (a faint dot shows the spot under the mouse), and a
+/// click (or drag) in the inset jumps there. The camera's turn and tilt are <see cref="PacenoteMapState.Heading"/> and
+/// <see cref="PacenoteMapState.Pitch"/> (0: straight down, the Top view button).
 /// </summary>
-public sealed class StageMapControl : Control
+public sealed partial class StageMapControl : Control
 {
     public static readonly StyledProperty<PacenoteMapState?> StateProperty =
         AvaloniaProperty.Register<StageMapControl, PacenoteMapState?>(nameof(State));
@@ -32,24 +33,28 @@ public sealed class StageMapControl : Control
     static readonly IBrush Label = new SolidColorBrush(Color.Parse("#D6D8DC"));
     static readonly IBrush Dark = new SolidColorBrush(Color.Parse("#E0101114"));
     static readonly IBrush InsetBack = new SolidColorBrush(Color.Parse("#F0141518"));
+    static readonly IBrush RoadThrough = new SolidColorBrush(Color.Parse("#A0B4B7C0"));
+    static readonly IBrush Gravel = new SolidColorBrush(Color.Parse("#8A6844"));
+    static readonly IBrush GravelEdge = new SolidColorBrush(Color.Parse("#5E4630"));
+    static readonly IBrush GravelThrough = new SolidColorBrush(Color.Parse("#A0C9A27A"));
     static readonly IBrush HoverDot = new SolidColorBrush(Color.Parse("#80FFFFFF"));
     static readonly Typeface Face = new(FontFamily.Default);
 
-    // the road-ahead camera: tilt from straight down, and its distance in view half-widths
-    const double TiltDeg = 60, CamHalves = 2.5;
-    static readonly double Cos = Math.Cos(TiltDeg * Math.PI / 180), Sin = Math.Sin(TiltDeg * Math.PI / 180);
+    // the camera: its distance in view half-widths, and how far it may tilt from straight down (the eye stays above
+    // the ground: past this the ground ahead flattens into a line)
+    const double CamHalves = 2.5;
+    public const double MaxPitch = 80 * Math.PI / 180;
+    // this render's tilt
+    double Sin, Cos = 1;
 
-    // the transform of the last render: screen focus (_cx, _cy) shows world (_wx, _wy) at _scale px/m; tilted, the
-    // world is turned so (_hx, _hy) points up and seen from _cam metres away
+    // the transform of the last render: screen focus (_cx, _cy) shows world (_wx, _wy) at _scale px/m, the world turned
+    // so (_hx, _hy) points up, tilted by the pitch and seen from _cam metres away; _tilt: tilted enough to stand things up
     double _cx, _cy, _scale = 1, _wx, _wy;
     bool _tilt;
-    double _hx = 1, _hy, _cam = 1;
-    // flat, the map turned by the right button (radians, clockwise on screen)
-    double _rot, _rc = 1, _rs;
+    double _hx, _hy = -1, _cam = 1;
 
-    // where the view is when moved off the picked call (null = on the call), and its heading
+    // where the view is when moved off the picked call (null = on the call)
     (double X, double Y)? _free;
-    double? _freeHeading;
     int _lastPicked = -2;
     bool _lastWhole;
 
@@ -84,33 +89,17 @@ public sealed class StageMapControl : Control
     }
 
     /// <summary>The road's box between two distances, in axes turned by (cos, sin) (unturned by default).</summary>
-    static (double MinX, double MinY, double MaxX, double MaxY) RoadBounds(StageRoad road, double lo, double hi, double rc = 1, double rs = 0)
+    static (double MinX, double MinY, double MaxX, double MaxY) RoadBounds(StageRoad road, double lo, double hi, double hy = -1, double hx = 0)
     {
+        // across the camera's up and down the screen: with up = (hx, hy), right is (-hy, hx)
         double a = double.MaxValue, b = double.MaxValue, c = double.MinValue, d = double.MinValue;
         foreach (var p in road.Points)
         {
             if (p[3] < lo || p[3] > hi) continue;
-            double u = p[0] * rc - p[1] * rs, v = p[0] * rs + p[1] * rc;
+            double u = -p[0] * hy + p[1] * hx, v = -(p[0] * hx + p[1] * hy);
             a = Math.Min(a, u); b = Math.Min(b, v); c = Math.Max(c, u); d = Math.Max(d, v);
         }
         return a > c ? (0, 0, 1, 1) : (a, b, c, d);
-    }
-
-    /// <summary>Where the road goes from a distance: towards its point about a view further on, so the stretch ahead
-    /// on screen runs up (a hairpin right after doesn't turn the view sideways).</summary>
-    static double HeadingAt(StageRoad road, double d, double half)
-    {
-        var (ax, ay, h) = road.At(d);
-        var (bx, by, _) = road.At(d + Math.Max(80, 1.3 * half));
-        return Math.Abs(bx - ax) + Math.Abs(by - ay) < 0.01 ? h : Math.Atan2(by - ay, bx - ax);
-    }
-
-    /// <summary>The call's own stretch of road, from its start: so it runs straight up (at least 30 m, at most 120 m).</summary>
-    static double CallHeading(StageRoad road, PacenoteCall c)
-    {
-        var (ax, ay, h) = road.At(c.DistanceM);
-        var (bx, by, _) = road.At(c.DistanceM + Math.Clamp(c.LengthM, 30, 120));
-        return Math.Abs(bx - ax) + Math.Abs(by - ay) < 0.01 ? h : Math.Atan2(by - ay, bx - ax);
     }
 
     /// <summary>The nearest point of the road (between lo and hi) to a world point: its distance along the road.</summary>
@@ -130,7 +119,6 @@ public sealed class StageMapControl : Control
     /// <summary>How far a world point is from the camera, in camera distances (1 = the focus; always 1 flat).</summary>
     double Depth(double x, double y)
     {
-        if (!_tilt) return 1;
         var ry = (x - _wx) * _hx + (y - _wy) * _hy;
         return 1 + ry * Sin / _cam;
     }
@@ -140,7 +128,6 @@ public sealed class StageMapControl : Control
     Point ToScreen(double x, double y)
     {
         double dx = x - _wx, dy = y - _wy;
-        if (!_tilt) return new(_cx + (dx * _rc - dy * _rs) * _scale, _cy + (dx * _rs + dy * _rc) * _scale);
         double rx = -dx * _hy + dy * _hx, ry = dx * _hx + dy * _hy;
         var z = Math.Max(_cam * 0.05, _cam + ry * Sin);
         var f = _scale * _cam;
@@ -149,11 +136,6 @@ public sealed class StageMapControl : Control
 
     (double X, double Y) ToWorld(Point p)
     {
-        if (!_tilt)
-        {
-            double ux = (p.X - _cx) / _scale, uy = (p.Y - _cy) / _scale;
-            return (_wx + ux * _rc + uy * _rs, _wy - ux * _rs + uy * _rc);
-        }
         var f = _scale * _cam;
         double a = (p.X - _cx) / f, b = (_cy - p.Y) / f;
         var den = Math.Max(0.03, Cos - b * Sin); // above the horizon: as far as it goes
@@ -169,11 +151,11 @@ public sealed class StageMapControl : Control
         var s = State;
         if (s?.Road is not { Points.Count: > 1 } road) return;
         var (lo, hi) = CallRange(s, road);
-        _rc = Math.Cos(_rot); _rs = Math.Sin(_rot);
+        _hx = Math.Cos(s.Heading); _hy = Math.Sin(s.Heading);
         var picked = s.Picked >= 0 && s.Picked < s.Calls.Count ? s.Calls[s.Picked] : null;
 
         // a new call picked, or back to the whole stage: the view goes back on the call / the stage
-        if (s.Picked != _lastPicked || (s.ViewM == null && !_lastWhole)) { _free = null; _freeHeading = null; }
+        if (s.Picked != _lastPicked || (s.ViewM == null && !_lastWhole)) _free = null;
         _lastPicked = s.Picked;
         _lastWhole = s.ViewM == null;
 
@@ -185,38 +167,51 @@ public sealed class StageMapControl : Control
                 if (_free is { } f) { _wx = f.X; _wy = f.Y; }
                 else
                 {
-                    // tilted, the camera stands at the call's start; flat, the call is in the middle
-                    var (x, y, _) = road.At(s.RoadAhead ? picked!.DistanceM : picked!.DistanceM + picked.LengthM / 2);
+                    var (x, y, _) = road.At(picked!.DistanceM + picked.LengthM / 2);
                     _wx = x; _wy = y;
                 }
-                var heading = _freeHeading ?? (picked != null ? CallHeading(road, picked) : 0);
-                _hx = Math.Cos(heading); _hy = Math.Sin(heading);
             }
-            _tilt = s.RoadAhead;
+            var pitch = Math.Clamp(s.Pitch, 0, MaxPitch);
+            Sin = pitch < 0.005 ? 0 : Math.Sin(pitch); Cos = Math.Cos(pitch);
+            _tilt = pitch > 4 * Math.PI / 180;
             _scale = Math.Min(size.Width, size.Height) / (2 * half);
+            // always the same field of view: the camera stays at the same distance whatever the tilt (moving it back
+            // as it tilted was a zoom in disguise); near trees fade instead (FadeFrom/FadeTo)
             _cam = CamHalves * half;
             _cx = size.Width / 2;
-            _cy = _tilt ? size.Height * 0.7 : size.Height / 2;
+            _cy = size.Height * (0.5 + 0.2 * pitch / MaxPitch); // tilted, more room for what lies ahead
         }
         else
         {
-            _tilt = false;
-            var b = RoadBounds(road, lo, hi, _rc, _rs); // as turned on screen
+            // the whole stage, from straight above, turned as the camera is
+            _tilt = false; Sin = 0; Cos = 1;
+            var b = RoadBounds(road, lo, hi, _hy, _hx); // across, along the camera's up
             _cx = size.Width / 2; _cy = size.Height / 2;
+            _cam = 1;
             _scale = Math.Min((size.Width - 60) / Math.Max(1, b.MaxX - b.MinX), (size.Height - 60) / Math.Max(1, b.MaxY - b.MinY));
             if (_free is { } f) { _wx = f.X; _wy = f.Y; }
             else
             {
-                double u = (b.MinX + b.MaxX) / 2, v = (b.MinY + b.MaxY) / 2;
-                _wx = u * _rc + v * _rs; _wy = -u * _rs + v * _rc;
+                double u = (b.MinX + b.MaxX) / 2, v = -(b.MinY + b.MaxY) / 2;
+                _wx = -u * _hy + v * _hx; _wy = u * _hx + v * _hy;
             }
         }
+
+        // the scenery's ground, under everything
+        TakeScenery(s.SceneryOn ? s.Scenery : null);
+        if (_sc != null) using (ctx.PushClip(new Rect(size))) DrawGround(ctx, _sc, size);
 
         // road: the stage's part solid, the rest of the line faint
         var roadWidth = Math.Clamp(8 * _scale, 3, 26);
         DrawLine(ctx, road, 0, road.LengthM, Faint, Math.Max(2, roadWidth * 0.6));
-        DrawLine(ctx, road, lo, hi, RoadEdge, roadWidth + 2);
-        DrawLine(ctx, road, lo, hi, Road, roadWidth);
+        TakeRoadKinds(road);
+        DrawRoad(ctx, road, lo, hi, k => k == SceneryGround.Gravel ? GravelEdge : RoadEdge, roadWidth + 2);
+        DrawRoad(ctx, road, lo, hi, k => k == SceneryGround.Gravel ? Gravel : Road, roadWidth);
+        if (_sc != null)
+            using (ctx.PushClip(new Rect(size)))
+                if (_tilt) DrawObjectsTilted(ctx, _sc, size, s.SceneryShown); else DrawObjectsFlat(ctx, _sc, size, s.SceneryShown);
+        // the stage's road through the trees in front of it: seen through, so the route always shows
+        if (_sc != null && _tilt) DrawRoad(ctx, road, lo, hi, k => k == SceneryGround.Gravel ? GravelThrough : RoadThrough, roadWidth * 0.55);
         if (picked != null)
             DrawLine(ctx, road, picked.DistanceM, picked.DistanceM + Math.Max(picked.LengthM, 2), Red, roadWidth * 0.75);
 
@@ -273,6 +268,7 @@ public sealed class StageMapControl : Control
         ctx.DrawText(lbl, new Point(size.Width - 18 - lbl.Width, y0 - lbl.Height - 3));
 
         DrawInset(ctx, s, road, lo, hi, size);
+        DrawSceneryNote(ctx, s);
     }
 
     void DrawInset(DrawingContext ctx, PacenoteMapState s, StageRoad road, double lo, double hi, Size size)
@@ -372,6 +368,27 @@ public sealed class StageMapControl : Control
         gc.Dispose();
     }
 
+    /// <summary>The road between two distances, each stretch in its surface's colour (<see cref="TakeRoadKinds"/>).</summary>
+    void DrawRoad(DrawingContext ctx, StageRoad road, double from, double to, Func<SceneryGround, IBrush> brush, double width)
+    {
+        if (_roadKinds == null) { DrawLine(ctx, road, from, to, brush(SceneryGround.None), width); return; }
+        var pts = road.Points;
+        var start = from;
+        var kind = SceneryGround.None;
+        var first = true;
+        for (var i = 0; i < pts.Count; i++)
+        {
+            var d = pts[i][3];
+            if (d < from) continue;
+            if (d > to) break;
+            if (first) { kind = _roadKinds[i]; first = false; continue; }
+            if (_roadKinds[i] == kind) continue;
+            DrawLine(ctx, road, start, d, brush(kind), width);
+            start = d; kind = _roadKinds[i];
+        }
+        DrawLine(ctx, road, start, to, brush(kind), width);
+    }
+
     static double NiceLength(double m)
     {
         var steps = new double[] { 10, 20, 50, 100, 200, 500, 1000, 2000, 5000 };
@@ -379,7 +396,7 @@ public sealed class StageMapControl : Control
     }
 
     static FormattedText Text(string s, double size, IBrush brush, FontWeight weight = FontWeight.Normal) =>
-        new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(Face.FontFamily, FontStyle.Normal, weight), size, brush);
+        new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(Face.FontFamily, FontStyle.Normal, weight), GameFont.Size(size), brush);
 
     // --- mouse ---
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -391,10 +408,11 @@ public sealed class StageMapControl : Control
         var props = e.GetCurrentPoint(this).Properties;
         if (props.IsRightButtonPressed && !_inset.Contains(p))
         {
-            // the right button turns the map round the middle of the view
+            // the right button orbits round the middle of the view; from the whole stage, the view stays where it is
             _rotating = true;
             _drag = p;
-            if (_tilt) { _free ??= (_wx, _wy); _freeHeading ??= Math.Atan2(_hy, _hx); }
+            if (s.ViewM == null) { _free = (_wx, _wy); _lastWhole = false; s.ViewM = Math.Clamp(Math.Max(Bounds.Width, Bounds.Height) / 2 / _scale, 40, 6000); }
+            _free ??= (_wx, _wy);
             e.Pointer.Capture(this);
             e.Handled = true;
             return;
@@ -438,7 +456,6 @@ public sealed class StageMapControl : Control
         var at = Nearest(road, (p.X - _iox) / _isc, (p.Y - _ioy) / _isc, _ilo, _ihi);
         var (x, y, _) = road.At(at);
         _free = (x, y);
-        _freeHeading = HeadingAt(road, at, State?.ViewM ?? 160);
         InvalidateVisual();
     }
 
@@ -451,11 +468,11 @@ public sealed class StageMapControl : Control
         if (_scrubbing) { JumpTo(road, pos); return; }
         if (_rotating)
         {
-            var a = (pos.X - _drag.X) * 0.006;
+            // sideways turns, up tilts towards the horizon (never under the ground)
+            s.Heading -= (pos.X - _drag.X) * 0.006;
+            s.Pitch = Math.Clamp(s.Pitch - (pos.Y - _drag.Y) * 0.005, 0, MaxPitch);
             _drag = pos;
-            if (_tilt) _freeHeading = (_freeHeading ?? Math.Atan2(_hy, _hx)) - a;
-            else _rot += a;
-            InvalidateVisual();
+            s.Raise();
             return;
         }
         if (_panning)
@@ -476,7 +493,6 @@ public sealed class StageMapControl : Control
             }
             _drag = pos;
             _free = (nx, ny);
-            _freeHeading ??= Math.Atan2(_hy, _hx);
             _wx = _free.Value.X; _wy = _free.Value.Y;
             InvalidateVisual();
             return;
@@ -504,6 +520,15 @@ public sealed class StageMapControl : Control
             Cursor = null;
             e.Pointer.Capture(null);
         }
+    }
+
+    /// <summary>The pointer was taken away in mid-drag (another window came up): no release follows, the drag ends here.</summary>
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (!_dragging && !_panning && !_scrubbing && !_rotating) return;
+        _dragging = _panning = _scrubbing = _rotating = false;
+        Cursor = null;
     }
 
     protected override void OnPointerExited(PointerEventArgs e)

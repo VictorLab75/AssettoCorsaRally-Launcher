@@ -1,0 +1,397 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.HomePopupsPage"
+         x:DataType="vm:MainViewModel">
+  <Border Background="#EB0C0D10" Margin="12,0,12,12" CornerRadius="0"
+          BorderBrush="{StaticResource GlassBorder}" BorderThickness="1">
+    <Grid RowDefinitions="Auto,*" Margin="24,16,24,20" DataContext="{Binding Home}" x:DataType="vm:HomeViewModel">
+      <!-- header -->
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12" Margin="0,0,0,14">
+        <Button Classes="icon" Command="{Binding Close}" ToolTip.Tip="{vm:T 'Back (Esc)'}">
+          <Path Classes="ico" Data="{StaticResource IcoLeft}" />
+        </Button>
+        <TextBlock Grid.Column="1" Text="{Binding OverlayTitle}" FontSize="24" FontWeight="Bold" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsCars}" VerticalAlignment="Center">
+          <Border Background="{StaticResource Fill1}" Padding="12,0" Height="36">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Classes="ico" Data="{StaticResource IcoSearch}" RenderTransform="scale(0.7)" Margin="-4,0" />
+              <TextBox Classes="bare search" Text="{Binding CarSearch}" Watermark="{vm:T 'Search cars'}" Width="170" />
+            </StackPanel>
+          </Border>
+          <ComboBox ItemsSource="{Binding CarClasses}" SelectedItem="{Binding CarClassChoice}" Width="150" Height="36" MaxDropDownHeight="420" />
+          <ComboBox ItemsSource="{Binding CarBrands}" SelectedItem="{Binding CarBrandChoice}" Width="150" Height="36" MaxDropDownHeight="420" />
+          <Border Background="{StaticResource Fill1}" Padding="2">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <ToggleButton Classes="seg" Content="{vm:T 'All'}" IsChecked="{Binding CarSrcAll}" />
+              <ToggleButton Classes="seg" Content="{vm:T 'Stock'}" IsChecked="{Binding CarSrcStock}" />
+              <ToggleButton Classes="seg" Content="{vm:T 'Mods'}" IsChecked="{Binding CarSrcMods}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <ContentControl Grid.Column="3" Content="{Binding Favorites}" ContentTemplate="{StaticResource FavoritesButton}"
+                        IsVisible="{Binding Favorites, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Button Grid.Column="4" Classes="icon" Command="{Binding CloseAll}" ToolTip.Tip="{vm:T 'Close'}">
+          <Path Classes="ico" Data="{StaticResource IcoClose}" />
+        </Button>
+      </Grid>
+
+      <!-- location: the rally locations (DT_TracksLocations); a click opens its stages and variants -->
+      <ScrollViewer x:Name="LocationScroll" Grid.Row="1" IsVisible="{Binding IsLocation}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Locations}" IsVisible="{Binding ShowTrackList}" Margin="0,0,0,12">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <!-- side by side like the game's Rally Selection: flag, logo, the rally's facts on hover / when picked, name bar -->
+            <DataTemplate x:DataType="vm:LocationTile">
+              <Button Classes="tile loccard" Classes.picked="{Binding IsPicked}" Command="{Binding Open}" Width="300" MinHeight="420"
+                      VerticalAlignment="Stretch">
+                <Panel>
+                  <Image Source="{Binding Bitmap}" Stretch="UniformToFill" />
+                  <Rectangle>
+                    <Rectangle.Fill>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#40000000" Offset="0" />
+                        <GradientStop Color="#00000000" Offset="0.3" />
+                        <GradientStop Color="#00000000" Offset="0.55" />
+                        <GradientStop Color="#CC0A0B0D" Offset="1" />
+                      </LinearGradientBrush>
+                    </Rectangle.Fill>
+                  </Rectangle>
+                  <Image Source="{Binding Flag}" Height="22" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16" />
+                  <Viewbox Width="20" Height="20" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14,40,14,0" IsVisible="{Binding HasFavorite}">
+                    <Path Data="{StaticResource IcoStar}" Fill="#F5C46A" Width="24" Height="24" />
+                  </Viewbox>
+                  <Image Source="{Binding Logo}" Height="84" MaxWidth="220" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,64,0,0" />
+                  <Border IsVisible="{Binding IsMod}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Padding="7,1"
+                          CornerRadius="0" Background="{StaticResource Accent}">
+                    <TextBlock Text="{vm:T 'mod'}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource OnAccent}" />
+                  </Border>
+                  <StackPanel VerticalAlignment="Bottom" Margin="8">
+                    <Border Classes="locinfo" Background="#B3141518" Padding="14,12">
+                      <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                          <Grid.Styles>
+                            <Style Selector="TextBlock.k">
+                              <Setter Property="Foreground" Value="{StaticResource TextDim}" />
+                              <Setter Property="HorizontalAlignment" Value="Right" />
+                              <Setter Property="FontSize" Value="12.5" />
+                              <Setter Property="Margin" Value="0,2,12,2" />
+                            </Style>
+                            <Style Selector="TextBlock.v">
+                              <Setter Property="FontWeight" Value="SemiBold" />
+                              <Setter Property="FontSize" Value="12.5" />
+                              <Setter Property="Margin" Value="12,2,0,2" />
+                              <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                            </Style>
+                          </Grid.Styles>
+                          <TextBlock Classes="k" Grid.Row="0" Text="{vm:T 'Nation'}" />
+                          <TextBlock Classes="k" Grid.Row="1" Text="{vm:T 'Number of stages'}" />
+                          <TextBlock Classes="k" Grid.Row="2" Text="{vm:T 'Variants'}" />
+                          <TextBlock Classes="k" Grid.Row="3" Text="{vm:T 'Surface'}" />
+                          <TextBlock Classes="k" Grid.Row="4" Text="{vm:T 'Average difficulty'}" />
+                          <Rectangle Grid.Column="1" Grid.RowSpan="5" Width="1" Fill="{StaticResource TextLabel}" />
+                          <TextBlock Classes="v" Grid.Column="2" Grid.Row="0" Text="{Binding CountryName}" />
+                          <TextBlock Classes="v" Grid.Column="2" Grid.Row="1" Text="{Binding StageCount}" />
+                          <TextBlock Classes="v" Grid.Column="2" Grid.Row="2" Text="{Binding VariantCount}" />
+                          <TextBlock Classes="v" Grid.Column="2" Grid.Row="3" Text="{Binding SurfaceShares}" TextWrapping="Wrap" />
+                          <TextBlock Classes="v" Grid.Column="2" Grid.Row="4" Text="{Binding Difficulty}" />
+                        </Grid>
+                        <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{StaticResource TextDim}" />
+                      </StackPanel>
+                    </Border>
+                    <Border Classes="locname" Height="50">
+                      <TextBlock Text="{Binding NameUpper}" FontSize="19" FontWeight="SemiBold" LetterSpacing="0.5"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0" />
+                    </Border>
+                  </StackPanel>
+                </Panel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- location: the variants of one main stage -->
+      <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+        <Grid.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="IsLocation" />
+            <Binding Path="ShowVariants" />
+          </MultiBinding>
+        </Grid.IsVisible>
+        <ScrollViewer x:Name="TrackScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding SameLocation}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TrackTile">
+              <Panel>
+              <Button Classes="tile" Classes.picked="{Binding IsOpenTrack}" Command="{Binding Open}" Width="250" Height="120">
+                <Panel>
+                  <Image Source="{Binding Bitmap}" Stretch="UniformToFill" />
+                  <Rectangle Fill="#73000000" />
+                  <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                             TextWrapping="Wrap" TextAlignment="Center" Margin="10" />
+                </Panel>
+              </Button>
+              <Button Classes="icon" IsVisible="{Binding IsMod}" Command="{Binding EditNames}" Width="30" Height="30" Background="#99000000"
+                      HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" ToolTip.Tip="{vm:T 'Edit the names and the picture'}">
+                <Path Classes="ico" Data="{StaticResource IcoEdit}" />
+              </Button>
+              </Panel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        </ScrollViewer>
+
+        <Border Grid.Row="1" CornerRadius="0" ClipToBounds="True" Background="{StaticResource Fill1}">
+          <Panel>
+            <Image Source="{Binding VariantImage}" Stretch="UniformToFill" />
+            <Rectangle>
+              <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                  <GradientStop Color="#E60A0B0D" Offset="0" />
+                  <GradientStop Color="#590A0B0D" Offset="0.45" />
+                  <GradientStop Color="#B30A0B0D" Offset="1" />
+                </LinearGradientBrush>
+              </Rectangle.Fill>
+            </Rectangle>
+            <Grid ColumnDefinitions="300,*,320" Margin="26,22">
+              <StackPanel Spacing="10" VerticalAlignment="Center">
+                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+                  <TextBlock Text="{vm:T 'Length'}" Classes="dim" FontSize="13" />
+                  <TextBlock Grid.Column="1" Text="{Binding VariantLength}" FontSize="13" FontWeight="SemiBold" />
+                  <TextBlock Grid.Row="1" Text="{vm:T 'Elevation'}" Classes="dim" FontSize="13" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding VariantElevation}" FontSize="13" FontWeight="SemiBold" />
+                  <TextBlock Grid.Row="2" Text="{vm:T 'Road width'}" Classes="dim" FontSize="13" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding VariantWidth}" FontSize="13" FontWeight="SemiBold" />
+                  <TextBlock Grid.Row="3" Text="{vm:T 'Sectors'}" Classes="dim" FontSize="13" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding VariantSectors}" FontSize="13" FontWeight="SemiBold" />
+                  <TextBlock Grid.Row="4" Text="{vm:T 'Surface'}" Classes="dim" FontSize="13" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding VariantSurface}" FontSize="13" FontWeight="SemiBold" />
+                </Grid>
+                <TextBlock Classes="lbl" Text="{vm:T 'DIFFICULTY'}" Margin="0,10,0,0" />
+                <ProgressBar Value="{Binding VariantDifficulty}" Maximum="10" Height="6" MinWidth="0" Width="220" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding VariantDifficultyText}" FontSize="11.5" Classes="dim" />
+              </StackPanel>
+              <Image Grid.Column="1" Source="{Binding VariantMap}" Stretch="Uniform" Margin="16,0" />
+              <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="8">
+                <TextBlock Classes="lbl" Text="{vm:T 'ELEVATION'}" />
+                <Image Source="{Binding VariantElevationMap}" Stretch="Uniform" MaxHeight="170" />
+              </StackPanel>
+            </Grid>
+            <Border IsVisible="{Binding VariantIsPicked}" Classes="chip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16"
+                    Background="{StaticResource Accent}">
+              <TextBlock Text="{vm:T 'Selected'}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource OnAccent}" />
+            </Border>
+            <Button Classes="icon" Command="{Binding Variant.ToggleFavorite}" ToolTip.Tip="{Binding Variant.FavoriteTip}" Background="#99000000"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16">
+              <Path Classes="ico star" Classes.on="{Binding Variant.IsFavorite, FallbackValue=False}" Data="{StaticResource IcoStar}" />
+            </Button>
+          </Panel>
+        </Border>
+
+        <Border Grid.Row="2" Classes="glass" Padding="6">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Button Classes="icon" Command="{Binding PrevVariant}" ToolTip.Tip="{vm:T 'Previous variant'}">
+              <Path Classes="ico" Data="{StaticResource IcoLeft}" />
+            </Button>
+            <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="{Binding Variant.Title}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
+              <TextBlock Text="{Binding VariantCounter}" FontSize="12" Classes="dim" HorizontalAlignment="Center" />
+            </StackPanel>
+            <Button Grid.Column="2" Classes="icon" Command="{Binding NextVariant}" ToolTip.Tip="{vm:T 'Next variant'}">
+              <Path Classes="ico" Data="{StaticResource IcoRight}" />
+            </Button>
+          </Grid>
+        </Border>
+        <Button Grid.Row="3" Classes="accent" Command="{Binding SelectVariant}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                ToolTip.Tip="{Binding VariantSource}">
+          <TextBlock Text="{vm:T 'Select this stage'}" FontSize="15" FontWeight="SemiBold" />
+        </Button>
+      </Grid>
+
+      <TextBlock Grid.Row="1" IsVisible="{Binding Favorites, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Top"
+                 Classes="dim" FontSize="13" Text="{Binding Favorites.EmptyText, FallbackValue=''}" />
+      <StackPanel Grid.Row="1" VerticalAlignment="Top" Spacing="10" HorizontalAlignment="Left" IsVisible="{Binding NoCarFound}">
+        <TextBlock Classes="dim" FontSize="13" Text="{vm:T 'No car found'}" Margin="0,24,0,0" />
+        <Button Classes="soft" Content="{vm:T 'Clear the search and filters'}" Command="{Binding ClearCarFilters}" />
+      </StackPanel>
+      <!-- cars, by class -->
+      <ScrollViewer Grid.Row="1" IsVisible="{Binding IsCars}" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding CarGroups}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CarClassGroup">
+              <StackPanel Spacing="8" Margin="0,0,0,10">
+                <TextBlock Classes="lbl" Text="{Binding Name}" FontSize="12" />
+                <ItemsControl ItemsSource="{Binding Cars}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CarTile">
+                      <Panel Width="250" Margin="0,0,14,14">
+                        <Button Classes="card" Classes.picked="{Binding IsPicked}" Command="{Binding Pick}" HorizontalAlignment="Stretch">
+                          <StackPanel>
+                            <Panel Height="124">
+                              <Image Source="{Binding Bitmap}" Stretch="Uniform" Margin="8" />
+                              <ContentControl Content="{Binding Card.Logo}" ContentTemplate="{StaticResource CarLogo}" HorizontalAlignment="Left"
+                                              VerticalAlignment="Top" Margin="10" IsHitTestVisible="False" />
+                              <Border Width="76" Height="44" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Background="#66000000"
+                                      IsVisible="{Binding HasLiveryIcon}">
+                                <Image Source="{Binding LiveryIcon}" Stretch="Uniform" />
+                              </Border>
+                            </Panel>
+                            <StackPanel Margin="14,6,14,12" Spacing="2">
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock Text="{Binding Subtitle}" Classes="dim" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <Border Grid.Column="1" Background="{Binding Card.BadgeBrush}" Padding="7,1" VerticalAlignment="Center"
+                                        ToolTip.Tip="{Binding Card.SourceTip}">
+                                  <TextBlock Text="{Binding Card.SourceText}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding Card.BadgeText}" />
+                                </Border>
+                              </Grid>
+                              <TextBlock Text="{Binding LiveryText}" Classes="dim" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,5,94,0" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Button>
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CarButtons}"
+                                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,5" />
+                      </Panel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- weather / assists / race settings: the game's options, in its groups and order -->
+      <Grid Grid.Row="1" IsVisible="{Binding IsOptions}" ColumnDefinitions="*,Auto,360" ColumnSpacing="28" RowDefinitions="*,Auto">
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding PageRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:OptionRow">
+                <StackPanel IsVisible="{Binding !IsHidden}">
+                  <TextBlock Text="{Binding Heading}" IsVisible="{Binding HasHeading}" FontSize="20" FontWeight="SemiBold" Margin="16,16,0,6" />
+                  <Border Classes="optrow" Classes.focused="{Binding IsFocused}" Classes.locked="{Binding IsLocked}" PointerEntered="OnOptionHover" Height="46">
+                    <Grid ColumnDefinitions="4,*,Auto">
+                      <Border Background="{StaticResource Accent}" IsVisible="{Binding IsFocused}" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="9" Margin="28,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Label}" FontSize="15" VerticalAlignment="Center" />
+                        <Path Classes="ico" Data="{StaticResource IcoLock}" IsVisible="{Binding IsLocked}" Width="16" Height="16" Stretch="Uniform"
+                              VerticalAlignment="Center" ToolTip.Tip="{vm:T 'Locked by the game: another option\'s value sets this one'}" />
+                        <Ellipse Width="6" Height="6" Fill="{StaticResource Accent}" IsVisible="{Binding IsSet}" VerticalAlignment="Center"
+                                 ToolTip.Tip="{vm:T 'Set by the launcher'}" />
+                      </StackPanel>
+                      <Grid Grid.Column="2" ColumnDefinitions="40,250,40" Margin="0,0,8,0">
+                        <Button Classes="step" Command="{Binding Prev}" IsVisible="{Binding !IsLocked}" ToolTip.Tip="{vm:T 'Previous value'}">
+                          <Path Classes="ico" Data="{StaticResource IcoLeft}" />
+                        </Button>
+                        <TextBlock Grid.Column="1" Text="{Binding Shown.Label}" Classes.dim="{Binding IsGameSetting}" FontSize="14.5" FontWeight="SemiBold"
+                                   IsVisible="{Binding !IsPercent}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Grid Grid.Column="1" ColumnDefinitions="*,52" IsVisible="{Binding IsPercent}">
+                          <Slider Minimum="{Binding MinPercent}" Maximum="100" Value="{Binding Percent, Mode=TwoWay}" IsEnabled="{Binding !IsLocked}"
+                                  TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10" Margin="8,-6,0,-6" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding Shown.Label}" FontSize="14.5" FontWeight="SemiBold"
+                                     HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+                        <Button Grid.Column="2" Classes="step" Command="{Binding Next}" IsVisible="{Binding !IsLocked}" ToolTip.Tip="{vm:T 'Next value'}">
+                          <Path Classes="ico" Data="{StaticResource IcoRight}" />
+                        </Button>
+                      </Grid>
+                    </Grid>
+                  </Border>
+                  <Rectangle Height="1" Fill="#14FFFFFF" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <Rectangle Grid.Column="1" Width="1" Fill="#33FFFFFF" Margin="0,8" />
+        <StackPanel Grid.Column="2" Spacing="12" Margin="0,8,0,0">
+          <TextBlock Text="{Binding HelpTitle}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding HelpText}" FontSize="13.5" Foreground="#D4D6DA" TextWrapping="Wrap" LineHeight="21" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="10" Margin="0,14,0,0">
+          <Button Classes="soft" Command="{Binding Close}" ToolTip.Tip="{vm:T 'Back (Esc). Changes are kept as you make them.'}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Border Classes="key"><TextBlock Text="{vm:T 'Esc'}" FontSize="10.5" /></Border>
+              <TextBlock Text="{vm:T 'Back'}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="soft" Command="{Binding ResetPage}" ToolTip.Tip="{vm:T 'Every option on this page back to &quot;Game setting&quot;'}">
+            <TextBlock Text="{vm:T 'Reset all changes'}" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- personal times on the Home stage -->
+      <Grid Grid.Row="1" IsVisible="{Binding IsLeaderboard}" RowDefinitions="Auto,Auto,Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Image Source="{Binding BoardFlag}" Height="20" Stretch="Uniform" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding BoardLocation}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding BoardTitle}" FontSize="15" Classes="dim" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding BoardCarText}" FontSize="13" Classes="dim" VerticalAlignment="Center" Margin="12,0,0,0" />
+          </StackPanel>
+          <ComboBox Grid.Column="1" ItemsSource="{Binding LeaderFilters}" SelectedIndex="{Binding LeaderFilter}" Width="200" />
+        </Grid>
+        <!-- an event's own record, then the stage's Single Stage times -->
+        <StackPanel Grid.Row="1" IsVisible="{Binding IsEventBoard}" Spacing="6" Margin="0,0,0,14">
+          <Border Classes="glass" Padding="16,12">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+              <Ellipse Width="14" Height="14" Fill="{Binding EventMedal}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Classes="lbl" Text="{vm:T 'EVENT PERSONAL RECORD'}" />
+                <TextBlock Text="{Binding EventName}" FontSize="14" FontWeight="SemiBold" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" HorizontalAlignment="Right" Spacing="2">
+                <TextBlock Text="{Binding EventRecord}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Right" />
+                <TextBlock Text="{Binding EventRecordMeta}" FontSize="11.5" Classes="dim" HorizontalAlignment="Right" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <TextBlock Classes="lbl" Text="{vm:T 'SINGLE STAGE TIMES ON THIS STAGE'}" Margin="12,8,0,0" />
+        </StackPanel>
+        <Grid Grid.Row="2" ColumnDefinitions="50,*,120,170,110,100,100,90" ColumnSpacing="10" Margin="12,0,12,6">
+          <TextBlock Classes="lbl" Text="{vm:T 'POS.'}" />
+          <TextBlock Grid.Column="1" Classes="lbl" Text="{vm:T 'CAR'}" />
+          <TextBlock Grid.Column="2" Classes="lbl" Text="{vm:T 'CLASS'}" />
+          <TextBlock Grid.Column="3" Classes="lbl" Text="{vm:T 'DATE'}" />
+          <TextBlock Grid.Column="4" Classes="lbl" Text="{vm:T 'WEATHER'}" />
+          <TextBlock Grid.Column="5" Classes="lbl" Text="{vm:T 'PENALTY'}" />
+          <TextBlock Grid.Column="6" Classes="lbl" Text="{vm:T 'TIME'}" />
+          <TextBlock Grid.Column="7" Classes="lbl" Text="{vm:T 'GAP'}" />
+        </Grid>
+        <ScrollViewer Grid.Row="3">
+          <StackPanel>
+            <ItemsControl ItemsSource="{Binding Leaders}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LeaderRow">
+                  <Border Padding="12,8" CornerRadius="0" Margin="0,0,0,3" Background="#0DFFFFFF">
+                    <Grid ColumnDefinitions="50,*,120,170,110,100,100,90" ColumnSpacing="10">
+                      <TextBlock Text="{Binding Pos}" FontSize="13" />
+                      <TextBlock Grid.Column="1" Text="{Binding Car}" FontSize="13" TextTrimming="CharacterEllipsis"
+                                 Classes.mine="{Binding IsCurrentCar}" />
+                      <TextBlock Grid.Column="2" Text="{Binding Class}" FontSize="13" Classes="dim" />
+                      <TextBlock Grid.Column="3" Text="{Binding Date}" FontSize="13" Classes="dim" />
+                      <TextBlock Grid.Column="4" Text="{Binding Weather}" FontSize="13" Classes="dim" />
+                      <TextBlock Grid.Column="5" Text="{Binding Penalty}" FontSize="13" Classes="dim" />
+                      <TextBlock Grid.Column="6" Text="{Binding Time}" FontSize="13" FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="7" Text="{Binding Gap}" FontSize="13" Classes="dim" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding LeaderText}" Classes="dim" FontSize="13" Margin="12,8,0,0" />
+            <TextBlock Text="{vm:T 'From the game\'s save (personal leaderboard). Times are stage time; penalties shown apart.'}"
+                       Classes="dim" FontSize="11" Margin="12,8,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+  </Border>
+</vm:Page>

@@ -22,7 +22,7 @@ public sealed record CrewMember(string First, string Last, string? Country)
 /// Read-only view of ACR's PlayerDataSaveSlot.sav (%LOCALAPPDATA%\acr\Saved\SaveGames). The file is the game's
 /// own binary archive; only the parts with a recognisable layout are read: the challenge results
 /// (event id, medal, a tagged RaceEventChallengeResultData{Time|Position} struct, date) and the crew names.
-/// Never written: the launcher only reads it, sharing the file with the game.
+/// Only read here, sharing the file with the game; the one thing the launcher writes in it is <see cref="LastCar"/>.
 /// </summary>
 public sealed class PlayerSave
 {
@@ -34,8 +34,11 @@ public sealed class PlayerSave
     public string? FilePath { get; private set; }
     public DateTime WrittenUtc { get; private set; }
 
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "acr", "Saved", "SaveGames", "PlayerDataSaveSlot.sav");
+    public static string DefaultPath =>
+#if DEBUG
+        Environment.GetEnvironmentVariable("ACRL_PLAYER_SAVE") is { Length: > 0 } test ? test : // a copy, to try things on
+#endif
+        Path.Combine(GameFolders.LocalAppData, "acr", "Saved", "SaveGames", "PlayerDataSaveSlot.sav");
 
     public static PlayerSave? TryLoad(string? path, out string? error)
     {

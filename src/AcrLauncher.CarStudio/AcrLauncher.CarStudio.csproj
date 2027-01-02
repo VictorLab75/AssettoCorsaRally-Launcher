@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AcrLauncher.CarStudio</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Same CUE4Parse as AcrLauncher.Content; Conversion exports the car's meshes (glTF) and decodes its textures. -->
+    <PackageReference Include="CUE4Parse" Version="1.2.2.202610" />
+    <PackageReference Include="CUE4Parse-Conversion" Version="1.2.2.202610" />
+    <PackageReference Include="BCnEncoder.Net" Version="2.2.1" />
+    <PackageReference Include="Microsoft.Bcl.Memory" Version="10.0.12" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AcrLauncher.Content\AcrLauncher.Content.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,177 @@
+<vm:Page xmlns="https://github.com/avaloniaui"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:vm="clr-namespace:AcrLauncher.App"
+         x:Class="AcrLauncher.App.HomePage"
+         x:DataType="vm:MainViewModel">
+  <!-- tiles: stage (top), weather / personal times · assists · race settings / car; each opens a pop-up -->
+  <Grid RowDefinitions="11*,9*,Auto" RowSpacing="14" Margin="24,0,24,22">
+    <!-- rally location -->
+    <Button Classes="tile" Tag="location" Click="OnHomeTile">
+      <Panel>
+        <Image Source="{Binding Content.HomeBackdrop}" Stretch="UniformToFill" />
+        <Rectangle>
+          <Rectangle.Fill>
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+              <GradientStop Color="#00000000" Offset="0.35" />
+              <GradientStop Color="#D90A0B0D" Offset="1" />
+            </LinearGradientBrush>
+          </Rectangle.Fill>
+        </Rectangle>
+        <StackPanel VerticalAlignment="Bottom" Margin="26,0,26,22" Spacing="4">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Image Source="{Binding Home.StageFlag}" Height="20" Stretch="Uniform" VerticalAlignment="Center" />
+            <TextBlock Classes="lbl" Text="{Binding Home.StageLocation}" Foreground="#D4D6DA" FontSize="12" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Text="{Binding Home.StageTitle}" FontSize="38" FontWeight="Bold" LetterSpacing="-0.5" TextTrimming="CharacterEllipsis" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Text="{Binding Home.StageMeta}" FontSize="13" Foreground="#D4D6DA" VerticalAlignment="Center" />
+            <Border CornerRadius="0" Padding="8,1" Background="#33FFFFFF" IsVisible="{Binding Content.HasHomeStage}">
+              <TextBlock Text="{Binding Content.HomeStage.SourceText}" FontSize="11" />
+            </Border>
+          </StackPanel>
+          <TextBlock Text="{Binding Content.Status}" IsVisible="{Binding Content.NoHomeStage}" Classes="dim" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+        <Image Source="{Binding Home.StageLogo}" Height="84" MaxWidth="220" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="26,20" />
+        <Border Classes="chip" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16">
+          <TextBlock Text="{vm:T 'Change stage'}" FontSize="12" />
+        </Border>
+      </Panel>
+    </Button>
+
+    <Grid Grid.Row="1" ColumnDefinitions="4*,Auto,6*" ColumnSpacing="14">
+      <!-- weather / time of day -->
+      <Button Classes="tile" Tag="weather" Click="OnHomeTile">
+        <Grid RowDefinitions="Auto,*,Auto" Margin="22,18">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="ico" Data="{StaticResource IcoSun}" />
+            <TextBlock Classes="lbl" Text="{vm:T 'WEATHER &amp; TIME OF DAY'}" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="26">
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Text="{Binding Home.WeatherTime}" FontSize="40" FontWeight="Bold" LetterSpacing="-0.5" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Classes="lbl" Text="{vm:T 'EXPECTED WEATHER'}" />
+                <TextBlock Text="{Binding Home.WeatherKind}" FontSize="14" TextWrapping="Wrap" />
+                <TextBlock Classes="lbl" Text="{vm:T 'TIME ACCELERATION'}" Margin="0,5,0,0" />
+                <TextBlock Text="{Binding Home.WeatherSpeed}" FontSize="14" />
+              </StackPanel>
+            </Grid>
+            <!-- the game's main-stage forecast: four slots, temperature range, weather icon, time -->
+            <ItemsControl ItemsSource="{Binding Home.Forecast}" IsVisible="{Binding Home.HasForecast}"
+                          ToolTip.Tip="{vm:T 'The game\'s forecast slots. Temperatures are the game\'s range for this rally, weather and time of day; it picks the exact value in game.'}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ForecastSlot">
+                  <StackPanel Spacing="4" HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding Temperature}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" MinHeight="17" />
+                    <Panel Width="34" Height="34" HorizontalAlignment="Center">
+                      <Image Source="{Binding Icon}" Stretch="Uniform" />
+                      <TextBlock Text="?" IsVisible="{Binding Unknown}" FontSize="20" Classes="dim" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Panel>
+                    <TextBlock Text="{Binding Time}" FontSize="12" Classes="dim" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding Home.WeatherExtra}" FontSize="12" Classes="dim" TextWrapping="Wrap" IsVisible="{Binding Home.WeatherExtra, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+          <TextBlock Grid.Row="2" Text="{vm:T 'Used by Quick launch'}" FontSize="11" Classes="dim" />
+        </Grid>
+      </Button>
+
+      <!-- personal times / driving assists / race settings -->
+      <Grid Grid.Column="1" RowDefinitions="*,*,*" RowSpacing="14" Width="170">
+        <Button Classes="tile" Tag="leaderboard" Click="OnHomeTile">
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
+            <Path Classes="ico" Data="{StaticResource IcoTrophy}" HorizontalAlignment="Center" />
+            <TextBlock Text="{vm:T 'Personal times'}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding Home.BestText}" FontSize="11" Classes="dim" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="1" Classes="tile" Tag="assists" Click="OnHomeTile">
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
+            <Path Classes="ico" Data="{StaticResource IcoWheel}" HorizontalAlignment="Center" />
+            <TextBlock Text="{vm:T 'Driving assists'}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding Home.AssistsText}" FontSize="11" Classes="dim" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Row="2" Classes="tile" Tag="race" Click="OnHomeTile">
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
+            <Path Classes="ico" Data="{StaticResource IcoSliders}" HorizontalAlignment="Center" />
+            <TextBlock Text="{vm:T 'Race settings'}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding Home.RaceText}" FontSize="11" Classes="dim" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </Grid>
+
+      <!-- car -->
+      <Button Grid.Column="2" Classes="tile" Tag="cars" Click="OnHomeTile">
+        <Grid RowDefinitions="Auto,*,Auto" Margin="22,18">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="ico" Data="{StaticResource IcoCar}" />
+            <TextBlock Classes="lbl" Text="{vm:T 'CAR'}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Image Grid.Row="1" Source="{Binding Content.HomeCarImage}" Stretch="Uniform" Margin="0,4">
+            <Image.Effect><DropShadowEffect OffsetX="0" OffsetY="16" BlurRadius="26" Color="#99000000" /></Image.Effect>
+          </Image>
+          <StackPanel Grid.Row="2" Spacing="2">
+            <TextBlock Text="{Binding Home.CarTitle}" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Home.CarMeta}" FontSize="12.5" Classes="dim" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Home.CarLivery}" FontSize="12" Classes="dim" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <!-- the brand's logo, larger than on the cards -->
+          <Viewbox Grid.RowSpan="2" Height="52" MaxWidth="136" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <ContentControl Content="{Binding Content.HomeCar.Logo}" ContentTemplate="{StaticResource CarLogo}" />
+          </Viewbox>
+        </Grid>
+      </Button>
+    </Grid>
+
+    <!-- dock -->
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+      <Border Classes="glass" Padding="5">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Classes="icon" Tag="mods" Click="OnNav" ToolTip.Tip="{vm:T 'Mods manager'}"><Path Classes="ico" Data="{StaticResource IcoBox}" /></Button>
+          <Button Classes="icon" Click="OnOpenMods" ToolTip.Tip="{vm:T 'Open the ~mods folder'}"><Path Classes="ico" Data="{StaticResource IcoFolder}" /></Button>
+          <Button Classes="icon" Click="OnRefresh" ToolTip.Tip="{vm:T 'Rescan mods'}"><Path Classes="ico" Data="{StaticResource IcoRefresh}" /></Button>
+        </StackPanel>
+      </Border>
+      <Border Classes="glass" Padding="5">
+        <StackPanel Spacing="6">
+        <!-- Quick launch (with its ▾) and Launch: both 40 high, text centred in each; they grow for a longer translation -->
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <SplitButton Click="OnQuickLaunch" IsEnabled="{Binding Content.HasHomeStage}" Height="40" MinHeight="40" MinWidth="152" Padding="12,0"
+                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Center"
+                       ToolTip.Tip="{vm:T 'Start the game and go straight into a Single Stage with this car, stage and the options picked here (needs UE4SS; installs its small AcrQuickLaunch mod)'}">
+            <TextBlock Text="{vm:T 'Quick launch'}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <SplitButton.Flyout>
+              <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="glass">
+                <StackPanel Width="300" Spacing="6">
+                  <TextBlock Classes="lbl" Text="{vm:T 'QUICK LAUNCH'}" Margin="2,0,0,2" />
+                  <CheckBox IsChecked="{Binding QuickQuitOnExit}" FontSize="12.5"
+                            Content="{vm:T 'Close the game when I leave the stage'}" />
+                  <TextBlock Classes="dim" FontSize="11.5" TextWrapping="Wrap"
+                             Text="{vm:T 'Pause → Main menu then closes the game, through its own exit. Only for games started with Quick launch: a normal Launch keeps the main menu.'}" />
+                </StackPanel>
+              </Flyout>
+            </SplitButton.Flyout>
+          </SplitButton>
+          <Button Classes="accent" Click="OnLaunch" Height="40" MinWidth="137" Padding="12,0"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Center"
+                  ToolTip.Tip="{vm:T 'Start the game through Steam (the game\'s own settings; Home\'s options are for Quick launch)'}">
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+              <Viewbox Width="15" Height="15" VerticalAlignment="Center">
+                <Path Data="{StaticResource IcoPlay}" Fill="{StaticResource OnAccent}" Width="24" Height="24" />
+              </Viewbox>
+              <TextBlock Text="{vm:T 'Launch'}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <!-- why the last quick launch didn't start: right here, the status line at the bottom is easy to miss -->
+        <TextBlock Text="{Binding QuickProblem}" IsVisible="{Binding HasQuickProblem}" Foreground="{StaticResource Accent}" FontSize="12"
+                   TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Left" Margin="4,0,4,2" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</vm:Page>

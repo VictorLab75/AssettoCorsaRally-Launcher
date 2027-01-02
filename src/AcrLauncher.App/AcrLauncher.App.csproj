@@ -1,8 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- server GC (sized to the load by DATAS, .NET 9+): the mod check reads packages on several threads and only
-         gets faster with it -->
-    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- the standard (workstation) GC, as .NET desktop apps use by default. Server GC (one heap per CPU thread:
+         32 on an i9-14900K) made startup wait 36-85 s whenever other programs held cores, against ~4 s here
+         (2026-12-14); the launcher is shared, so nothing tuned to one CPU -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
     <OutputType>WinExe</OutputType>
     <AssemblyName>AcrLauncher</AssemblyName>
     <RootNamespace>AcrLauncher.App</RootNamespace>
@@ -12,6 +13,10 @@
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <!-- large arrays (pictures, file lists) are packed together once half of their room is holes -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
@@ -20,14 +25,32 @@
   <ItemGroup>
     <!-- the quick launch UE4SS mod, installed into the game by the launcher -->
     <None Include="../../ue4ss/AcrQuickLaunch/**/*" LinkBase="ue4ss/AcrQuickLaunch" CopyToOutputDirectory="PreserveNewest" />
+    <!-- UE4SS itself (official v3.0.1 files, MIT), put into a game that has none (Ue4ssRuntime) -->
+    <None Include="../../ue4ss/UE4SS-runtime/**/*" Exclude="../../ue4ss/UE4SS-runtime/SOURCE.txt" LinkBase="ue4ss/UE4SS-runtime" CopyToOutputDirectory="PreserveNewest" />
+    <!-- the launcher's own add-ons for the game (Settings, Extras), one UE4SS mod -->
+    <None Include="../../ue4ss/AcrLauncherExtras/**/*" LinkBase="ue4ss/AcrLauncherExtras" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Mod presentation: its templates (made for the launcher, no game pictures) and the photo mod -->
+    <None Include="../../presentation/**/*" LinkBase="presentation" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../ue4ss/StageMenuShots/**/*" LinkBase="ue4ss/StageMenuShots" CopyToOutputDirectory="PreserveNewest" />
     <!-- retoc (MIT, github.com/trumank/retoc v0.1.5): IoStore <-> legacy assets for the merged tables pak -->
     <None Include="../../tools/retoc/**/*" Exclude="../../tools/retoc/oo2core*.dll;../../tools/retoc/oodle*.dll" LinkBase="tools/retoc" CopyToOutputDirectory="PreserveNewest" />
     <!-- brand logos the game lacks (Simple Icons, CC0; Assets/BrandLogos/SOURCE.txt) -->
     <AvaloniaResource Include="Assets/BrandLogos/*.svg" />
+    <!-- the game's menu font, for the Settings switch (OFL 1.1; Assets/Fonts/SOURCE.txt) -->
+    <AvaloniaResource Include="Assets/Fonts/*.ttf" />
+    <None Include="Assets/Fonts/LICENSE-Rajdhani-OFL-1.1.txt" Link="licenses/Rajdhani/OFL-1.1.txt" CopyToOutputDirectory="PreserveNewest" />
     <AvaloniaResource Include="Assets/app.ico" />
+    <AvaloniaResource Include="Assets/WhatsNew/*.jpg" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- published ReadyToRun (tools/build-installer.ps1) for a faster start; libraries the window doesn't need to open
+         stay IL only, to keep the installer small -->
+    <PublishReadyToRunExclude Include="BouncyCastle.Cryptography.dll;System.Private.Xml.dll;System.Private.Xml.Linq.dll;System.Data.Common.dll;SharpCompress.dll;ZstdSharp.dll;OggVorbisEncoder.dll;Newtonsoft.Json.dll;System.Linq.Expressions.dll;Whisper.net.dll;NAudio.Core.dll;NAudio.Wasapi.dll;NAudio.WinMM.dll;NAudio.dll;BCnEncoder.dll;System.Net.Http.dll;MemoryPack.Core.dll;UE4Config.dll;System.Security.Cryptography.dll" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\AcrLauncher.Core\AcrLauncher.Core.csproj" />
     <ProjectReference Include="..\AcrLauncher.Content\AcrLauncher.Content.csproj" />
+    <!-- car pictures: the car export for the Car Studio runtime (a download of its own) -->
+    <ProjectReference Include="..\AcrLauncher.CarStudio\AcrLauncher.CarStudio.csproj" />
   </ItemGroup>
 </Project>

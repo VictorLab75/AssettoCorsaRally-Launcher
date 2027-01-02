@@ -1,0 +1,8 @@
+The helper programs of the Linux package (tools/build_linux.py); not in git, retoc alone is 97 MB.
+
+retoc v0.1.5 (https://github.com/trumank/retoc, MIT, licence: tools/retoc/LICENSE), unchanged, from
+retoc_cli-x86_64-unknown-linux-gnu.tar.xz, sha256 3c309a4aea0c6d0a5c6ee31b1d1b32768eb86ac67e3a1890d677eabe6ce26b36
+(the program itself: sha256 aa649cd8751a212ee946fa9c27f883770a9d67ca8d5f0b0c76ad856f44cf5eab)
+
+acr-mappings: built on Windows 2026-12-26 from the acr repo (last change 64eaf67), static musl, as docs/LINUX.md says;
+not yet run on Linux (sha256 2718c5341c8940acc9e6f6327c043ded00b7668a482c366638a3092856d8803c)

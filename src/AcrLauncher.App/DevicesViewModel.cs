@@ -80,7 +80,6 @@ public sealed class DevicesViewModel : Observable, IDisposable
     readonly DispatcherTimer _timer;
     List<HidController> _open = [];
     List<InputBinding> _bindings = [];
-    bool _capturing;
 
     public DevicesViewModel(LauncherSettings settings, Func<bool> gameRunning)
     {
@@ -124,7 +123,6 @@ public sealed class DevicesViewModel : Observable, IDisposable
         ReloadProfiles();
         foreach (var d in list)
         {
-            d.ButtonDown += OnButtonDown;
             d.Start();
             Devices.Add(new DeviceCard
             {
@@ -144,7 +142,7 @@ public sealed class DevicesViewModel : Observable, IDisposable
     void Close()
     {
         _timer.Stop();
-        foreach (var d in _open) { d.ButtonDown -= OnButtonDown; d.Dispose(); }
+        foreach (var d in _open) d.Dispose();
         _open = [];
         Devices.Clear();
         Raise(nameof(NoDevices));
@@ -244,58 +242,101 @@ public sealed class DevicesViewModel : Observable, IDisposable
         ReloadProfiles();
     }
 
-    // --- restart button ---
+    public void Dispose() => Close();
+}
+
+/// <summary>The wheel button that restarts the stage (Settings, Extras). The controllers are read only while one is being picked.</summary>
+public sealed class RestartButtonViewModel(LauncherSettings settings) : Observable, IDisposable
+{
+    List<HidController> _open = [];
+    readonly Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
+    bool _capturing;
+
     /// <summary>Set by the main view model: puts the mod in the game (it does the restart).</summary>
     public Func<string>? InstallMod { get; set; }
-    public event Action? RestartButtonChanged;
+    public event Action? Changed;
 
-    public string RestartText => _capturing ? L.T("Press the button on your wheel…") :
-        _settings.RestartDevice is { } dev && _settings.RestartButton is { } b
-            ? L.F("Button {0} on {1}", b, _open.FirstOrDefault(d => d.Id == dev)?.Product ?? dev)
+    public string Status { get; private set { field = value; Raise(); } } = "";
+    public bool HasButton => settings.RestartButton != null;
+    public string Text => _capturing ? L.T("Press the button on your wheel…") :
+        settings.RestartDevice is { } dev && settings.RestartButton is { } b
+            ? L.F("Button {0} on {1}", b, _names.GetValueOrDefault(dev, dev))
             : L.T("No wheel button.");
-    public bool HasRestartButton => _settings.RestartButton != null;
 
-    public ICommand PickRestart => new Command(() =>
+    /// <summary>The Settings page is on screen (the device's name is looked up) or not (a pick under way ends).</summary>
+    public bool Active
     {
-        if (Devices.Count == 0) { Status = L.T("No game controller is plugged in."); return; }
-        _capturing = true; Raise(nameof(RestartText));
-    });
-
-    public ICommand ClearRestart => new Command(() =>
-    {
-        _capturing = false;
-        _settings.RestartDevice = null; _settings.RestartButton = null;
-        SaveRestart();
-    });
-
-    void OnButtonDown(HidController d, int button)
-    {
-        if (!_capturing) return;
-        Dispatcher.UIThread.Post(() =>
+        set
         {
-            if (!_capturing) return;
-            _capturing = false;
-            _settings.RestartDevice = d.Id; _settings.RestartButton = button;
-            SaveRestart();
-        });
+            if (!value) { Stop(); return; }
+            Status = "";
+            if (settings.RestartDevice is not { } id || _names.ContainsKey(id)) return;
+            Task.Run(() =>
+            {
+                try
+                {
+                    var all = HidInput.List();
+                    var name = all.FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Product;
+                    foreach (var d in all) d.Dispose();
+                    if (name is { Length: > 0 }) Dispatcher.UIThread.Post(() => { _names[id] = name; Raise(nameof(Text)); });
+                }
+                catch (Exception e) { App.LogError(e); }
+            });
+        }
     }
 
-    void SaveRestart()
+    public ICommand Pick => new Command(() =>
+    {
+        Stop();
+        try { _open = HidInput.List(); } catch (Exception ex) { Status = ex.Message; return; }
+        if (_open.Count == 0) { Status = L.T("No game controller is plugged in."); return; }
+        Status = "";
+        _capturing = true;
+        foreach (var d in _open) { d.ButtonDown += OnButtonDown; d.Start(); }
+        Raise(nameof(Text));
+    });
+
+    public ICommand Clear => new Command(() =>
+    {
+        Stop();
+        settings.RestartDevice = null; settings.RestartButton = null;
+        Save();
+    });
+
+    void Stop()
+    {
+        foreach (var d in _open) { d.ButtonDown -= OnButtonDown; d.Dispose(); }
+        _open = [];
+        if (!_capturing) return;
+        _capturing = false;
+        Raise(nameof(Text));
+    }
+
+    void OnButtonDown(HidController d, int button) => Dispatcher.UIThread.Post(() =>
+    {
+        if (!_capturing) return;
+        if (d.Product is { Length: > 0 } name) _names[d.Id] = name;
+        settings.RestartDevice = d.Id; settings.RestartButton = button;
+        Stop();
+        Save();
+    });
+
+    void Save()
     {
         try
         {
-            _settings.Save();
-            var done = _settings.RestartButton != null ? InstallMod?.Invoke() ?? "" : "";
-            Status = (_settings.RestartButton == null ? L.T("No wheel button for restart.") :
+            settings.Save();
+            var done = settings.RestartButton != null ? InstallMod?.Invoke() ?? "" : "";
+            Status = (settings.RestartButton == null ? L.T("No wheel button for restart.") :
                          L.T("While the game runs, the launcher presses Restart for you when you push it (keep the launcher open).")) +
                      (done != "" ? " " + char.ToUpper(done[0], CultureInfo.CurrentCulture) + done[1..] + "." : "");
         }
         catch (Exception ex) { Status = ex.Message; }
-        Raise(nameof(RestartText)); Raise(nameof(HasRestartButton));
-        RestartButtonChanged?.Invoke();
+        Raise(nameof(Text)); Raise(nameof(HasButton));
+        Changed?.Invoke();
     }
 
-    public void Dispose() => Close();
+    public void Dispose() => Stop();
 }
 
 /// <summary>
@@ -336,8 +377,9 @@ public sealed class RestartWatcher : IDisposable
             var want = _settings.RestartDevice is { } d && _settings.RestartButton != null ? d : null;
             if (want == null) { Drop(); return; }
             // reading: look again only now and then (unplugged and plugged back in gets a new handle)
-            if (_device != null && _for == want && _device.Reading && ++_checks % 6 != 0) return;
-            if (_device != null && _for == want && HidInput.List().Any(x => x.Path == _device.Path)) return;
+            // not reading: it was switched off or couldn't be opened, so it is opened again
+            if (_device != null && _for == want && _device.Reading &&
+                (++_checks % 6 != 0 || HidInput.List().Any(x => x.Path == _device.Path))) return;
             Drop();
             var dev = HidInput.List().FirstOrDefault(x => x.Id.Equals(want, StringComparison.OrdinalIgnoreCase));
             if (dev == null) return;

@@ -26,6 +26,11 @@ public sealed class WeatherForecastData
     /// <summary>Weather location ("Alsace") → weather type ("WT_CLEAR") → ranges by start time.</summary>
     public Dictionary<string, Dictionary<string, List<TemperatureRange>>> Temperatures { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Weather location → the game allows snow there (LocationConfig.bSnowAllowed: every rally but Greece).</summary>
+    public Dictionary<string, bool> SnowAllowed { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>True as well for a location the game data doesn't know (a mod's own).</summary>
+    public bool AllowsSnow(string location) => !SnowAllowed.TryGetValue(location, out var ok) || ok;
+
     /// <summary>The range in force at a time of day (seconds since midnight), or null when the data lacks it.</summary>
     public TemperatureRange? TemperatureAt(string location, string weatherType, double seconds)
     {
@@ -71,6 +76,7 @@ public sealed partial class ContentReader
                     var cfgPath = r.GetOrDefault<FSoftObjectPath>("Config").AssetPathName.Text;
                     var cfg = LoadObject(p, cfgPath);
                     var locCfg = Follow(cfg, "LocationConfig");
+                    if (locCfg != null) data.SnowAllowed[loc] = locCfg.GetOrDefault<bool>("bSnowAllowed");
                     var day = Follow(locCfg, "DayTemperatures");
                     if (day == null || !day.TryGetValue(out UScriptMap per, "PerWeatherStateRanges")) continue;
                     var byType = new Dictionary<string, List<TemperatureRange>>(StringComparer.OrdinalIgnoreCase);

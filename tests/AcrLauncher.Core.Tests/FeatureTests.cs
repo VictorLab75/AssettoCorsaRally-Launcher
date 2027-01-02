@@ -290,6 +290,98 @@ public class FeatureTests
     }
 
     [Fact]
+    public void A_minus_zero_before_the_wheel_settings_is_no_name()
+    {
+        // 00 00 00 80 read as a string's length has no positive: it failed the whole Devices page
+        byte[] f = [.. new byte[8], .. FStr("PlayerSaveGameData"), .. BitConverter.GetBytes(1000), .. BitConverter.GetBytes(-0f), .. BitConverter.GetBytes(int.MinValue), .. new byte[64]];
+        var dir = Temp();
+        try
+        {
+            var path = Path.Combine(dir, "PlayerDataSaveSlot.sav");
+            File.WriteAllBytes(path, f);
+            Assert.Null(InputSaves.ReadWheelSettings(path));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_picked_folder_leads_to_the_game()
+    {
+        var dir = Temp();
+        try
+        {
+            var lib = Path.Combine(dir, "Games");
+            var root = Path.Combine(lib, "steamapps", "common", "Assetto Corsa Rally");
+            var win64 = Path.Combine(root, "acr", "Binaries", "Win64");
+            Directory.CreateDirectory(Path.Combine(root, "acr", "Content", "Paks", "~mods"));
+            Directory.CreateDirectory(win64);
+            Assert.Null(GameLocator.FromPicked(root)); // what a move leaves behind: folders, no game
+            File.WriteAllText(Path.Combine(win64, "acr.exe"), "");
+            File.WriteAllText(Path.Combine(lib, "steamapps", $"appmanifest_{GameInstall.SteamAppId}.acf"), "\"AppState\" { \"buildid\" \"123\" }");
+            foreach (var picked in new[] { root, root + Path.DirectorySeparatorChar, win64, Path.Combine(root, "acr", "Content", "Paks", "~mods"), lib, Path.Combine(lib, "steamapps"), Path.Combine(lib, "steamapps", "common") })
+                Assert.Equal(new GameInstall(root, "123"), GameLocator.FromPicked(picked));
+            Assert.Null(GameLocator.FromPicked(dir));
+            Assert.Null(GameLocator.FromPicked(Path.Combine(dir, "nothing")));
+            Assert.Null(GameLocator.FromPicked(Path.GetPathRoot(dir)!));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_car_is_installed_when_a_switched_on_mod_has_its_files()
+    {
+        const string bc = "acr/Content/Data/Vehicles/X/BC_X.uasset";
+        Assert.Equal(bc, CarEntry.PackageOf("/Game/Data/Vehicles/X/BC_X.BC_X_C"));
+        Assert.Null(CarEntry.PackageOf("None"));
+        Dictionary<string, HashSet<string>> P(params (string Id, string[] Files)[] mods) => mods.ToDictionary(m => m.Id, m => new HashSet<string>(m.Files, StringComparer.OrdinalIgnoreCase));
+        CarEntry Car(IReadOnlyList<string>? files) => new("X", "X", "", "", null, new ContentSource("registry", true), []) { FilesIn = files };
+        var list = ("registry", new[] { "acr/Content/Data/Database/Main/CarSelection/DT_Cars.uasset" });
+
+        var gone = Car(CarEntry.ModsWith(bc, _ => false, P(list)));
+        Assert.False(gone.Installed(_ => true)); // listed, its own mod deleted
+        var there = Car(CarEntry.ModsWith(bc, _ => false, P(list, ("car", [bc]))));
+        Assert.True(there.Installed(_ => true));
+        Assert.False(there.Installed(id => id != "car")); // switched off
+        Assert.True(Car(CarEntry.ModsWith(bc, _ => true, P(list))).Installed(_ => false)); // the game's own files
+        Assert.True(Car(CarEntry.ModsWith(null, _ => false, P(list))).Installed(_ => false)); // can't be told: left alone
+        Assert.True(Car(CarEntry.ModsWith(bc, _ => false, P(list, ("unread", [])))).Installed(_ => true));
+    }
+
+    [Fact]
+    public void A_report_tells_the_games_last_crashes()
+    {
+        var dir = Directory.CreateTempSubdirectory("acrl-crashes").FullName;
+        try
+        {
+            var now = new DateTime(2026, 12, 26, 22, 0, 0);
+            void Crash(string name, double daysAgo, string error)
+            {
+                var f = Path.Combine(Directory.CreateDirectory(Path.Combine(dir, name)).FullName, "CrashContext.runtime-xml");
+                File.WriteAllText(f, $"<FGenericCrashContext><LoginId>LOGIN1</LoginId><EpicAccountId>EPIC1</EpicAccountId><MachineId>PC1</MachineId><CommandLine>-secret</CommandLine>" +
+                    $"<ErrorMessage>{error}</ErrorMessage><RHI.AdapterName>Card A</RHI.AdapterName><PCallStack>\n\nacr 0x1 + 2 \nUE4SS 0x3 + 4 \n</PCallStack> & not valid XML");
+                File.SetLastWriteTime(f, now.AddDays(-daysAgo));
+            }
+            Assert.Equal("", GameCrashes.Read(Path.Combine(dir, "none"), now));
+            Crash("old", 8, "too old");
+            Assert.Equal("", GameCrashes.Read(dir, now));
+            Crash("a", 2, "the one before");
+            Crash("b", 1, "reading address &lt;0x10&gt;");
+            Directory.CreateDirectory(Path.Combine(dir, "empty"));
+            var t = GameCrashes.Read(dir, now);
+            Assert.Contains("last 7 days: 2", t);
+            Assert.Contains("  ErrorMessage: reading address <0x10>", t);
+            Assert.Contains("  RHI.AdapterName: Card A", t);
+            Assert.Contains("    UE4SS 0x3 + 4", t);
+            Assert.True(t.IndexOf("0x10", StringComparison.Ordinal) < t.IndexOf("the one before", StringComparison.Ordinal)); // the last one first
+            foreach (var no in new[] { "LOGIN1", "EPIC1", "PC1", "secret", "too old" }) Assert.DoesNotContain(no, t);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_report_names_the_processor() => Assert.Matches(@"^.+, AVX2 (yes|no)$", ProblemReport.Processor());
+
+    [Fact]
     public void Control_profiles_copy_the_input_files_only()
     {
         var saves = Temp(); var store = Temp();

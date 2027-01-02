@@ -107,6 +107,44 @@ public class ModFixesTests
         Assert.Empty(st.Stale);                     // and not removed
     }
 
+    /// <summary>The same files on record under another folder (the player moved or renamed the mod's folder by hand).</summary>
+    static ModFixes.State Moved(FakeGame f, ModFixes.Verdict verdict)
+    {
+        var s = Checked(f, "123", verdict);
+        s.Mods = new(StringComparer.OrdinalIgnoreCase) { ["Old folder/" + CarId] = s.Mods[CarId] };
+        return s;
+    }
+
+    [Theory]
+    [InlineData(ModFixes.Verdict.Current)]
+    [InlineData(ModFixes.Verdict.CantFix)]
+    [InlineData(ModFixes.Verdict.Fixed)]
+    public void A_mod_whose_folder_was_renamed_is_not_checked_again(ModFixes.Verdict verdict)
+    {
+        using var f = Setup(withFix: verdict == ModFixes.Verdict.Fixed);
+        var st = ModFixes.Decide(f.Scan(), Moved(f, verdict), "123");
+        Assert.Equal(ModFixes.Need.None, st.Need);
+        Assert.Empty(st.Stale);
+    }
+
+    [Fact]
+    public void A_moved_mod_that_also_changed_is_checked()
+    {
+        using var f = Setup();
+        var s = Moved(f, ModFixes.Verdict.Current);
+        s.Mods["Old folder/" + CarId].Fingerprint = "0:0";
+        Assert.Equal(ModFixes.Need.Unchecked, ModFixes.Decide(f.Scan(), s, "123").Need);
+    }
+
+    [Fact]
+    public void Another_mod_with_the_same_size_and_time_is_checked()
+    {
+        using var f = Setup();
+        var s = Checked(f, "123", ModFixes.Verdict.Current);
+        s.Mods = new(StringComparer.OrdinalIgnoreCase) { ["pakchunk98-Other_P"] = s.Mods[CarId] };
+        Assert.Equal(ModFixes.Need.Unchecked, ModFixes.Decide(f.Scan(), s, "123").Need);
+    }
+
     [Fact]
     public void Fixes_and_the_merged_tables_are_never_checked()
     {
@@ -140,5 +178,37 @@ public class ModFixesTests
             Assert.Equal(ModFixes.Verdict.Fixed, back.Mods[CarId.ToUpperInvariant()].Verdict); // ids compare without case
         }
         finally { ModFixes.StatePath = keep; }
+    }
+
+    [Fact]
+    public void A_mod_whose_check_closed_the_launcher_is_left_alone_until_tried_again()
+    {
+        using var f = Setup();
+        var before = ModFixes.StatePath;
+        ModFixes.StatePath = Path.Combine(f.Game.Root, "launcher", "mod_fixes.json");
+        try
+        {
+            var m = f.Mod(CarId);
+            ModFixes.Need Need(string build = "123") => ModCheckGuard.Without(ModFixes.Decide(f.Scan(), null, build), build).Need;
+            Assert.Null(ModCheckGuard.AtStart(crashed: true)); // nothing was being checked
+            ModCheckGuard.Begin(m, "123");
+            ModCheckGuard.End();
+            Assert.Null(ModCheckGuard.AtStart(crashed: true)); // the check was over
+            ModCheckGuard.Begin(m, "123");
+            Assert.Null(ModCheckGuard.AtStart(crashed: false)); // closed by the player during it
+            Assert.Equal(ModFixes.Need.Unchecked, Need());
+
+            ModCheckGuard.Begin(m, "123");
+            Assert.Equal(m.Name, ModCheckGuard.AtStart(crashed: true));
+            Assert.Null(ModCheckGuard.AtStart(crashed: true)); // said once
+            Assert.Equal(ModFixes.Need.None, Need());
+            Assert.Equal(ModFixes.Need.Unchecked, Need("124")); // the game was updated
+            ModCheckGuard.TryAgain();
+            Assert.Equal(ModFixes.Need.Unchecked, Need());
+
+            ModCheckGuard.LeaveAlone(m, "123"); // out of memory, the launcher still there
+            Assert.Equal(ModFixes.Need.None, Need());
+        }
+        finally { ModFixes.StatePath = before; }
     }
 }

@@ -15,8 +15,14 @@
 -- Race options picked in the launcher (opt=Target|Path|Kind|Value lines) are written on the Single Stage settings
 -- component right after InitNewRaceEvent (WeatherOptions, RaceOptions, HardCoreOptions, RacePenaltyOptions, FreePracticeRaceOptions on the free
 -- practice settings component: the fields the game's own option screens set), driving aids in place on the player
--- profile (PlayerData.GameOptions.DrivingAids) and through ServerSetDrivingAids; StartEvent then saves them as
--- your Single Stage settings, as the menus would. livery= applies a livery (PlayerCustomizationComponent.ApplyLivery).
+-- profile (PlayerData.GameOptions.DrivingAids) and through ServerSetDrivingAids (always called: with no aid picked in
+-- the launcher the race gets the ones the player set in the game, unchanged); StartEvent then saves them as
+-- your Single Stage settings, as the menus would.
+-- Tyres: the menu's Start button passes through a TiresAllocation step before StartEvent; quick start skips it, so the
+-- car kept the tyres allotted for your last stage (tarmac tyres in Sweden: gravel ones or none on the car). The mod asks
+-- for the game's own automatic allotment (RaceEventUtils.AutoSetTiresAllocationForLocalPlayerParticipant) for the new stage.
+-- livery= is written as the
+-- car's picked livery in the player profile (PlayerData.CarsLivery), as picking it in the garage does.
 -- event=<DT_FixedChallenges row> opens one of the game's events instead: MainMenu "Challenges" -> FSM_Challenges in
 -- ChallengeSelection -> ChallengesSubsystem.SelectFixedChallenge(id) -> "SelectChallenge" -> the event's own setup
 -- screen (FSM_SetupRaceEventClient RaceEventSetup): driving aids set, then its "StartEvent" ("Start Challenge").
@@ -159,6 +165,20 @@ if (restart_cfg.key or "") ~= "" then
     end
 end
 
+-- The mod's only LoopAsync (two loops in one mod have crashed the game): the restart key for the whole session, and in a
+-- quick launched one the two parts set at the end of this file. A part returns true when it is finished.
+local launch_part = nil  -- every 0.25 s: the steps up to the stage, then the settings check
+local quit_part = nil    -- every second: back in the main menu, the game quits
+local ticks = 0
+
+-- Runs one part; what to run next time is returned (nil: it is finished). An error ends that part only.
+local function run_part(part, what)
+    local ok, done = pcall(part)
+    if not ok then log(what .. " stopped: " .. tostring(done)) return nil end
+    if done then return nil end
+    return part
+end
+
 LoopAsync(250, function()
     local f = io.open(restart_flag_path, "r")
     if f then
@@ -172,6 +192,9 @@ LoopAsync(250, function()
             if not ok then log("restart error: " .. tostring(err)) restart_phase = nil end
         end)
     end
+    if launch_part then launch_part = run_part(launch_part, "quick launch") end
+    ticks = ticks + 1
+    if quit_part and ticks % 4 == 0 then quit_part = run_part(quit_part, "quit on exit") end
     return false -- for the whole session
 end)
 
@@ -298,7 +321,7 @@ local function write_option(root, opt)
     local last = parts[#parts]
     if opt.kind == "Bool" then
         s[last] = opt.value == "1"
-    elseif opt.kind == "Enum" then
+    elseif opt.kind == "Enum" or opt.kind == "Percent" then -- Percent: a level from 0 to 1
         s[last] = tonumber(opt.value)
     elseif opt.kind == "Time" then
         s[last].TimeSeconds = tonumber(opt.value) -- FWeatherTime
@@ -342,7 +365,6 @@ local function aids_table(a)
 end
 
 local function apply_options(pc, game, config)
-    if #request.options == 0 then return end
     local by_owner, aids = {}, {}
     for _, o in ipairs(request.options) do
         if o.target == "DrivingAids" then
@@ -359,12 +381,13 @@ local function apply_options(pc, game, config)
         for _, comp in ipairs(comps) do
             for _, o in ipairs(opts) do
                 local what = o.target .. "." .. o.path .. " = " .. o.value
+                local was = read_back(comp[o.target], o)
                 local ok, err = pcall(function() write_option(comp[o.target], o) end)
-                if ok then log(what .. ": now " .. read_back(comp[o.target], o)) else log(what .. ": FAILED " .. tostring(err)) end
+                if ok then log(what .. ": was " .. was .. ", now " .. read_back(comp[o.target], o)) else log(what .. ": FAILED " .. tostring(err)) end
             end
         end
     end
-    if #aids > 0 then
+    do
         -- The driving aids the options menu sets live in the player profile (AcrPlayerProfile.PlayerData.GameOptions):
         -- written there in place. The old way (GetPlayerGameOptions -> edit -> SetPlayerGameOptions) went through the
         -- whole GameOptions struct returned by value and sometimes killed the game at this step (2026-11-19).
@@ -377,12 +400,86 @@ local function apply_options(pc, game, config)
             local a = profile.PlayerData.GameOptions.DrivingAids
             for _, o in ipairs(aids) do write_option(a, o) end
             for _, o in ipairs(aids) do log("DrivingAids." .. o.path .. " = " .. o.value .. ": now " .. read_back(a, o)) end
+            -- the game's menu only allows the automatic clutch with the automatic gearbox
+            if #aids > 0 and tonumber(a.Transmission) == 1 and not a.bAutomaticClutch then
+                a.bAutomaticClutch = true
+                log("DrivingAids.bAutomaticClutch: on, the gearbox is automatic")
+            end
+            log("driving aids: " .. #aids .. " set from the launcher, the others as set in the game (Transmission " ..
+                tostring(a.Transmission) .. ", bAutomaticClutch " .. tostring(a.bAutomaticClutch) .. ")")
         end)
         if not ok then log("driving aids in the profile FAILED: " .. tostring(err)) return end
         if valid(config) then
             call("ServerSetDrivingAids", function()
                 config:ServerSetDrivingAids(aids_table(profile.PlayerData.GameOptions.DrivingAids))
             end)
+        end
+    end
+end
+
+-- --- the settings check ---
+-- The options are written once, at the track picker's init. Whatever the game does between that and leaving for the stage
+-- (its saved Single Stage loading later on a slower PC, the component being made later) would silently undo them, so they
+-- are read again every second until the menu is gone, and written again when they differ (3 times at most each). What
+-- still isn't in place then is logged as "NOT SET Target.Path", which the launcher shows when the game closes.
+
+local CHECK_FOR = 30     -- seconds after the quick start: the stage load has begun long before
+local check_done = false
+local check_state = {}   -- option index -> { ok, now, tries }
+
+-- True when the option holds what was asked.
+local function holds(root, opt)
+    local s = root
+    for _, part in ipairs(split(opt.path)) do s = s[part] end
+    if opt.kind == "Bool" then return (s and true or false) == (opt.value == "1") end
+    if opt.kind == "Enum" then return tonumber(s) == tonumber(opt.value) end
+    if opt.kind == "Time" then return math.abs(s.TimeSeconds - tonumber(opt.value)) < 1 end
+    if opt.kind == "Percent" then return math.abs(s - tonumber(opt.value)) < 0.005 end
+    if opt.kind == "Weather" then
+        if opt.value == "random" then return true end -- the game draws one and stores it
+        return tonumber(s.WeatherType) == tonumber(opt.value) and not s.bRandom
+    end
+    return true
+end
+
+local function check_finish(why)
+    check_done = true
+    local count, missing = 0, 0
+    for i, o in ipairs(request.options) do
+        if o.target ~= "DrivingAids" then
+            count = count + 1
+            local st = check_state[i]
+            -- free drive: only the free practice settings have it, so "off" is already what a Single Stage does
+            if not (st and st.ok) and not (OPTION_OWNER[o.target] and o.value == "0") then
+                missing = missing + 1
+                log("NOT SET " .. o.target .. "." .. o.path .. " asked " .. o.value .. ", is " .. (st and st.now or "not there"))
+            end
+        end
+    end
+    log("settings check (" .. why .. "): " .. (count - missing) .. " of " .. count .. " race settings in place")
+end
+
+local function check_step(menu_there)
+    if not menu_there then check_finish("left for the stage") return end
+    for i, o in ipairs(request.options) do
+        if o.target ~= "DrivingAids" then
+            local st = check_state[i] or { ok = false, now = "not there", tries = 0 }
+            check_state[i] = st
+            local comps = live(OPTION_OWNER[o.target] or SINGLE_STAGE)
+            if #comps == 0 then st.ok = false st.now = "not there" end
+            for _, comp in ipairs(comps) do
+                local ok, same = pcall(function() return holds(comp[o.target], o) end)
+                st.now = read_back(comp[o.target], o)
+                st.ok = ok and same == true
+                if not st.ok and st.tries < 3 then
+                    st.tries = st.tries + 1
+                    pcall(function() write_option(comp[o.target], o) end)
+                    local ok2, same2 = pcall(function() return holds(comp[o.target], o) end)
+                    log("check: " .. o.target .. "." .. o.path .. " was " .. st.now .. ", set again to " .. o.value .. ": now " .. read_back(comp[o.target], o))
+                    st.ok = ok2 and same2 == true
+                    st.now = read_back(comp[o.target], o)
+                end
+            end
         end
     end
 end
@@ -441,17 +538,54 @@ local function write_defaults()
     log("game defaults: " .. count .. " of " .. #request.asks .. " read")
 end
 
--- The ranges of the two sliders the launcher doesn't offer yet (starting road wetness and snow): class defaults.
-local function log_slider_ranges()
-    pcall(function()
-        local cdo = StaticFindObject("/Script/dmui.Default__SettingDiscreteValueProviderFloatRange")
-        if valid(cdo) then
-            log("float range defaults: min=" .. tostring(cdo.MinValue) .. " max=" .. tostring(cdo.MaxValue) .. " step=" .. tostring(cdo.Step))
-        end
-        for _, o in ipairs(FindAllOf("SettingDiscreteValueProviderFloatRange") or {}) do
-            log("float range " .. o:GetFullName() .. ": min=" .. tostring(o.MinValue) .. " max=" .. tostring(o.MaxValue) .. " step=" .. tostring(o.Step))
-        end
+-- The livery the profile holds for a car (PlayerData.CarsLivery: car row -> livery row), nil when it holds none.
+local function saved_livery(profile, car)
+    local found = nil
+    profile.PlayerData.CarsLivery:ForEach(function(key, value)
+        if key:get():ToString():lower() == car:lower() then found = value:get():ToString() end
     end)
+    return found
+end
+
+-- Picks a car's livery where the game keeps the pick, so the car spawns with it.
+-- (PlayerCustomizationComponent.ApplyLivery only works on a car open in the garage's customization: here, with the
+-- garage skipped, it returned without an error and changed nothing, seen 2026-12-21.)
+local function set_livery(profile, car, livery)
+    local function there()
+        local ok, now = pcall(saved_livery, profile, car)
+        return ok and now ~= nil and now:lower() == livery:lower(), ok and tostring(now) or ("unreadable: " .. tostring(now))
+    end
+    if not valid(profile) then log("livery " .. livery .. ": NOT SET, no player profile") return end
+    local _, was = there()
+    local ok, err = pcall(function()
+        profile.PlayerData.CarsLivery:ForEach(function(key, value)
+            if key:get():ToString():lower() == car:lower() then value:set(FName(livery)) end
+        end)
+    end)
+    local done, now = there()
+    if not done then -- a car never given a livery yet has no entry
+        ok, err = pcall(function() profile.PlayerData.CarsLivery:Add(FName(car), FName(livery)) end)
+        done, now = there()
+    end
+    log("livery of " .. car .. ": was " .. was .. ", now " .. now .. (done and "" or (" - NOT SET, wanted " .. livery ..
+        (ok and "" or (": " .. tostring(err))))))
+end
+
+-- The tyres for the stage being set up, picked by the game itself: quick start skips the menu's tyre step (see the top).
+local tires_done = false -- set again once everything is in place
+local function auto_tires(where)
+    local pc = player_controller()
+    local race = lib("/Script/acr.Default__RaceEventUtilsFunctionLibrary")
+    if pc == nil or race == nil then
+        log("tyres (" .. where .. "): no player controller or RaceEventUtils, left as they were")
+        return false
+    end
+    local ok = call("tyres (" .. where .. "): AutoSetTiresAllocationForLocalPlayerParticipant", function()
+        race:AutoSetTiresAllocationForLocalPlayerParticipant(pc)
+    end)
+    local read, has = pcall(function() return race:HasTiresAllocatedForLocalPlayerParticipant(pc) end)
+    log("tyres (" .. where .. "): allotted = " .. (read and tostring(has) or ("unreadable: " .. tostring(has))))
+    return ok
 end
 
 -- Sets the requested stage and car on the race being set up.
@@ -477,20 +611,14 @@ local function apply_request(where)
     end
     local car = request.car or ""
     if car ~= "" then
+        -- before the car: whatever reads the livery when the car is set finds the new one
+        if (request.livery or "") ~= "" then set_livery(profile, car, request.livery) end
         if valid(profile) then call("profile SetRaceEventDefaultCar " .. car, function() profile:SetRaceEventDefaultCar(FName(car)) end) end
         if valid(config) then call("ServerSetCar " .. car, function() config:ServerSetCar(FName(car)) end) end
     end
-    local livery = request.livery or ""
-    if livery ~= "" then
-        call("ApplyLivery " .. livery, function()
-            local custom = game:GetPlayerCustomizationComponent(pc)
-            if not valid(custom) then error("no PlayerCustomizationComponent") end
-            custom:ApplyLivery(FName(livery))
-        end)
-    end
     apply_options(pc, game, config)
-    log_slider_ranges()
     report_race("after apply")
+    auto_tires("after apply") -- last: it reads the stage and the weather
 end
 
 -- --- hooks on native functions the menu state machines call (these go through ProcessEvent) ---
@@ -613,7 +741,7 @@ end
 local function register_hooks()
     -- rally weekend: the preset its selection loads (your last one) becomes the one asked for
     hook("/Script/acr.PlayerRallyWeekendPresetSelectionComponent:SelectRallyWeekendCalendarPreset", function(_, preset)
-        if fired and mode == "rally" then swap("rally SelectRallyWeekendCalendarPreset", preset, request.rally_preset) end
+        if in_window() and mode == "rally" then swap("rally SelectRallyWeekendCalendarPreset", preset, request.rally_preset) end
     end)
     local ok_post, err_post = pcall(function()
         RegisterHook("/Script/acr.RaceEventUtilsFunctionLibrary:LoadRaceEventRallyWeekendCalendar", function() end, function()
@@ -785,9 +913,47 @@ local function step()
     fire_if_valid("FSM_MainPCClient_C", "QuickGoToTrack", "main menu reached", mark)
 end
 
-LoopAsync(250, function()
-    if fired and (not event_mode or event_done) then return true end
+local function menus()
+    local list = {}
+    for _, fsm in ipairs(FindAllOf("FSM_MainPCClient_C") or {}) do
+        if valid(fsm) and not fsm:GetFullName():find("Default__", 1, true) then table.insert(list, fsm) end
+    end
+    return list
+end
+
+-- Single Stage with options: the check above goes on after the quick start (event mode sets its own weather).
+local function checking()
+    return fired and mode == "single" and #request.options > 0 and not check_done
+end
+
+local function launch_tick()
+    if fired and (not event_mode or event_done) and not checking() then return true end
     waited = waited + 0.25
+    if checking() then
+        if waited % 1 ~= 0 then return false end
+        ExecuteInGameThread(function()
+            if check_done or not applied then
+                if not check_done and os.time() - fired_at > CHECK_FOR then check_finish("the track picker never opened") end
+                return
+            end
+            local ok, err = pcall(function()
+                local there = false
+                for _, fsm in ipairs(menus()) do
+                    if fsm:GetAddress() == start_menu then there = true end
+                end
+                if there and os.time() - fired_at > CHECK_FOR then check_finish("30 s") else check_step(there) end
+                if there and not tires_done then
+                    tires_done = true
+                    auto_tires("stage and car in place")
+                end
+            end)
+            if not ok then
+                log("settings check error: " .. tostring(err))
+                check_done = true
+            end
+        end)
+        return false
+    end
     if waited > GIVE_UP then
         log("gave up: the main menu wasn't reached in " .. GIVE_UP .. " s")
         return true
@@ -799,7 +965,7 @@ LoopAsync(250, function()
         end
     end)
     return false
-end)
+end
 
 -- --- quick launch session only: leaving the stage for the main menu quits the game ---
 -- The menu FSM the quick start left from goes away with the menu world; coming back from the stage builds a new one.
@@ -809,14 +975,6 @@ end)
 
 local quit_phase = -1    -- -1 waiting for the menu the quick start left to go, 0 waiting for the menu again,
                          -- 1 exit dialog asked for, 2 quit sent
-
-local function menus()
-    local list = {}
-    for _, fsm in ipairs(FindAllOf("FSM_MainPCClient_C") or {}) do
-        if valid(fsm) and not fsm:GetFullName():find("Default__", 1, true) then table.insert(list, fsm) end
-    end
-    return list
-end
 
 local function quit_step()
     local list = menus()
@@ -840,18 +998,20 @@ local function quit_step()
     end
 end
 
-if quit_on_exit then
-    LoopAsync(1000, function()
-        if quit_phase == 2 then return true end
-        if not fired then
-            return waited > GIVE_UP -- the quick start never happened: nothing to quit from
+local function quit_tick()
+    if quit_phase == 2 then return true end
+    if not fired then
+        return waited > GIVE_UP -- the quick start never happened: nothing to quit from
+    end
+    ExecuteInGameThread(function()
+        if quit_phase < 2 then
+            local ok, err = pcall(quit_step)
+            if not ok then log("quit error: " .. tostring(err)) end
         end
-        ExecuteInGameThread(function()
-            if quit_phase < 2 then
-                local ok, err = pcall(quit_step)
-                if not ok then log("quit error: " .. tostring(err)) end
-            end
-        end)
-        return false
     end)
+    return false
 end
+
+-- Everything above is ready: the loop takes both parts from here on.
+if quit_on_exit then quit_part = quit_tick end
+launch_part = launch_tick

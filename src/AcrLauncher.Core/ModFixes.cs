@@ -40,7 +40,7 @@ public static partial class ModFixes
 
     /// <summary>The mods a check looks at: switched-on IoStore mods, not the launcher's own paks.</summary>
     public static List<PakMod> Candidates(IEnumerable<PakMod> mods) =>
-        mods.Where(m => m.Enabled && m.Set.IsIoStore && m.Set.IsComplete && !IsFix(m) && !TableMods.IsOwn(m) && !PacenoteEdits.IsOwn(m)).ToList();
+        mods.Where(m => m.Readable && !IsFix(m) && !TableMods.IsOwn(m) && !PacenoteEdits.IsOwn(m)).ToList();
 
     /// <summary>A mod's version: its .utoc's size and time (a changed or replaced mod is checked again).</summary>
     public static string Fingerprint(PakMod m)
@@ -49,6 +49,22 @@ public static partial class ModFixes
         if (utoc == null) return "";
         var fi = new FileInfo(utoc);
         return fi.Exists ? $"{fi.Length}:{fi.LastWriteTimeUtc.Ticks}" : "";
+    }
+
+    /// <summary>
+    /// What's on record for a mod: its own entry, or the one of the same files under another folder (a mod folder
+    /// renamed or moved by hand: ids are paths). A fixed mod's only when that other one is gone: both would share a fix.
+    /// </summary>
+    public static Entry? Find(State state, PakMod m, IEnumerable<PakMod> all)
+    {
+        if (state.Mods.GetValueOrDefault(m.Id) is { } own) return own;
+        var print = Fingerprint(m);
+        if (print == "") return null;
+        foreach (var (id, e) in state.Mods)
+            if (e.Fingerprint == print && id[(id.LastIndexOf('/') + 1)..].Equals(m.Name, StringComparison.OrdinalIgnoreCase)
+                && (e.Verdict != Verdict.Fixed || !all.Any(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase))))
+                return e;
+        return null;
     }
 
     /// <summary>How the check is made; raised when a launcher update checks differently, so mods are checked again.</summary>
@@ -66,6 +82,14 @@ public static partial class ModFixes
         public string? Fix { get; set; }
         /// <summary>Packages rewritten (<see cref="Verdict.Fixed"/>).</summary>
         public List<string> Packages { get; set; } = [];
+        /// <summary>
+        /// <see cref="Verdict.Current"/>: the classes the mod's packages are made of, and a hash of their whole layout in
+        /// this build's mappings (with every struct and enum they hold). After a game update whose mappings give the
+        /// same hash, the mod reads as it did: its result carries over without reading it again. Null when a class
+        /// comes from a game blueprint (not in the mappings) or the mod has material instances with their own shaders.
+        /// </summary>
+        public List<string>? Classes { get; set; }
+        public string? Layout { get; set; }
     }
 
     public sealed class State
@@ -86,7 +110,7 @@ public static partial class ModFixes
     {
         try
         {
-            if (!File.Exists(StatePath) || JsonSerializer.Deserialize<State>(File.ReadAllText(StatePath)) is not { } s) return null;
+            if (!File.Exists(StatePath) || JsonSerializer.Deserialize(File.ReadAllText(StatePath), CoreJson.Default.ModFixesState) is not { } s) return null;
             s.Mods = new(s.Mods, StringComparer.OrdinalIgnoreCase);
             return s;
         }
@@ -96,7 +120,7 @@ public static partial class ModFixes
     public static void SaveState(State s)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
-        File.WriteAllText(StatePath, JsonSerializer.Serialize(s, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(StatePath, JsonSerializer.Serialize(s, CoreJson.Default.ModFixesState));
     }
 
     public enum Need { None, Unchecked, StaleFix }
@@ -121,7 +145,7 @@ public static partial class ModFixes
         var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in candidates)
         {
-            var e = fresh ? state!.Mods.GetValueOrDefault(m.Id) : null;
+            var e = fresh ? Find(state!, m, mods) : null;
             if (e == null || e.Fingerprint != Fingerprint(m)) { todo.Add(m); continue; }
             if (e.Verdict != Verdict.Fixed || e.Fix == null) continue;
             wanted.Add(e.Fix);

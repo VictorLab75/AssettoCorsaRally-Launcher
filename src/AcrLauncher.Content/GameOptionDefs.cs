@@ -8,8 +8,9 @@ using CUE4Parse.UE4.Objects.UObject;
 
 namespace AcrLauncher.Content;
 
-/// <summary>How an option is set: on/off, one value of an enum, a weather type (or random), a start time.</summary>
-public enum OptionKind { Bool, Enum, Weather, Time }
+/// <summary>How an option is set: on/off, one value of an enum, a weather type (or random), a start time, a level from 0 to 100 %
+/// (written as 0–1).</summary>
+public enum OptionKind { Bool, Enum, Weather, Time, Percent }
 
 /// <summary>One value of an option: what the quick launch mod writes (an enum number, 0/1, seconds, "random")
 /// and the game's name for it.</summary>
@@ -30,9 +31,19 @@ public sealed record GameOptionDef(string Key, string Page, string Label, string
     /// <summary>The game's default value (one of <see cref="Choices"/>), when the game data has it: the weather
     /// options from the default Single Stage (DT_RaceEventConfigurations "DefaultSingleStage"). Null otherwise.</summary>
     public string? Default { get; init; }
+    /// <summary>A driving aid: the player's own choice in the game, for every race. It has no default here, so it is
+    /// left as set in the game until one is picked in the launcher.</summary>
+    public bool IsPlayerChoice => Target == "DrivingAids";
+    /// <summary>The default its row starts at: the game data's, else the one the mod read in game (Target|Path);
+    /// null (unknown, or a <see cref="IsPlayerChoice"/>) starts it at "Game setting".</summary>
+    public string? StartValue(IReadOnlyDictionary<string, string> readInGame) =>
+        IsPlayerChoice ? null : Default ?? readInGame.GetValueOrDefault(Target + "|" + Path);
     /// <summary>When the game locks this option (other options' values), in the asset's order: the first that
     /// holds applies.</summary>
     public IReadOnlyList<OptionLock> Locks { get; init; } = [];
+    /// <summary>The lowest level the game allows while a weather is the starting one (EWeatherType number → 0–1): the road
+    /// is never dry at the start in the rain. Empty for every other option.</summary>
+    public IReadOnlyDictionary<string, double> MinByWeather { get; init; } = new Dictionary<string, double>();
 }
 
 public sealed partial class ContentReader
@@ -42,6 +53,7 @@ public sealed partial class ContentReader
     const string StOptions = "acr/Content/Data/Localization/Options/ST_Options";
     const string StMenu = "acr/Content/Data/Localization/Menu/ST_Menu";
     const string TOptions = Db + "Options/DT_Options", TOptionsGroups = Db + "Options/DT_OptionsGroups";
+    const string OptionHandlers = "acr/Content/Data/Options/SubsystemConfiguration/DA_OptionHandlersConfigurationDataAsset";
     const string TRaceEventConfigs = Db + "Common/DT_RaceEventConfigurations";
 
     /// <summary>Home's pages as the game builds them: option groups of DT_OptionsGroups in order, each under the
@@ -56,31 +68,29 @@ public sealed partial class ContentReader
     ];
 
     /// <summary>Fallback when the option groups can't be read: the options shown on Home's pop-ups, by page, in
-    /// the game's order. Starting wetness and snow are left out: their range is set in code, not in the asset.</summary>
+    /// the game's order.</summary>
     static readonly (string Page, string[] Keys)[] OptionPages =
     [
         ("Weather", ["WeatherStartingTime", "WeatherTimeSpeed", "WeatherPreset", "DynamicWeather", "TargetWeatherPreset",
-                     "TargetWeatherProbability", "WeatherPersistency", "StartingGrip"]),
-        ("Race", ["ManualRespawn", "FreeDrive", "HardCore", "CarDamages", "CarDamagesGraphical", "CarDamagesCollisions", "CarDamagesWear",
+                     "TargetWeatherProbability", "WeatherPersistency", "StartingWetness", "StartingSnow", "StartingGrip"]),
+        ("Race", ["ManualRespawn", "HardCore", "CarDamages", "CarDamagesGraphical", "CarDamagesCollisions", "CarDamagesWear",
                   "CarDamagesMechanicalFailures", "RacePenalty"]),
         ("Assists", ["Transmission", "AbsLevel", "TCLevel", "HandbrakeStartingHelp", "AutomaticClutch", "CarIgnition",
                      "StartSequenceType", "GearDownProtection"]),
     ];
 
-    static readonly HashSet<string> Targets = ["WeatherOptions", "RaceOptions", "HardCoreOptions", "RacePenaltyOptions",
-        "FreePracticeRaceOptions"];
+    /// <summary>The settings a Single Stage has. Not FreePracticeRaceOptions (Free Drive): the game's race page lists it, but
+    /// only a free practice has it, and a quick launch always starts a Single Stage (report FNERLE, 2026-12-27).</summary>
+    static readonly HashSet<string> Targets = ["WeatherOptions", "RaceOptions", "HardCoreOptions", "RacePenaltyOptions"];
 
-    /// <summary>Defaults the game's own menus show on a fresh Single Stage (Race Settings and Driving Aids pages,
+    /// <summary>Defaults the game's own menus show on a fresh Single Stage (Race Settings page,
     /// in-game screenshots 2026-11-18), by option key → the game's label for the value. The game data has no table
     /// for them; used when the data gives no default.</summary>
     static readonly Dictionary<string, string> MenuDefaults = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["ManualRespawn"] = "On", ["FreeDrive"] = "Off", ["HardCore"] = "Off", ["CarDamages"] = "Off",
+        ["ManualRespawn"] = "On", ["HardCore"] = "Off", ["CarDamages"] = "Off",
         ["CarDamagesGraphical"] = "On", ["CarDamagesCollisions"] = "Light", ["CarDamagesWear"] = "Light",
         ["CarDamagesMechanicalFailures"] = "Light", ["RacePenalty"] = "Light",
-        ["Transmission"] = "Automatic", ["AutomaticClutch"] = "Automatic", ["AbsLevel"] = "Off", ["TCLevel"] = "Off",
-        ["HandbrakeStartingHelp"] = "Off", ["CarIgnition"] = "Automatic", ["StartSequenceType"] = "Complete",
-        ["GearDownProtection"] = "On",
     };
 
     public List<GameOptionDef> ReadGameOptions(List<string>? problems = null)
@@ -155,8 +165,21 @@ public sealed partial class ContentReader
                         if (Prop(st, last) is not { } wp) return null;
                         if (wp.TryGetValue(out bool rnd, "bRandom") && rnd) return "random";
                         return wp.TryGetValue(out FName wt, "WeatherType") ? EnumNumber(wt.Text) : null;
+                    case OptionKind.Percent:
+                        return Level(st.GetOrDefault<float>(last));
                 }
                 return null;
+            }
+            // the lowest starting wetness (and snow, should the game get one) per starting weather
+            Dictionary<string, double> MinLevels(string handler)
+            {
+                var res = new Dictionary<string, double>();
+                if (!p.TryLoadPackage(OptionHandlers + ".uasset", out var hp) || hp == null) return res;
+                var h = hp.GetExports().FirstOrDefault(e => e.ExportType == handler);
+                if (h == null || !h.TryGetValue(out UScriptMap per, "PerWeatherTypeMin")) return res;
+                foreach (var (k, v) in per.Properties)
+                    if (EnumNumber(k?.GenericValue?.ToString() ?? "") is { } num && v?.GenericValue is float min) res[num] = min;
+                return res;
             }
             var groups = Table(p, TOptionsGroups);
             var optionRows = Table(p, TOptions);
@@ -232,6 +255,12 @@ public sealed partial class ContentReader
                         var excluded = ep.GetOrDefault<FName[]>("ExcludedElements")?.Select(n => n.Text).ToHashSet() ?? [];
                         choices = EnumChoices(enumName, excluded);
                     }
+                    else if (types.Contains("SettingDiscreteValueProviderFloatRange") && target == "WeatherOptions")
+                    {
+                        // the class defaults, read in game (quick launch log, 2026-12-16): 0 to 1 in steps of 0.01
+                        kind = OptionKind.Percent;
+                        choices = Enumerable.Range(0, 101).Select(i => new OptionChoice(Level(i / 100.0), i + "%")).ToList();
+                    }
                     else if (types.Contains("TransmissionProvider"))
                     {
                         kind = OptionKind.Enum;
@@ -252,6 +281,8 @@ public sealed partial class ContentReader
                     list.Add(new GameOptionDef(key, page, label, desc, target, string.Join(".", path), kind, choices)
                     {
                         Section = section, Default = def,
+                        MinByWeather = kind != OptionKind.Percent ? new Dictionary<string, double>()
+                            : MinLevels(path[^1] == "StartingWetness" ? "OptionHandlerStartingTrackWetness" : "OptionHandlerStartingTrackAccumulatedSnow"),
                         Locks = ReadLocks(p, OptionsDir + "DA_" + key + "Option.uasset", main, problems, key),
                     });
                 }
@@ -260,6 +291,9 @@ public sealed partial class ContentReader
         }
         return list;
     }
+
+    /// <summary>A 0–1 level as the request writes it: two decimals at most, with a dot.</summary>
+    public static string Level(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>The game's English text of an FText (its source string), whatever language it reads in.</summary>
     static string SourceText(FText t) =>

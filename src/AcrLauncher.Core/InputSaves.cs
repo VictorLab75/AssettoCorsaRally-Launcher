@@ -21,7 +21,7 @@ public sealed record InputBinding(string Action, string Key, string InputClass, 
 /// </summary>
 public static class InputSaves
 {
-    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "acr", "Saved", "SaveGames");
+    public static string Dir => Path.Combine(GameFolders.LocalAppData, "acr", "Saved", "SaveGames");
     public static string BindingsPath => Path.Combine(Dir, "EnhancedInputUserSettings.sav");
     const string ProfileClass = "/Script/acr.AcrEnhancedPlayerMappableKeyProfile";
     const string ProfilePrefix = "InputUserSettings.Profiles.";
@@ -37,6 +37,7 @@ public static class InputSaves
         {
             var n = I32();
             if (n == 0) return "";
+            if (n == int.MinValue) throw new InvalidDataException("bad string"); // it has no positive: 00 00 00 80, a -0.0 in the save
             if (n > 0)
             {
                 if (n > 4096 || P + n > d.Length) throw new InvalidDataException("bad string");
@@ -180,7 +181,8 @@ public static class InputSaves
 /// <summary>
 /// Your control profiles: copies of the game's input files (bindings and input presets, not the player save) kept by
 /// the launcher, to switch between wheel and pad setups. Saved and restored only while the game is closed; a restore
-/// first keeps the files it replaces (.launcher-before-restore).
+/// first keeps the files it replaces (.launcher-before-restore), and the very first one the player's own files for good
+/// (.launcher-original).
 /// </summary>
 public static class InputProfiles
 {
@@ -208,7 +210,7 @@ public static class InputProfiles
 
     public static string? CleanName(string name)
     {
-        var n = new string((name ?? "").Trim().Where(c => !Path.GetInvalidFileNameChars().Contains(c)).ToArray()).Trim('.', ' ');
+        var n = new string((name ?? "").Trim().Where(c => !FileNames.Invalid.Contains(c)).ToArray()).Trim('.', ' ');
         return n.Length is 0 or > 60 ? null : n;
     }
 
@@ -244,7 +246,14 @@ public static class InputProfiles
         foreach (var f in files)
         {
             var to = Path.Combine(saveDir, Path.GetFileName(f));
-            if (File.Exists(to)) File.Copy(to, to + ".launcher-before-restore", true);
+            if (File.Exists(to))
+            {
+                // the bindings from before any restore: kept once, as the next restore replaces .launcher-before-restore
+                // (one left by an older launcher is the oldest there is)
+                var first = to + ".launcher-original";
+                if (!File.Exists(first)) File.Copy(File.Exists(to + ".launcher-before-restore") ? to + ".launcher-before-restore" : to, first);
+                File.Copy(to, to + ".launcher-before-restore", true);
+            }
             File.Copy(f, to + ".launcher-tmp", true);
             File.Move(to + ".launcher-tmp", to, true);
         }

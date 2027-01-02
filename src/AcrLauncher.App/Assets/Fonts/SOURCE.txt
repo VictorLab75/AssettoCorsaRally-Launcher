@@ -1,0 +1,3 @@
+Rajdhani Medium, SemiBold, Bold (version 1.201) by Indian Type Foundry, SIL Open Font License 1.1: the font of ACR's menus.
+Unchanged files, as the game carries them. For the Settings switch "Use the game's font" (GameFont.cs).
+Regular is left out on purpose: it is too thin on the dark ground, and without it normal text takes Medium.

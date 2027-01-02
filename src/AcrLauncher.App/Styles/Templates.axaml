@@ -1,0 +1,210 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:AcrLauncher.App"
+                    x:Class="AcrLauncher.App.Templates">
+  <!-- rows, cards and buttons several pages share; Templates.axaml.cs has their clicks -->
+  <!-- a line of a small drop-down list: the one in use has the red bar -->
+  <DataTemplate x:Key="ChoiceRow" x:DataType="vm:ChoiceItem">
+    <Button Classes="soft" Background="Transparent" Command="{Binding Pick}" Click="OnFlyoutChoice" HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch" MinWidth="190" Padding="0">
+      <Grid ColumnDefinitions="3,*" ColumnSpacing="10" MinHeight="34">
+        <Border Background="{StaticResource Accent}" IsVisible="{Binding IsOn}" />
+        <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" Margin="0,0,10,0" />
+      </Grid>
+    </Button>
+  </DataTemplate>
+
+  <!-- which cars or stages show: all, the favorites first, the favorites only (Library, Home's pickers) -->
+  <DataTemplate x:Key="FavoritesButton" x:DataType="vm:FavoriteView">
+    <Button Classes="icon" ToolTip.Tip="{Binding Tip}">
+      <Path Classes="ico star" Classes.on="{Binding Used}" Data="{StaticResource IcoStar}" />
+      <Button.Flyout>
+        <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="glass" Opened="OnFlyoutOpened">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="lbl" Text="{vm:T 'SHOW'}" Margin="2,0,0,4" />
+            <ItemsControl ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource ChoiceRow}" />
+          </StackPanel>
+        </Flyout>
+      </Button.Flyout>
+    </Button>
+  </DataTemplate>
+
+  <!-- an action of a UE4SS mod and its keys -->
+  <DataTemplate x:Key="KeyRow" x:DataType="vm:KeyRowItem">
+    <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+      <StackPanel Spacing="2" VerticalAlignment="Center" Margin="0,0,12,0">
+        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Clash}" IsVisible="{Binding ClashIsError}" FontSize="12" Foreground="#FF8C92" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Clash}" FontSize="12" Foreground="#F5C46A" TextWrapping="Wrap">
+          <TextBlock.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="HasClash" />
+              <Binding Path="!ClashIsError" />
+            </MultiBinding>
+          </TextBlock.IsVisible>
+        </TextBlock>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button Classes="soft" Command="{Binding Change}" MinWidth="140" HorizontalContentAlignment="Center"
+                Classes.accent="{Binding IsCapturing}" Content="{Binding Keys}"
+                ToolTip.Tip="{vm:T 'Click, then press the new key'}" />
+        <Button Classes="soft" Command="{Binding AddKey}" Content="+" ToolTip.Tip="{vm:T 'Add another key for this'}" />
+        <Button Classes="soft" Command="{Binding ClearKey}" Content="&#x2715;" ToolTip.Tip="{vm:T 'No key for this'}" />
+        <Button Classes="soft" Command="{Binding Reset}" Content="&#x21BA;" IsEnabled="{Binding !IsDefault}" ToolTip.Tip="{Binding DefaultTip}" />
+      </StackPanel>
+    </Grid>
+  </DataTemplate>
+
+  <!-- the restart key (Rally page, both modes) -->
+  <DataTemplate x:Key="RestartKeyPanel" x:DataType="vm:RallyViewModel">
+    <Border Classes="glass" Padding="18,12">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="lbl" Text="{vm:T 'RESTART STAGE KEY'}" FontSize="9.5" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <ComboBox ItemsSource="{Binding RestartKeys}" SelectedItem="{Binding RestartKeyChoice}" MinWidth="130" />
+            <CheckBox Content="Ctrl" IsChecked="{Binding RestartCtrl}" />
+            <CheckBox Content="Shift" IsChecked="{Binding RestartShift}" />
+            <CheckBox Content="Alt" IsChecked="{Binding RestartAlt}" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+          <TextBlock Classes="dim" FontSize="12" TextWrapping="Wrap"
+                     Text="{vm:T 'The game has no restart input: the launcher\'s game add-on (UE4SS) presses Restart in the pause menu for you, in every session. Wheel buttons are set in Settings, Extras.'}" />
+          <TextBlock Text="{Binding RestartStatus}" FontSize="12" Foreground="{StaticResource Accent}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </DataTemplate>
+
+  <!-- a brand's logo: the game's picture, or a one-colour shape -->
+  <DataTemplate x:Key="CarLogo" x:DataType="vm:BrandLogo">
+    <Panel Height="26">
+      <Image Source="{Binding Picture}" IsVisible="{Binding HasPicture}" Height="26" MaxWidth="68" Stretch="Uniform" />
+      <Viewbox IsVisible="{Binding HasShape}" Height="24" Width="24" Stretch="Uniform">
+        <Path Data="{Binding Shape}" Fill="White" Width="24" Height="24" Stretch="None" />
+      </Viewbox>
+    </Panel>
+  </DataTemplate>
+
+  <!-- library card -->
+  <!-- a car's edit and livery buttons: Home's car picker and the Library cards -->
+  <DataTemplate x:Key="CarButtons" x:DataType="vm:CarTile">
+    <StackPanel Orientation="Horizontal" Spacing="2">
+      <Button Classes="icon" Width="30" Height="30" Command="{Binding Card.ToggleFavorite}" ToolTip.Tip="{Binding Card.FavoriteTip}">
+        <Path Classes="ico star" Classes.on="{Binding Card.IsFavorite}" Data="{StaticResource IcoStar}" />
+      </Button>
+      <Button Classes="icon" Width="30" Height="30" Command="{Binding Card.EditNames}" ToolTip.Tip="{vm:T 'Edit the names and the picture'}">
+        <Path Classes="ico" Data="{StaticResource IcoEdit}" />
+      </Button>
+      <Button Classes="icon" Width="30" Height="30" IsVisible="{Binding HasLiveries}" Click="OnLiveryMenu" ToolTip.Tip="{vm:T 'Livery'}">
+        <Path Classes="ico" Data="{StaticResource IcoBrush}" />
+        <Button.Flyout>
+          <Flyout Placement="RightEdgeAlignedTop" FlyoutPresenterClasses="glass" Opened="OnFlyoutOpened">
+            <StackPanel Width="300" Spacing="4">
+              <TextBlock Classes="lbl" Text="{vm:T 'LIVERY'}" Margin="2,0,0,4" />
+              <ItemsControl ItemsSource="{Binding Liveries}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LiveryItem">
+                    <Grid ColumnDefinitions="*,Auto">
+                    <Button Classes="soft" Background="Transparent" Command="{Binding Pick}" Click="OnFlyoutChoice" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch" Padding="6,5" Margin="0,1">
+                      <Grid ColumnDefinitions="3,96,*" ColumnSpacing="10">
+                        <Border Background="{StaticResource Accent}" CornerRadius="0" IsVisible="{Binding IsPicked}" />
+                        <Border Grid.Column="1" Height="54" CornerRadius="0" Background="{StaticResource Fill1}" ClipToBounds="True">
+                          <Image Source="{Binding Bitmap}" Stretch="Uniform" />
+                        </Border>
+                        <TextBlock Grid.Column="2" Text="{Binding Name}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      </Grid>
+                    </Button>
+                    <Button Grid.Column="1" Classes="icon" Click="OnLiveryPictures" VerticalAlignment="Center" IsVisible="{Binding CanCustomize}"
+                            ToolTip.Tip="{vm:T 'This livery\'s icon and picture (launcher only)'}">
+                      <Path Classes="ico" Data="{StaticResource IcoImage}" />
+                    </Button>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="dim" FontSize="11" TextWrapping="Wrap" Margin="2,6,0,0"
+                         Text="{vm:T 'Quick launch applies it in the game. Launch keeps the game\'s own choice.'}" />
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+    </StackPanel>
+  </DataTemplate>
+
+  <DataTemplate x:Key="CardTemplate" x:DataType="vm:ContentCard">
+    <Panel Width="262" Margin="0,0,14,14">
+    <Button Classes="card" Classes.picked="{Binding IsPicked}" Command="{Binding Pick}" HorizontalAlignment="Stretch"
+            Opacity="{Binding CardOpacity}" ToolTip.Tip="{Binding SourceTip}">
+      <StackPanel>
+        <Panel Height="140">
+          <Panel.Background>
+            <RadialGradientBrush Center="50%,85%" GradientOrigin="50%,85%" RadiusX="65%" RadiusY="65%">
+              <GradientStop Color="#1AFFFFFF" Offset="0" />
+              <GradientStop Color="#00FFFFFF" Offset="1" />
+            </RadialGradientBrush>
+          </Panel.Background>
+          <Image Source="{Binding Bitmap}" Stretch="{Binding ImageStretch}" Margin="0" />
+          <TextBlock Text="…" IsVisible="{Binding NoImage}" Opacity="0.4" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <!-- cars: the brand's logo, and the picked livery when the picture can't show it -->
+          <ContentControl Content="{Binding Logo}" ContentTemplate="{StaticResource CarLogo}" HorizontalAlignment="Left"
+                          VerticalAlignment="Top" Margin="10" IsHitTestVisible="False" />
+          <Border Width="76" Height="44" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" Background="#66000000"
+                  IsVisible="{Binding Tile.HasLiveryIcon, FallbackValue=False}">
+            <Image Source="{Binding Tile.LiveryIcon}" Stretch="Uniform" />
+          </Border>
+          <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" Padding="8,2" CornerRadius="0" IsVisible="{Binding IsStage}"
+                  Background="{Binding BadgeBrush}" ToolTip.Tip="{Binding SourceTip}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding SourceText}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding BadgeText}"
+                         MaxWidth="140" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{vm:T 'off'}" IsVisible="{Binding IsDisabled}" FontSize="11" Foreground="{Binding BadgeText}" Opacity="0.7" />
+            </StackPanel>
+          </Border>
+        </Panel>
+        <StackPanel Margin="14,10,14,13" Spacing="2">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{Binding Subtitle}" Classes="dim" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Background="{Binding BadgeBrush}" Padding="7,1" VerticalAlignment="Center" IsVisible="{Binding IsCar}" ToolTip.Tip="{Binding SourceTip}">
+              <TextBlock Text="{Binding SourceText}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding BadgeText}" />
+            </Border>
+          </Grid>
+          <TextBlock Text="{Binding Tile.LiveryText}" IsVisible="{Binding HasTile}" Classes="dim" FontSize="11.5"
+                     TextTrimming="CharacterEllipsis" Margin="0,5,96,0" />
+        </StackPanel>
+      </StackPanel>
+    </Button>
+    <ContentControl Content="{Binding Tile}" ContentTemplate="{StaticResource CarButtons}" IsVisible="{Binding HasTile}"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,5" />
+    <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsStage}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
+      <Button Classes="icon" Command="{Binding ToggleFavorite}" Width="30" Height="30" Background="#99000000" ToolTip.Tip="{Binding FavoriteTip}">
+        <Path Classes="ico star" Classes.on="{Binding IsFavorite}" Data="{StaticResource IcoStar}" />
+      </Button>
+      <Button Classes="icon" Command="{Binding EditNames}" Width="30" Height="30" Background="#99000000" ToolTip.Tip="{vm:T 'Edit the names and the picture'}">
+        <Path Classes="ico" Data="{StaticResource IcoEdit}" />
+      </Button>
+    </StackPanel>
+    </Panel>
+  </DataTemplate>
+
+  <!-- row in a Home picker -->
+  <DataTemplate x:Key="PickRow" x:DataType="vm:ContentCard">
+    <Button Classes="soft" Background="Transparent" Command="{Binding Pick}" HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch" Padding="6,5" Margin="0,1">
+      <Grid ColumnDefinitions="72,*,Auto" ColumnSpacing="10">
+        <Border Width="72" Height="38" CornerRadius="0" Background="{StaticResource Fill1}" ClipToBounds="True">
+          <Image Source="{Binding Bitmap}" Stretch="{Binding ImageStretch}" />
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Classes="dim" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <TextBlock Grid.Column="2" Text="{Binding SourceText}" FontSize="11" Classes="dim" VerticalAlignment="Center"
+                   MaxWidth="90" TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </Button>
+  </DataTemplate>
+</ResourceDictionary>

@@ -62,7 +62,7 @@ public sealed class PacenoteVoiceViewModel : Observable
     internal void SetWords(IEnumerable<(string Token, string Category)> tokens)
     {
         _voice = new PacenoteVoice(tokens);
-        DropWhisper(); // the prompt holds the game's words
+        _ = DropWhisper(); // the prompt holds the game's words
     }
 
     /// <summary>Set while the Pacenotes page is shown; listening stops when the page is left.</summary>
@@ -81,11 +81,11 @@ public sealed class PacenoteVoiceViewModel : Observable
         set
         {
             if (value == null || value == field) return;
-            if (Listening || Downloading) { Raise(); return; }
+            if (!NotListening || Downloading) { Raise(); return; }
             field = value;
             if (!_loading) _settings.VoiceModel = value.Model.Id;
             SaveSettings();
-            DropWhisper();
+            _ = DropWhisper();
             Raise();
             RaiseModel();
         }
@@ -93,7 +93,7 @@ public sealed class PacenoteVoiceViewModel : Observable
 
     public bool Installed => WhisperModels.IsInstalled(SelectedModel.Model);
     public bool NotInstalled => !Installed && !Downloading;
-    public bool CanSpeak => Installed && !Downloading && _voice != null;
+    public bool CanSpeak => Installed && !Downloading && !Finishing && _voice != null;
 
     public string ModelStatus => Downloading ? L.F("Downloading… {0:0} %", DownloadPercent) :
         Installed ? L.T("Downloaded. Speech is read on this PC, nothing is sent online.") :
@@ -124,23 +124,32 @@ public sealed class PacenoteVoiceViewModel : Observable
 
     public ICommand CancelDownload => new Command(() => _download?.Cancel());
 
-    public ICommand DeleteModel => new Command(() =>
+    public ICommand DeleteModel => new Command(async () =>
     {
-        if (Listening || Downloading) return;
-        DropWhisper();
+        if (!NotListening || Downloading) return;
+        await DropWhisper(); // its file is closed first
+        if (!NotListening || Downloading) return;
         try { WhisperModels.Delete(SelectedModel.Model); }
         catch (Exception e) { Error = e.Message; }
         RaiseModel();
     });
 
-    void DropWhisper()
+    /// <summary>Lets the loaded model go; while a call is said or read, at the next one instead.</summary>
+    Task DropWhisper()
     {
-        if (Listening) return;
-        _whisper?.Dispose();
-        _whisper = null;
         _whisperPath = null;
+        if (!NotListening) return Task.CompletedTask;
+        var old = _whisper;
+        _whisper = null;
         Raise(nameof(CanSpeak));
+        return Free(old);
     }
+
+    /// <summary>Not on the window's thread: it waits for the clip being read.</summary>
+    static Task Free(VoiceTranscriber? whisper) => whisper == null ? Task.CompletedTask : Task.Run(() =>
+    {
+        try { whisper.Dispose(); } catch (Exception e) { App.LogError(e); }
+    });
 
     // --- microphone ---
     public ObservableCollection<VoiceMicItem> Mics { get; } = [];
@@ -170,7 +179,10 @@ public sealed class PacenoteVoiceViewModel : Observable
 
     // --- listening ---
     public bool Listening { get; private set { field = value; Raise(); Raise(nameof(SpeakText)); Raise(nameof(NotListening)); } }
-    public bool NotListening => !Listening;
+    /// <summary>Stop was pressed and the whole call is being read: the model can't go and nothing new starts until it is.</summary>
+    public bool Finishing { get; private set { field = value; Raise(); Raise(nameof(NotListening)); Raise(nameof(CanSpeak)); } }
+    /// <summary>Neither listening nor reading what was said.</summary>
+    public bool NotListening => !Listening && !Finishing;
     public string SpeakText => Listening ? L.T("Stop") : L.T("Speak");
     public double Level { get; private set { field = value; Raise(); } }
     public string Error { get; private set { field = value; Raise(); Raise(nameof(HasError)); } } = "";
@@ -194,21 +206,23 @@ public sealed class PacenoteVoiceViewModel : Observable
 
     void Start()
     {
-        if (!CanSpeak || _voice == null) return;
+        if (!CanSpeak || !NotListening || _voice == null) return;
         Error = "";
         try
         {
             var path = WhisperModels.PathOf(SelectedModel.Model);
             if (_whisper == null || _whisperPath != path)
             {
-                _whisper?.Dispose();
+                _ = Free(_whisper);
+                _whisper = null; // stays so when the new one can't be loaded
                 _whisper = new VoiceTranscriber(path, _voice.Prompt());
                 _whisperPath = path;
             }
         }
         catch (Exception e) { Error = L.F("The speech model couldn't be loaded: {0}", e.Message); return; }
         var d = new VoiceDictation(_whisper);
-        d.Heard += (text, final) => Dispatcher.UIThread.Post(() => { if (_dictation == d || final) Show(text, final); });
+        d.Heard += text => Dispatcher.UIThread.Post(() => { if (_dictation == d && Listening) Show(text, false); });
+        d.Full += () => Dispatcher.UIThread.Post(() => { if (_dictation == d && Listening) _ = StopAsync(); });
         var err = d.Start(SelectedMic?.Id ?? -1);
         if (err != null) { d.Dispose(); Error = L.T(err); return; }
         _dictation = d;
@@ -224,13 +238,14 @@ public sealed class PacenoteVoiceViewModel : Observable
     async Task StopAsync()
     {
         var d = _dictation;
-        if (d == null) return;
+        if (d == null || Finishing) return;
         _meter.Stop();
         Level = 0;
+        Finishing = true; // before Listening goes, so nothing can start in between
         Listening = false;
         try
         {
-            await d.StopAsync();
+            Show(await d.StopAsync(), true);
             if (d.TooLong) Error = L.F("Only the first {0} s were kept: say one call at a time.", VoiceDictation.MaxSeconds);
         }
         catch (Exception e) { Error = e.Message; }
@@ -238,6 +253,7 @@ public sealed class PacenoteVoiceViewModel : Observable
         {
             d.Dispose();
             if (_dictation == d) _dictation = null;
+            Finishing = false;
         }
     }
 
